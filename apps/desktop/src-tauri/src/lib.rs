@@ -9,7 +9,10 @@ async fn rpc(request: Value) -> Result<Value, String> {
         .await
         .map_err(|err| err.to_string())?
         .ok_or("daemon is not running")?;
-    client.call_raw(request).await.map_err(|err| err.to_string())
+    client
+        .call_raw(request)
+        .await
+        .map_err(|err| err.to_string())
 }
 
 pub fn run() {
