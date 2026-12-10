@@ -5,6 +5,7 @@ use anyhow::{Context, Result};
 use interprocess::local_socket::Name;
 
 const HOME_OVERRIDE_VAR: &str = "MINO_HOME";
+#[cfg(unix)]
 const SOCKET_FILE: &str = "mino.sock";
 
 #[derive(Debug)]
