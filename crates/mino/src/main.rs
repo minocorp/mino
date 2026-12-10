@@ -1,17 +1,13 @@
-mod client;
-mod daemon;
-mod paths;
-
 use std::process::ExitCode;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 
+use mino::client::Client;
+use mino::daemon;
+use mino::paths::Paths;
 use mino_core::VERSION;
 use mino_proto::{Call, StatusResult};
-
-use crate::client::Client;
-use crate::paths::Paths;
 
 const NOT_RUNNING: u8 = 3;
 
