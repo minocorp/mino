@@ -1,0 +1,5 @@
+{
+  "name": "mino",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"]
+}
