@@ -1,17 +1,14 @@
-mod client;
-mod daemon;
-mod paths;
-
 use std::process::ExitCode;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 
+use mino::client::Client;
+use mino::daemon;
+use mino::paths::Paths;
+use mino::tui;
 use mino_core::VERSION;
 use mino_proto::{Call, StatusResult};
-
-use crate::client::Client;
-use crate::paths::Paths;
 
 const NOT_RUNNING: u8 = 3;
 
@@ -55,12 +52,7 @@ async fn run(cli: Cli) -> Result<ExitCode> {
 
 async fn attach(paths: &Paths) -> Result<ExitCode> {
     let mut client = Client::connect_or_spawn(paths).await?;
-    let status: StatusResult = client.call(Call::Status).await?;
-    println!("attached to daemon {} (pid {})", status.version, status.pid);
-    if status.version != VERSION {
-        println!("daemon differs from this cli ({VERSION}), run `mino stop` and start again");
-    }
-    println!("no tui yet");
+    tui::run(&mut client).await?;
     Ok(ExitCode::SUCCESS)
 }
 

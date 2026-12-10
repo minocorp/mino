@@ -1,4 +1,5 @@
 # apps
 
-GUI clients. Each one connects to the daemon and only displays what it reports.
-Which GUI toolkit to use is not decided yet.
+GUI clients. Each one connects to the daemon over the same protocol as the CLI.
+
+- `desktop/` — Tauri app (macOS, Windows, Linux). Run with `bun dev` from `apps/desktop`.

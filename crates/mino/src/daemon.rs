@@ -27,7 +27,6 @@ pub async fn run(paths: &Paths) -> Result<()> {
         eprintln!("daemon is already running");
         return Ok(());
     };
-    remove_stale_socket(paths)?;
     let listener = bind(paths)?;
     eprintln!(
         "daemon {VERSION} started (pid {}, {})",
@@ -78,38 +77,28 @@ fn acquire_lock(paths: &Paths) -> Result<Option<File>> {
 }
 
 #[cfg(unix)]
-fn remove_stale_socket(paths: &Paths) -> Result<()> {
+fn bind(paths: &Paths) -> Result<Listener> {
+    use std::os::unix::fs::PermissionsExt;
+
     let socket = paths.socket();
     if socket.exists() {
         std::fs::remove_file(&socket).context("failed to remove stale socket")?;
     }
-    Ok(())
-}
-
-#[cfg(windows)]
-fn remove_stale_socket(_paths: &Paths) -> Result<()> {
-    Ok(())
-}
-
-fn bind(paths: &Paths) -> Result<Listener> {
     let listener = ListenerOptions::new()
         .name(paths.socket_name()?)
         .create_tokio()
         .context("failed to open socket")?;
-    restrict_socket_to_owner(paths)?;
+    std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))
+        .context("failed to restrict socket permissions")?;
     Ok(listener)
 }
 
-#[cfg(unix)]
-fn restrict_socket_to_owner(paths: &Paths) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(paths.socket(), std::fs::Permissions::from_mode(0o600))
-        .context("failed to restrict socket permissions")
-}
-
 #[cfg(windows)]
-fn restrict_socket_to_owner(_paths: &Paths) -> Result<()> {
-    Ok(())
+fn bind(paths: &Paths) -> Result<Listener> {
+    ListenerOptions::new()
+        .name(paths.socket_name()?)
+        .create_tokio()
+        .context("failed to open named pipe")
 }
 
 async fn accept_until_shutdown(listener: &Listener, state: &Arc<State>) {
@@ -173,6 +162,10 @@ fn is_same_user(conn: &Stream) -> Result<bool> {
 }
 
 #[cfg(windows)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "windows peer check is not implemented yet and must keep the unix signature"
+)]
 fn is_same_user(_conn: &Stream) -> Result<bool> {
     Ok(true)
 }
