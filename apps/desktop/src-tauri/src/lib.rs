@@ -17,10 +17,7 @@ async fn daemon_stop() -> Result<(), String> {
         .await
         .map_err(|err| stringify(&err))?
         .ok_or("daemon is not running")?;
-    let _: serde_json::Value = client
-        .call(Call::Stop)
-        .await
-        .map_err(|err| stringify(&err))?;
+    let _: serde_json::Value = client.call(Call::Stop).await.map_err(|err| stringify(&err))?;
     Ok(())
 }
 

@@ -3,25 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <title>mino</title>
-    <link rel="stylesheet" href="app.css" />
   </head>
   <body>
-    <div id="app">
-      <nav id="sidebar">
-        <h1>mino</h1>
-        <ul id="views">
-          <li data-view="inbox" class="active">Inbox</li>
-          <li data-view="tasks">Tasks</li>
-          <li data-view="memory">Memory</li>
-          <li data-view="settings">Settings</li>
-        </ul>
-        <div id="daemon">…</div>
-      </nav>
-      <main id="content">
-        <h2 id="view-title">Inbox</h2>
-        <p id="empty">Nothing needs your attention.</p>
-      </main>
-    </div>
-    <script type="module" src="app.js"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
