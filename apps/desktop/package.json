@@ -9,6 +9,7 @@
     "tauri:build": "tauri build"
   },
   "dependencies": {
+    "@mino/client": "workspace:*",
     "@mino/ui": "workspace:*",
     "@tauri-apps/api": "^2.9.0",
     "react": "^19.2.0",

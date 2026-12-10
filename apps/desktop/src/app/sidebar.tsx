@@ -1,4 +1,4 @@
-import type { StatusResult } from "../lib/daemon";
+import type { StatusResult } from "@mino/client";
 
 export type View = "Inbox" | "Tasks" | "Memory" | "Settings";
 

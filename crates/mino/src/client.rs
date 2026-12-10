@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use interprocess::local_socket::tokio::{Stream, prelude::*};
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use mino_core::VERSION;
@@ -72,6 +73,19 @@ impl Client {
             tokio::time::sleep(RETRY_INTERVAL).await;
         }
         Ok(())
+    }
+
+    pub async fn call_raw(&mut self, request: Value) -> Result<Value> {
+        let mut out = serde_json::to_vec(&request)?;
+        out.push(b'\n');
+        self.conn.get_mut().write_all(&out).await?;
+
+        let mut line = String::new();
+        if self.conn.read_line(&mut line).await? == 0 {
+            bail!("daemon closed the connection");
+        }
+        let response: Value = serde_json::from_str(&line).context("invalid daemon response")?;
+        Ok(response)
     }
 
     pub async fn call<T: DeserializeOwned>(&mut self, call: Call) -> Result<T> {
