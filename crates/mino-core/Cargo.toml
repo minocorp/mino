@@ -1,0 +1,13 @@
+[package]
+name = "mino-core"
+description = "The part of mino that does the work"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mino-proto.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,14 @@
+[package]
+name = "mino-proto"
+description = "Messages exchanged between the mino daemon and its clients"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
