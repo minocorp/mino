@@ -3,3 +3,5 @@
 
 /docs/*
 !/docs/style/
+node_modules/
+apps/desktop/src-tauri/gen
