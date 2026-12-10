@@ -5,3 +5,4 @@
 !/docs/style/
 node_modules/
 apps/desktop/src-tauri/gen
+apps/desktop/dist

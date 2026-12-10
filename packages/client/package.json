@@ -1,0 +1,14 @@
+{
+  "name": "@mino/client",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  },
+  "peerDependencies": {
+    "@tauri-apps/api": "^2.9.0"
+  }
+}
