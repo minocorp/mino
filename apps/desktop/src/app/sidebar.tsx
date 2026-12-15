@@ -1,6 +1,6 @@
 import type { StatusResult } from "@mino/client";
 
-export type View = "Inbox" | "Tasks" | "Memory" | "Settings";
+export type View = "Settings";
 
 type SidebarProps = {
   views: View[];
