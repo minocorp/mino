@@ -15,7 +15,13 @@
       {
         "title": "mino",
         "width": 1080,
-        "height": 720
+        "height": 720,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 16,
+          "y": 28
+        }
       }
     ],
     "security": {

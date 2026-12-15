@@ -1,0 +1,57 @@
+import { Meta, Typeset } from "@storybook/addon-docs/blocks";
+
+<Meta title="Foundations/Typography" />
+
+# Typography
+
+Pretendard Variable is bundled with the app, so Korean and Latin text share one design and render the same offline. It loads as a dynamic subset: the webview fetches only the unicode ranges a screen uses. Code uses the system monospace.
+
+Body text is 14px (`text-sm`) on a 20px line. Use `tabular-nums` for counts, times and anything that updates in place.
+
+## Scale
+
+<Typeset
+  fontSizes={["12px", "14px", "16px", "18px", "20px", "24px", "30px"]}
+  fontWeight={400}
+  sampleText="The quick brown fox jumps over the lazy dog. 다람쥐 헌 쳇바퀴에 타고파."
+  fontFamily='"Pretendard Variable", sans-serif'
+/>
+
+| Token       | Size | Use                              |
+| ----------- | ---- | -------------------------------- |
+| `text-xs`   | 12px | Badges, captions, metadata       |
+| `text-sm`   | 14px | Body, controls, menus (default)  |
+| `text-base` | 16px | Emphasised body, sidebar brand   |
+| `text-lg`   | 18px | Dialog and card titles           |
+| `text-xl`   | 20px | Screen titles                    |
+| `text-2xl`  | 24px | Empty-state and onboarding heads |
+
+## Weights
+
+<Typeset
+  fontSizes={["16px"]}
+  fontWeight={600}
+  sampleText="Semibold 600 for headings and titles"
+  fontFamily='"Pretendard Variable", sans-serif'
+/>
+<Typeset
+  fontSizes={["16px"]}
+  fontWeight={500}
+  sampleText="Medium 500 for labels, buttons and active items"
+  fontFamily='"Pretendard Variable", sans-serif'
+/>
+<Typeset
+  fontSizes={["16px"]}
+  fontWeight={400}
+  sampleText="Regular 400 for body text"
+  fontFamily='"Pretendard Variable", sans-serif'
+/>
+
+## Monospace
+
+<Typeset
+  fontSizes={["13px"]}
+  fontWeight={400}
+  sampleText="const value = items.map((item) => item.id);"
+  fontFamily='ui-monospace, "SF Mono", Menlo, monospace'
+/>

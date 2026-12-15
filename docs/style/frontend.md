@@ -28,6 +28,42 @@ Move code into `packages/` the moment a second app needs it, not before.
 Today's extraction rule of thumb: visuals → `@mino/ui`, daemon calls → `@mino/client`.
 When a feature itself is shared by two apps, it becomes a package with its own boundary intact.
 
+## Design system
+
+`@mino/ui` is shadcn/ui on Base UI (`base-vega` style), Tailwind v4, lucide icons. Components are copied into the repo and owned by us; `shadcn add` is only a way to fetch a starting point.
+
+### Tokens
+
+- All tokens live in `packages/ui/src/styles/globals.css`: raw values in `:root` and `.dark`, mapped to utilities through `@theme inline`.
+- Components use semantic tokens only (`bg-background`, `text-muted-foreground`, `border-border`, `bg-primary`). No hex, no Tailwind palette colors like `bg-zinc-800`, no arbitrary values like `text-[15px]`.
+- Accent is purple, one variable: `--hue: 293`. Neutrals carry a trace of the same hue.
+- Status colors: `destructive`, `success`, `warning`, `info`, each with a `-foreground`. Tinted fills use opacity: `bg-success/10 text-success`.
+- Text tokens meet WCAG AA 4.5:1 on their surface in both themes. Check new colors before adding them.
+- Radius derives from `--radius` (8px). Font is Pretendard Variable, bundled. Body is `text-sm` (14px), controls are 36px by default.
+
+### Themes
+
+- `system`, `light`, `dark`. `ThemeProvider` and `useTheme` from `@mino/ui/components/theme-provider` toggle `.dark` on `<html>` and persist the choice under `mino-theme`.
+- Each app's `index.html` applies the stored theme in an inline script before first paint.
+- The desktop window uses an overlay title bar (`titleBarStyle: "Overlay"`), so the sidebar color runs under the traffic lights in both themes.
+
+### Components
+
+- Import by path: `@mino/ui/components/button`. There is no barrel file.
+- Compound components keep their parts in one file (`Dialog`, `DialogTrigger`, `DialogContent`). This is the one exception to one component per file.
+- Variants use `cva`. Sizes are `xs`, `sm`, `default`, `lg`, plus `icon-*` for square buttons.
+- Composition uses Base UI's `render` prop, not `asChild`: `<DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>`.
+- Class merging uses `cn` from the `cn` package (`@mino/ui/lib/utils` re-exports it).
+- Compositions specific to one screen belong in the feature that owns them, not in `@mino/ui`.
+
+### Storybook
+
+- Every component in `@mino/ui` has a colocated `<name>.stories.tsx` in CSF factory format (`preview.meta`, `meta.story`).
+- Stories cover the default, every variant and size, disabled and invalid states, and one realistic composed example.
+- Foundations (colors, typography, spacing and shape) are MDX pages in `packages/ui/src/foundations/`.
+- Run `bun run storybook` in `packages/ui` (port 6106). The toolbar switches themes.
+- `bun run test` in `packages/ui` renders every story in headless Chromium and runs axe on it (`a11y.test: "error"`). A story that fails accessibility fails the run. Fix the component when the defect is in the component; never disable a rule globally.
+
 ## Daemon protocol
 
 - One protocol everywhere: JSON-RPC 2.0 shaped NDJSON, defined in Rust (`mino-proto`).
