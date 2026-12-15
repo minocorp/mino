@@ -1,6 +1,6 @@
 {
   "$schema": "https://ui.shadcn.com/schema.json",
-  "style": "new-york",
+  "style": "base-vega",
   "rsc": false,
   "tsx": true,
   "tailwind": {
@@ -9,12 +9,15 @@
     "baseColor": "neutral",
     "cssVariables": true
   },
+  "iconLibrary": "lucide",
   "aliases": {
     "components": "@mino/ui/components",
     "utils": "@mino/ui/lib/utils",
-    "ui": "@mino/ui/components",
+    "hooks": "@mino/ui/hooks",
     "lib": "@mino/ui/lib",
-    "hooks": "@mino/ui/hooks"
+    "ui": "@mino/ui/components"
   },
-  "iconLibrary": "lucide"
+  "rtl": false,
+  "menuColor": "default",
+  "menuAccent": "subtle"
 }
