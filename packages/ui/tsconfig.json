@@ -17,9 +17,15 @@
       "@mino/ui/*": [
         "./src/*"
       ]
-    }
+    },
+    "types": [
+      "vite/client"
+    ]
   },
   "include": [
-    "src"
+    "src",
+    ".storybook",
+    "vitest.config.ts",
+    "vitest.shims.d.ts"
   ]
 }
