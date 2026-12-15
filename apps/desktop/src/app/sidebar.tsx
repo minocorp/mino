@@ -1,6 +1,23 @@
+import { SettingsIcon, type LucideIcon } from "lucide-react";
+
 import type { StatusResult } from "@mino/client";
+import {
+  Sidebar as SidebarRoot,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@mino/ui/components/sidebar";
+import { cn } from "@mino/ui/lib/utils";
 
 export type View = "Settings";
+
+const ICONS: Record<View, LucideIcon> = {
+  Settings: SettingsIcon,
+};
 
 type SidebarProps = {
   views: View[];
@@ -11,24 +28,34 @@ type SidebarProps = {
 
 export function Sidebar({ views, active, onSelect, status }: SidebarProps) {
   return (
-    <nav className="flex w-56 flex-col border-r border-edge bg-panel p-3">
-      <h1 className="px-2.5 pb-4 text-[15px] font-bold tracking-wide">mino</h1>
-      <ul className="flex-1 list-none">
-        {views.map((view) => (
-          <li
-            key={view}
-            onClick={() => onSelect(view)}
-            className={`cursor-default rounded-md px-2.5 py-1.5 ${
-              view === active ? "bg-raised text-text" : "text-muted hover:bg-hover"
-            }`}
-          >
-            {view}
-          </li>
-        ))}
-      </ul>
-      <div className={`px-2.5 pt-2 text-xs ${status ? "text-faint" : "text-warn"}`}>
-        {status ? `daemon ${status.version}` : "daemon off"}
-      </div>
-    </nav>
+    <SidebarRoot variant="inset">
+      <SidebarHeader data-tauri-drag-region className="h-10 justify-center pl-20">
+        <span data-tauri-drag-region className="text-sm font-semibold">
+          mino
+        </span>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarMenu>
+            {views.map((view) => {
+              const Icon = ICONS[view];
+              return (
+                <SidebarMenuItem key={view}>
+                  <SidebarMenuButton isActive={view === active} onClick={() => onSelect(view)}>
+                    <Icon />
+                    <span>{view}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              );
+            })}
+          </SidebarMenu>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter>
+        <span className={cn("px-2 text-xs", status ? "text-muted-foreground" : "text-warning")}>
+          {status ? `daemon ${status.version}` : "daemon off"}
+        </span>
+      </SidebarFooter>
+    </SidebarRoot>
   );
 }

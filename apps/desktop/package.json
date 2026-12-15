@@ -12,6 +12,7 @@
     "@mino/client": "workspace:*",
     "@mino/ui": "workspace:*",
     "@tauri-apps/api": "^2.9.0",
+    "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
   },
