@@ -1,7 +1,18 @@
-mod session;
+mod agent;
+mod catalogs;
+mod connection;
+mod feed;
+mod files;
+mod git;
+mod methods;
+mod projects;
+mod sessions;
 mod settings;
+mod shell;
+mod stored;
 mod tailnet;
 mod tailscale;
+mod uploads;
 
 use std::ffi::OsStr;
 use std::fs::{File, TryLockError};
@@ -20,10 +31,15 @@ use tokio::sync::{Notify, watch};
 use mino_client::{Paths, VERSION};
 use mino_proto::{MAX_LINE_BYTES, Status, TAILNET_PORT, TailscaleStatus};
 
-use crate::daemon::session::Principal;
+use crate::daemon::agent::{Agents, InstalledAgents};
+use crate::daemon::catalogs::Catalogs;
+use crate::daemon::connection::Principal;
+use crate::daemon::projects::{Projects, SavedProject};
+use crate::daemon::sessions::{Sessions, Shared, Summary};
 use crate::daemon::settings::Settings;
 use crate::daemon::tailnet::{Listeners, WhoisGate};
 use crate::daemon::tailscale::{Tailscale, TailscaleCli};
+use crate::daemon::uploads::Uploads;
 
 const DAEMON_NAME: &str = "mino-daemon";
 const IDLE_TIMEOUT: Duration = Duration::from_secs(45);
@@ -73,16 +89,15 @@ pub async fn run(paths: &Paths, log: Log) -> Result<()> {
         .await
         .context("failed to write pid file")?;
     let listener = bind(paths)?;
-    let settings = settings::load(&paths.settings_file())
-        .await
-        .unwrap_or_else(|err| {
-            log.line(format_args!("ignoring settings: {err:#}"));
-            Settings::default()
-        });
+    let saved = Saved::load(paths, &log).await;
+    let programs = Programs {
+        tailscale: Box::new(TailscaleCli),
+        agents: Arc::new(InstalledAgents),
+    };
     let daemon = Arc::new(Daemon::new(
         paths.clone(),
-        settings,
-        Box::new(TailscaleCli),
+        saved,
+        programs,
         Options::default(),
         log,
     ));
@@ -96,6 +111,7 @@ pub async fn run(paths: &Paths, log: Log) -> Result<()> {
     accept_until_shutdown(&listener, &daemon).await;
     supervisor.abort();
     tailnet::stop(&daemon).await;
+    daemon.sessions.close().await;
     daemon.log.line(format_args!("daemon stopped"));
     Ok(())
 }
@@ -106,12 +122,39 @@ struct Daemon {
     options: Options,
     log: Log,
     tailscale: Box<dyn Tailscale>,
+    projects: Arc<Projects>,
+    uploads: Arc<Uploads>,
+    sessions: Sessions,
+    catalogs: Catalogs,
     status: watch::Sender<Status>,
     settings: tokio::sync::Mutex<Settings>,
     listeners: tokio::sync::Mutex<Listeners>,
     whois: WhoisGate,
     shutdown: Notify,
     next_connection: AtomicU64,
+}
+
+#[derive(Debug)]
+struct Programs {
+    tailscale: Box<dyn Tailscale>,
+    agents: Arc<dyn Agents>,
+}
+
+#[derive(Debug, Default)]
+struct Saved {
+    settings: Settings,
+    projects: Vec<SavedProject>,
+    sessions: Vec<Summary>,
+}
+
+impl Saved {
+    async fn load(paths: &Paths, log: &Log) -> Self {
+        Self {
+            settings: kept(stored::load(&paths.settings_file()).await, log),
+            projects: kept(stored::load(&projects_file(paths)).await, log),
+            sessions: kept(sessions::load_all(&sessions_dir(paths)).await, log),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -132,13 +175,18 @@ impl Default for Options {
 }
 
 impl Daemon {
-    fn new(
-        paths: Paths,
-        settings: Settings,
-        tailscale: Box<dyn Tailscale>,
-        options: Options,
-        log: Log,
-    ) -> Self {
+    fn new(paths: Paths, saved: Saved, programs: Programs, options: Options, log: Log) -> Self {
+        let projects = Arc::new(Projects::new(projects_file(&paths), saved.projects));
+        let uploads = Arc::new(Uploads::new(paths.data.join("uploads")));
+        let shared = Shared {
+            root: sessions_dir(&paths),
+            agents: Arc::clone(&programs.agents),
+            projects: Arc::clone(&projects),
+            uploads: Arc::clone(&uploads),
+            log: log.clone(),
+            list: watch::Sender::default(),
+        };
+        let worktrees = paths.data.join("worktrees");
         let status = Status {
             version: VERSION.into(),
             pid: std::process::id(),
@@ -150,15 +198,34 @@ impl Daemon {
             paths,
             options,
             log,
-            tailscale,
+            tailscale: programs.tailscale,
+            projects,
+            uploads,
+            sessions: Sessions::new(shared, worktrees, saved.sessions),
+            catalogs: Catalogs::new(programs.agents),
             status: watch::Sender::new(status),
-            settings: tokio::sync::Mutex::new(settings),
+            settings: tokio::sync::Mutex::new(saved.settings),
             listeners: tokio::sync::Mutex::default(),
             whois: WhoisGate::default(),
             shutdown: Notify::new(),
             next_connection: AtomicU64::new(1),
         }
     }
+}
+
+fn projects_file(paths: &Paths) -> PathBuf {
+    paths.data.join("projects.json")
+}
+
+fn sessions_dir(paths: &Paths) -> PathBuf {
+    paths.data.join("sessions")
+}
+
+fn kept<T: Default>(loaded: Result<T>, log: &Log) -> T {
+    loaded.unwrap_or_else(|err| {
+        log.line(format_args!("ignoring saved state: {err:#}"));
+        T::default()
+    })
 }
 
 fn acquire_lock(paths: &Paths) -> Result<Option<File>> {
@@ -244,7 +311,7 @@ async fn accept_until_shutdown(listener: &Listener, daemon: &Arc<Daemon>) {
 fn spawn_local(stream: LocalStream, daemon: Arc<Daemon>) {
     tokio::spawn(async move {
         match is_same_user(&stream) {
-            Ok(true) => session::serve(stream, Principal::Local, daemon).await,
+            Ok(true) => connection::serve(stream, Principal::Local, daemon).await,
             Ok(false) => daemon
                 .log
                 .line(format_args!("rejected local connection from another user")),
@@ -285,9 +352,14 @@ fn command(program: impl AsRef<OsStr>) -> std::process::Command {
 }
 
 fn unix_now_secs() -> u64 {
-    SystemTime::now()
+    unix_now_ms() / 1000
+}
+
+fn unix_now_ms() -> u64 {
+    let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
+        .unwrap_or_default();
+    u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]
@@ -304,7 +376,7 @@ mod tests {
     use crate::daemon::tailscale::{BoxFuture, Node, Snapshot, Whois};
 
     const RECEIVE_TIMEOUT: Duration = Duration::from_secs(5);
-    static NEXT_HOME: AtomicU64 = AtomicU64::new(1);
+    static NEXT_DIR: AtomicU64 = AtomicU64::new(1);
 
     #[derive(Debug, Clone)]
     pub(super) struct FakeTailscale {
@@ -364,17 +436,26 @@ mod tests {
         }
     }
 
-    pub(super) fn test_daemon(tailscale: FakeTailscale, options: Options) -> Arc<Daemon> {
-        let home = std::env::temp_dir().join(format!(
+    pub(super) fn scratch_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
             "mino-unit-{}-{}",
             std::process::id(),
-            NEXT_HOME.fetch_add(1, Ordering::Relaxed)
+            NEXT_DIR.fetch_add(1, Ordering::Relaxed)
         ));
-        std::fs::create_dir_all(&home).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.canonicalize().unwrap()
+    }
+
+    pub(super) fn test_daemon(tailscale: FakeTailscale, options: Options) -> Arc<Daemon> {
+        let programs = Programs {
+            tailscale: Box::new(tailscale),
+            agents: Arc::new(InstalledAgents),
+        };
         Arc::new(Daemon::new(
-            Paths::at(home),
-            Settings::default(),
-            Box::new(tailscale),
+            Paths::at(scratch_dir()),
+            Saved::default(),
+            programs,
             options,
             Log::stderr(),
         ))
@@ -424,7 +505,11 @@ mod tests {
 
     pub(super) fn connect_local(daemon: &Arc<Daemon>) -> TestPeer {
         let (client, server) = tokio::io::duplex(64 * 1024);
-        tokio::spawn(session::serve(server, Principal::Local, Arc::clone(daemon)));
+        tokio::spawn(connection::serve(
+            server,
+            Principal::Local,
+            Arc::clone(daemon),
+        ));
         TestPeer::new(client)
     }
 

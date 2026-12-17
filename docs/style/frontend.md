@@ -71,7 +71,7 @@ When a feature itself is shared by two apps, it becomes a package with its own b
 
 - One protocol everywhere: JSON-RPC 2.0, one message per line, defined in Rust (`mino-proto`).
 - Every machine runs its own daemon. Clients connect to it directly: on the same machine through a local socket or named pipe, from other devices over the tailnet.
-- The desktop webview reaches a daemon through a line pipe in Tauri: `link_open`, `link_send`, `link_close`, with incoming lines on a channel. Adding a daemon method requires no Rust change.
+- The desktop webview reaches a daemon through a line pipe in Tauri: `link_open`, `link_send`, `link_close`, with incoming lines on a channel. Adding a daemon method requires no change in the Tauri crate.
 - `@mino/client` speaks JSON-RPC over a link. `HostLink` keeps one daemon connected: it reconnects with backoff, initializes again, resubscribes, and pings every 15 seconds. It has one wrapper per daemon method, and `ClientError` carries the RPC code.
 - Links are pluggable (`OpenLink`): `tauriLink` today, another link for a web client later.
 - Peers ignore unknown fields, notifications, and enum values, so adding any of them never breaks a client. Only a breaking change raises the protocol revision.
@@ -79,7 +79,9 @@ When a feature itself is shared by two apps, it becomes a package with its own b
 
 ## Types
 
-- The source of truth for message types is Rust. `@mino/client` keeps hand-written TS types while the protocol has a handful of methods; switch to generated types (ts-rs) when it grows past roughly ten.
+- The source of truth for message types is Rust. `packages/client/src/protocol/generated.ts` is generated from `mino-proto` with ts-rs; never edit it by hand.
+- After changing the protocol run `mise run types`. `cargo test` fails while the file is out of date.
+- A new method is one `Method` in `mino-proto`, one line in its `typescript.rs`, and one wrapper on `HostLink`. `request` takes its params and output from the generated `Methods` map.
 
 ## Conventions
 

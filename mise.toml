@@ -5,6 +5,10 @@ bun = "1.4.5"
 [tasks.check]
 depends = ["check:rust", "check:web"]
 
+[tasks.types]
+run = "cargo test -p mino-proto typescript"
+env = { UPDATE_TYPES = "1" }
+
 [tasks."check:rust"]
 run = [
   "cargo fmt --check",

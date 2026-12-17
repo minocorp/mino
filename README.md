@@ -25,6 +25,7 @@ mino hosts              # list your machines running mino
 
 ```sh
 mise run check                                   # everything CI runs
+mise run types                                   # regenerate the TypeScript protocol types
 MINO_HOME=$(mktemp -d) cargo run -p mino -- daemon run
 cd apps/desktop && bun run tauri:dev
 cd packages/ui && bun run storybook

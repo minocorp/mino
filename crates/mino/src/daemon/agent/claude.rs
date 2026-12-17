@@ -1,0 +1,860 @@
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use serde_json::{Value, json};
+use tokio::process::Command;
+use uuid::Uuid;
+
+use mino_proto::{
+    Action, Model, Outcome, Question, QuestionOption, SlashCommand, Step, StepStatus,
+};
+
+use crate::daemon::agent::process::{Effects, Pipes, Protocol};
+use crate::daemon::agent::{
+    Answer, Catalog, Input, Launch, Message, Output, answer_text, command_detail, count_lines,
+    first_line, items, relative, signed_lines, text, text_with_files,
+};
+use crate::daemon::shell;
+
+const DEFAULT_MODEL: &str = "default";
+const PINNED_PREFIX: &str = "claude-";
+const QUESTION_TOOL: &str = "AskUserQuestion";
+
+pub async fn launch_command(launch: &Launch) -> Result<Command> {
+    let mut cmd = base_command(&launch.folder).await?;
+    cmd.args([
+        "--include-partial-messages",
+        "--model",
+        &launch.choice.model,
+    ]);
+    if let Some(effort) = &launch.choice.effort {
+        cmd.args(["--effort", effort]);
+    }
+    if let Some(resume) = &launch.resume {
+        cmd.args(["--resume", &resume.id]);
+        if let Some(rewind) = &resume.rewind {
+            cmd.args(["--resume-session-at", rewind]);
+        }
+    }
+    Ok(cmd)
+}
+
+pub async fn catalog(folder: &Path) -> Result<Catalog> {
+    let mut pipes = Pipes::open(base_command(folder).await?)?;
+    pipes
+        .send(&control(
+            "catalog",
+            &json!({"subtype": "initialize", "hooks": null}),
+        ))
+        .await
+        .context("failed to ask claude for its models")?;
+    while let Some(message) = pipes.next().await? {
+        if message["type"] == "control_response" {
+            let catalog = parse_catalog(&message["response"]["response"]);
+            pipes.close().await;
+            return Ok(catalog);
+        }
+    }
+    let error = pipes.close().await;
+    Err(anyhow::Error::msg(error)).context("claude did not list its models")
+}
+
+#[derive(Debug)]
+pub struct Claude {
+    folder: PathBuf,
+    model: String,
+    effort: Option<String>,
+    is_titled: bool,
+    is_stopping: bool,
+    unread: HashMap<String, u64>,
+    questions: HashMap<String, Value>,
+    running: HashMap<String, Running>,
+    writing: Option<String>,
+    next_request: u64,
+}
+
+impl Claude {
+    pub fn new(launch: &Launch) -> Self {
+        Self {
+            folder: launch.folder.clone(),
+            model: launch.choice.model.clone(),
+            effort: launch.choice.effort.clone(),
+            is_titled: launch.resume.is_some(),
+            is_stopping: false,
+            unread: HashMap::new(),
+            questions: HashMap::new(),
+            running: HashMap::new(),
+            writing: None,
+            next_request: 1,
+        }
+    }
+
+    fn request(&mut self, request: &Value) -> Effects {
+        let id = format!("mino-{}", self.next_request);
+        self.next_request += 1;
+        Effects::send(control(&id, request))
+    }
+
+    fn message(&mut self, message: &Message) -> Effects {
+        let mut effects = self.choose(message);
+        let uuid = Uuid::new_v4().to_string();
+        effects = effects.and(Effects::send(user_message(
+            &uuid,
+            &message_content(message),
+        )));
+        self.unread.insert(uuid, message.id);
+        if !self.is_titled {
+            self.is_titled = true;
+            effects = effects.and(self.request(&json!({
+                "subtype": "generate_session_title",
+                "description": message.text,
+                "persist": false,
+            })));
+        }
+        effects
+    }
+
+    fn choose(&mut self, message: &Message) -> Effects {
+        let mut effects = Effects::default();
+        if self.model != message.model {
+            self.model.clone_from(&message.model);
+            effects = effects.and(self.request(&json!({
+                "subtype": "set_model",
+                "model": message.model,
+            })));
+        }
+        if self.effort != message.effort {
+            self.effort.clone_from(&message.effort);
+            effects = effects.and(self.request(&json!({
+                "subtype": "apply_flag_settings",
+                "settings": {"effortLevel": message.effort},
+            })));
+        }
+        effects
+    }
+
+    fn answer(&mut self, answer: &Answer) -> Effects {
+        let Some(mut input) = self.questions.remove(&answer.item) else {
+            let content = json!([{"type": "text", "text": answer_text(answer)}]);
+            return Effects::send(user_message(&Uuid::new_v4().to_string(), &content));
+        };
+        input["answers"] = answer
+            .questions
+            .iter()
+            .zip(&answer.answers)
+            .map(|(question, answer)| (question.text.clone(), Value::from(answer.as_str())))
+            .collect();
+        Effects::send(allow(&answer.item, &input))
+    }
+
+    fn stop(&mut self) -> Effects {
+        self.is_stopping = true;
+        self.questions.clear();
+        let unread: Vec<String> = self.unread.drain().map(|(uuid, _)| uuid).collect();
+        unread
+            .iter()
+            .map(|uuid| {
+                self.request(&json!({"subtype": "cancel_async_message", "message_uuid": uuid}))
+            })
+            .collect::<Effects>()
+            .and(self.request(&json!({"subtype": "interrupt"})))
+    }
+
+    fn stream(&mut self, message: &Value) -> Effects {
+        let event = &message["event"];
+        match event["type"].as_str() {
+            Some("content_block_start") => {
+                self.writing = None;
+                Effects::default()
+            }
+            Some("content_block_delta") => {
+                let delta = &event["delta"];
+                let Some(text) = text_of(delta) else {
+                    return Effects::default();
+                };
+                let item = self
+                    .writing
+                    .get_or_insert_with(|| Uuid::new_v4().to_string());
+                Effects::emit(Output::Wrote {
+                    item: item.clone(),
+                    text: text.to_owned(),
+                })
+            }
+            _ => Effects::default(),
+        }
+    }
+
+    fn assistant(&mut self, message: &Value) -> Effects {
+        if !message["error"].is_null() {
+            self.writing = None;
+            return Effects::default();
+        }
+        let mut emit = Vec::new();
+        for block in items(&message["message"]["content"]) {
+            if block["type"] == "tool_use" {
+                emit.extend(self.tool_use(block));
+            } else if let Some(text) = text_of(block) {
+                let item = self
+                    .writing
+                    .take()
+                    .unwrap_or_else(|| Uuid::new_v4().to_string());
+                emit.push(Output::Said {
+                    item,
+                    text: text.to_owned(),
+                });
+            }
+        }
+        if let Some(uuid) = message["uuid"].as_str() {
+            emit.push(Output::Anchored { at: uuid.into() });
+        }
+        Effects {
+            send: Vec::new(),
+            emit,
+        }
+    }
+
+    fn tool_use(&mut self, block: &Value) -> Option<Output> {
+        let item = block["id"].as_str()?;
+        let name = block["name"].as_str()?;
+        if name == QUESTION_TOOL {
+            return None;
+        }
+        let step = step_of(name, &block["input"], &self.folder);
+        let command = block["input"]["command"].as_str().unwrap_or_default();
+        let running = Running {
+            step: step.clone(),
+            command: command.to_owned(),
+        };
+        self.running.insert(item.to_owned(), running);
+        Some(Output::Stepped {
+            item: item.to_owned(),
+            step,
+            detail: String::new(),
+        })
+    }
+
+    fn tool_results(&mut self, message: &Value) -> Effects {
+        let emit = items(&message["message"]["content"])
+            .filter(|block| block["type"] == "tool_result")
+            .filter_map(|block| {
+                let item = block["tool_use_id"].as_str()?;
+                let running = self.running.remove(item)?;
+                let status = if self.is_stopping {
+                    StepStatus::Stopped
+                } else if block["is_error"] == true {
+                    StepStatus::Failed
+                } else {
+                    StepStatus::Done
+                };
+                let detail = detail_of(&running, block, &message["tool_use_result"]);
+                Some(finish(item, running.step, status, detail))
+            })
+            .collect();
+        Effects {
+            send: Vec::new(),
+            emit,
+        }
+    }
+
+    fn lifecycle(&mut self, message: &Value) -> Effects {
+        if message["state"] != "started" {
+            return Effects::default();
+        }
+        let read = message["command_uuid"]
+            .as_str()
+            .and_then(|uuid| self.unread.remove(uuid));
+        read.map_or_else(Effects::default, |message| {
+            Effects::emit(Output::Read { message })
+        })
+    }
+
+    fn control_request(&mut self, message: &Value) -> Effects {
+        let request = &message["request"];
+        let Some(id) = message["request_id"].as_str() else {
+            return Effects::default();
+        };
+        if request["subtype"] != "can_use_tool" {
+            return Effects::send(json!({
+                "type": "control_response",
+                "response": {"subtype": "error", "request_id": id, "error": "not supported"},
+            }));
+        }
+        if request["tool_name"] != QUESTION_TOOL {
+            return Effects::send(allow(id, &request["input"]));
+        }
+        self.questions
+            .insert(id.to_owned(), request["input"].clone());
+        Effects::emit(Output::Asked {
+            item: id.to_owned(),
+            questions: items(&request["input"]["questions"])
+                .map(parse_question)
+                .collect(),
+        })
+    }
+
+    fn result(&mut self, message: &Value) -> Effects {
+        self.writing = None;
+        if std::mem::take(&mut self.is_stopping) {
+            return Effects::finished(Outcome::Stopped);
+        }
+        if !self.unread.is_empty() {
+            return Effects::default();
+        }
+        if message["is_error"] != true {
+            return Effects::finished(Outcome::Done);
+        }
+        let errors: Vec<&str> = items(&message["errors"])
+            .filter_map(Value::as_str)
+            .collect();
+        let message = message["result"]
+            .as_str()
+            .map_or_else(|| errors.join("\n"), str::to_owned);
+        Effects::finished(Outcome::Failed { message })
+    }
+}
+
+impl Protocol for Claude {
+    fn open(&mut self) -> Effects {
+        Effects::default()
+    }
+
+    fn accept(&mut self, input: Input) -> Effects {
+        match input {
+            Input::Message(message) => self.message(&message),
+            Input::Answer(answer) => self.answer(&answer),
+            Input::Stop => self.stop(),
+        }
+    }
+
+    fn receive(&mut self, message: &Value) -> Effects {
+        if message["parent_tool_use_id"].is_string() {
+            return Effects::default();
+        }
+        match message["type"].as_str() {
+            Some("system") if message["subtype"] == "init" => started(message),
+            Some("stream_event") => self.stream(message),
+            Some("assistant") => self.assistant(message),
+            Some("user") => self.tool_results(message),
+            Some("command_lifecycle") => self.lifecycle(message),
+            Some("control_request") => self.control_request(message),
+            Some("control_response") => titled(message),
+            Some("result") => self.result(message),
+            _ => Effects::default(),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Running {
+    step: Step,
+    command: String,
+}
+
+async fn base_command(folder: &Path) -> Result<Command> {
+    let mut cmd = shell::command("claude").await?;
+    cmd.current_dir(folder).args([
+        "--print",
+        "--verbose",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--permission-prompt-tool",
+        "stdio",
+        "--permission-mode",
+        "bypassPermissions",
+        "--allow-dangerously-skip-permissions",
+    ]);
+    Ok(cmd)
+}
+
+fn control(id: &str, request: &Value) -> Value {
+    json!({"type": "control_request", "request_id": id, "request": request})
+}
+
+fn allow(id: &str, input: &Value) -> Value {
+    json!({
+        "type": "control_response",
+        "response": {
+            "subtype": "success",
+            "request_id": id,
+            "response": {"behavior": "allow", "updatedInput": input},
+        },
+    })
+}
+
+fn user_message(uuid: &str, content: &Value) -> Value {
+    json!({
+        "type": "user",
+        "uuid": uuid,
+        "message": {"role": "user", "content": content},
+        "parent_tool_use_id": null,
+        "session_id": "",
+    })
+}
+
+fn message_content(message: &Message) -> Value {
+    let (images, files): (Vec<_>, Vec<_>) =
+        message.files.iter().partition(|file| file.image.is_some());
+    let mut content: Vec<Value> = images
+        .iter()
+        .filter_map(|file| file.image.as_ref())
+        .map(|image| {
+            json!({
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": image.media_type,
+                    "data": image.base64,
+                },
+            })
+        })
+        .collect();
+    let text = text_with_files(&message.text, files.into_iter());
+    if !text.is_empty() {
+        content.push(json!({"type": "text", "text": text}));
+    }
+    content.into()
+}
+
+fn started(message: &Value) -> Effects {
+    message["session_id"]
+        .as_str()
+        .map_or_else(Effects::default, |id| {
+            Effects::emit(Output::Started { id: id.to_owned() })
+        })
+}
+
+fn titled(message: &Value) -> Effects {
+    message["response"]["response"]["title"]
+        .as_str()
+        .filter(|title| !title.is_empty())
+        .map_or_else(Effects::default, |title| {
+            Effects::emit(Output::Titled {
+                title: title.to_owned(),
+            })
+        })
+}
+
+fn text_of(block: &Value) -> Option<&str> {
+    ["text", "thinking"]
+        .into_iter()
+        .find_map(|field| block[field].as_str())
+        .filter(|text| !text.is_empty())
+}
+
+fn step_of(name: &str, input: &Value, folder: &Path) -> Step {
+    let field = |field: &str| input[field].as_str().unwrap_or_default();
+    let (action, target) = match name {
+        "Bash" => (Action::Run, first_line(field("command"))),
+        "Read" => (Action::Read, relative(field("file_path"), folder)),
+        "Edit" | "Write" => (Action::Edit, relative(field("file_path"), folder)),
+        "NotebookEdit" => (Action::Edit, relative(field("notebook_path"), folder)),
+        "Grep" | "Glob" => (Action::Search, field("pattern").to_owned()),
+        "WebSearch" => (Action::Browse, field("query").to_owned()),
+        "WebFetch" => (Action::Browse, field("url").to_owned()),
+        "Agent" | "Task" => (Action::Use, field("description").to_owned()),
+        "Skill" => (Action::Use, field("skill").to_owned()),
+        _ => (Action::Use, tool_label(name)),
+    };
+    Step {
+        action,
+        target,
+        status: StepStatus::Running,
+        added: 0,
+        removed: 0,
+    }
+}
+
+fn tool_label(name: &str) -> String {
+    name.strip_prefix("mcp__")
+        .map_or_else(|| name.to_owned(), |tool| tool.replacen("__", " ", 1))
+}
+
+fn detail_of(running: &Running, block: &Value, outcome: &Value) -> String {
+    match running.step.action {
+        Action::Run => command_detail(&running.command, &result_text(&block["content"])),
+        Action::Edit => edit_detail(outcome),
+        Action::Read | Action::Search | Action::Browse | Action::Use => String::new(),
+    }
+}
+
+fn finish(item: &str, step: Step, status: StepStatus, detail: String) -> Output {
+    let (added, removed) = match step.action {
+        Action::Edit => (count_lines(&detail, '+'), count_lines(&detail, '-')),
+        _ => (0, 0),
+    };
+    Output::Stepped {
+        item: item.to_owned(),
+        step: Step {
+            status,
+            added,
+            removed,
+            ..step
+        },
+        detail,
+    }
+}
+
+fn result_text(content: &Value) -> String {
+    if let Some(text) = content.as_str() {
+        return text.to_owned();
+    }
+    let texts: Vec<&str> = items(content)
+        .filter_map(|block| block["text"].as_str())
+        .collect();
+    texts.join("\n")
+}
+
+fn edit_detail(outcome: &Value) -> String {
+    let lines: Vec<&str> = items(&outcome["structuredPatch"])
+        .flat_map(|hunk| items(&hunk["lines"]))
+        .filter_map(Value::as_str)
+        .collect();
+    if lines.is_empty() {
+        return signed_lines(outcome["content"].as_str().unwrap_or_default(), '+');
+    }
+    lines.join("\n")
+}
+
+fn parse_question(question: &Value) -> Question {
+    Question {
+        text: text(&question["question"]),
+        options: items(&question["options"])
+            .map(|option| QuestionOption {
+                label: text(&option["label"]),
+                description: text(&option["description"]),
+            })
+            .collect(),
+        is_multiple: question["multiSelect"] == true,
+    }
+}
+
+fn is_pinned(model: &Value) -> bool {
+    model["value"]
+        .as_str()
+        .is_some_and(|value| value.starts_with(PINNED_PREFIX))
+}
+
+fn parse_catalog(response: &Value) -> Catalog {
+    let default = items(&response["models"]).find(|model| model["value"] == DEFAULT_MODEL);
+    let models = items(&response["models"])
+        .filter(|model| model["value"] != DEFAULT_MODEL && !is_pinned(model))
+        .map(|model| Model {
+            id: text(&model["value"]),
+            name: text(&model["displayName"]),
+            efforts: items(&model["supportedEffortLevels"]).map(text).collect(),
+            default_effort: None,
+            is_default: default
+                .is_some_and(|default| default["resolvedModel"] == model["resolvedModel"]),
+        })
+        .collect();
+    let commands = items(&response["commands"])
+        .map(|command| SlashCommand {
+            name: text(&command["name"]),
+            description: text(&command["description"]),
+        })
+        .collect();
+    Catalog { models, commands }
+}
+
+#[cfg(test)]
+mod tests {
+    use mino_proto::{Agent, ModelChoice};
+
+    use super::*;
+    use crate::daemon::agent::{AttachedFile, Image, Resume};
+
+    fn claude(resume: Option<&str>) -> Claude {
+        Claude::new(&Launch {
+            choice: ModelChoice {
+                agent: Agent::Claude,
+                model: "opus".into(),
+                effort: Some("high".into()),
+            },
+            folder: "/work/shop".into(),
+            resume: resume.map(|id| Resume {
+                id: id.into(),
+                rewind: None,
+            }),
+        })
+    }
+
+    fn message(id: u64, text: &str) -> Message {
+        Message {
+            id,
+            text: text.into(),
+            files: Vec::new(),
+            model: "opus".into(),
+            effort: Some("high".into()),
+        }
+    }
+
+    fn send(claude: &mut Claude, id: u64, text: &str) -> String {
+        let effects = claude.accept(Input::Message(message(id, text)));
+        let sent = effects.send.iter().find(|sent| sent["type"] == "user");
+        sent.unwrap()["uuid"].as_str().unwrap().to_owned()
+    }
+
+    fn lifecycle(uuid: &str, state: &str) -> Value {
+        json!({"type": "command_lifecycle", "command_uuid": uuid, "state": state})
+    }
+
+    fn result() -> Value {
+        json!({"type": "result", "subtype": "success", "is_error": false, "result": "ok"})
+    }
+
+    fn assistant(uuid: &str, block: &Value) -> Value {
+        json!({"type": "assistant", "uuid": uuid, "parent_tool_use_id": null, "message": {"content": [block]}})
+    }
+
+    #[test]
+    fn only_new_sessions_ask_for_a_title() {
+        let title = |effects: &Effects| {
+            effects
+                .send
+                .iter()
+                .any(|sent| sent["request"]["subtype"] == "generate_session_title")
+        };
+        let mut new = claude(None);
+        assert!(title(&new.accept(Input::Message(message(1, "Fix it")))));
+        assert!(!title(&new.accept(Input::Message(message(2, "And this")))));
+        let mut resumed = claude(Some("s1"));
+        assert!(!title(
+            &resumed.accept(Input::Message(message(1, "Fix it")))
+        ));
+    }
+
+    #[test]
+    fn messages_are_read_when_claude_starts_them() {
+        let mut claude = claude(Some("s1"));
+        let uuid = send(&mut claude, 7, "Also this");
+        assert_eq!(
+            claude.receive(&lifecycle(&uuid, "queued")),
+            Effects::default()
+        );
+        assert_eq!(
+            claude.receive(&lifecycle(&uuid, "started")),
+            Effects::emit(Output::Read { message: 7 })
+        );
+    }
+
+    #[test]
+    fn the_turn_goes_on_while_a_message_is_unread() {
+        let mut claude = claude(Some("s1"));
+        let first = send(&mut claude, 1, "Start");
+        claude.receive(&lifecycle(&first, "started"));
+        let second = send(&mut claude, 2, "Wait");
+        assert_eq!(claude.receive(&result()), Effects::default());
+        claude.receive(&lifecycle(&second, "started"));
+        assert_eq!(claude.receive(&result()), Effects::finished(Outcome::Done));
+    }
+
+    #[test]
+    fn stopping_withdraws_unread_messages_first() {
+        let mut claude = claude(Some("s1"));
+        let uuid = send(&mut claude, 1, "Start");
+        let effects = claude.accept(Input::Stop);
+        assert_eq!(
+            effects.send[0]["request"]["subtype"],
+            "cancel_async_message"
+        );
+        assert_eq!(effects.send[0]["request"]["message_uuid"], uuid);
+        assert_eq!(effects.send[1]["request"]["subtype"], "interrupt");
+        let ended =
+            json!({"type": "result", "subtype": "error_during_execution", "is_error": true});
+        assert_eq!(claude.receive(&ended), Effects::finished(Outcome::Stopped));
+    }
+
+    #[test]
+    fn streamed_text_and_its_final_form_share_an_item() {
+        let mut claude = claude(None);
+        claude.receive(&json!({"type": "stream_event", "event": {"type": "content_block_start", "content_block": {"type": "text", "text": ""}}}));
+        let wrote = claude.receive(&json!({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Do"}}}));
+        let Output::Wrote { item, .. } = &wrote.emit[0] else {
+            panic!("expected written text");
+        };
+        let said = claude.receive(&assistant("m1", &json!({"type": "text", "text": "Done"})));
+        assert_eq!(
+            said.emit,
+            [
+                Output::Said {
+                    item: item.clone(),
+                    text: "Done".into()
+                },
+                Output::Anchored { at: "m1".into() }
+            ]
+        );
+    }
+
+    #[test]
+    fn edits_become_steps_with_their_diff() {
+        let mut claude = claude(None);
+        let input =
+            json!({"file_path": "/work/shop/src/a.ts", "old_string": "two", "new_string": "TWO"});
+        let started = claude.receive(&assistant(
+            "m1",
+            &json!({"type": "tool_use", "id": "t1", "name": "Edit", "input": input}),
+        ));
+        assert!(matches!(
+            &started.emit[0],
+            Output::Stepped { step, .. } if step.target == "src/a.ts" && step.status == StepStatus::Running
+        ));
+        let done = claude.receive(&json!({
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "updated"}]},
+            "tool_use_result": {"structuredPatch": [{"lines": [" one", "-two", "+TWO"]}]},
+        }));
+        let Output::Stepped { step, detail, .. } = &done.emit[0] else {
+            panic!("expected a step");
+        };
+        assert_eq!((step.added, step.removed), (1, 1));
+        assert_eq!(detail, " one\n-two\n+TWO");
+    }
+
+    #[test]
+    fn failed_commands_keep_their_output() {
+        let mut claude = claude(None);
+        claude.receive(&assistant("m1", &json!({"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls nope"}})));
+        let done = claude.receive(&json!({
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": true, "content": "Exit code 1\nls: nope"}]},
+        }));
+        let Output::Stepped { step, detail, .. } = &done.emit[0] else {
+            panic!("expected a step");
+        };
+        assert_eq!(step.status, StepStatus::Failed);
+        assert_eq!(detail, "$ ls nope\nExit code 1\nls: nope");
+    }
+
+    #[test]
+    fn subagent_messages_stay_out_of_the_conversation() {
+        let mut claude = claude(None);
+        let mut inner = assistant("m1", &json!({"type": "text", "text": "Searching"}));
+        inner["parent_tool_use_id"] = "t1".into();
+        assert_eq!(claude.receive(&inner), Effects::default());
+    }
+
+    #[test]
+    fn answers_are_keyed_by_question() {
+        let mut claude = claude(None);
+        let asked = claude.receive(&json!({
+            "type": "control_request",
+            "request_id": "r1",
+            "request": {"subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": {"questions": [
+                {"question": "Which size?", "header": "Size", "multiSelect": false, "options": [{"label": "Large", "description": "Fits most"}]}
+            ]}},
+        }));
+        let Output::Asked { item, questions } = asked.emit[0].clone() else {
+            panic!("expected a question");
+        };
+        assert_eq!(questions[0].options[0].description, "Fits most");
+        let effects = claude.accept(Input::Answer(Answer {
+            id: 3,
+            item,
+            questions,
+            answers: vec!["Large".into()],
+        }));
+        let response = &effects.send[0]["response"]["response"];
+        assert_eq!(response["behavior"], "allow");
+        assert_eq!(
+            response["updatedInput"]["answers"],
+            json!({"Which size?": "Large"})
+        );
+    }
+
+    #[test]
+    fn answers_to_a_lost_question_become_a_message() {
+        let mut claude = claude(Some("s1"));
+        let question = Question {
+            text: "Which size?".into(),
+            options: Vec::new(),
+            is_multiple: false,
+        };
+        let effects = claude.accept(Input::Answer(Answer {
+            id: 3,
+            item: "gone".into(),
+            questions: vec![question],
+            answers: vec!["Large".into()],
+        }));
+        assert_eq!(
+            effects.send[0]["message"]["content"][0]["text"],
+            "Which size? Large"
+        );
+    }
+
+    #[test]
+    fn model_and_effort_change_before_the_message() {
+        let mut claude = claude(Some("s1"));
+        let effects = claude.accept(Input::Message(Message {
+            model: "sonnet".into(),
+            effort: Some("low".into()),
+            ..message(1, "Go on")
+        }));
+        assert_eq!(effects.send[0]["request"]["model"], "sonnet");
+        assert_eq!(effects.send[1]["request"]["settings"]["effortLevel"], "low");
+        assert_eq!(effects.send[2]["type"], "user");
+    }
+
+    #[test]
+    fn images_are_embedded_and_other_files_are_listed() {
+        let content = message_content(&Message {
+            files: vec![
+                AttachedFile {
+                    path: "/up/shot.png".into(),
+                    image: Some(Image {
+                        media_type: "image/png".into(),
+                        base64: "AAAA".into(),
+                    }),
+                },
+                AttachedFile {
+                    path: "/up/notes.txt".into(),
+                    image: None,
+                },
+            ],
+            ..message(1, "Look")
+        });
+        assert_eq!(content[0]["source"]["data"], "AAAA");
+        assert_eq!(
+            content[1]["text"],
+            "Look\n\nAttached files:\n- /up/notes.txt"
+        );
+    }
+
+    #[test]
+    fn api_errors_end_the_turn_once() {
+        let mut claude = claude(Some("s1"));
+        let mut failed = assistant("m1", &json!({"type": "text", "text": "Please run /login"}));
+        failed["error"] = "authentication_failed".into();
+        assert_eq!(claude.receive(&failed), Effects::default());
+        let ended = json!({"type": "result", "subtype": "success", "is_error": true, "result": "Please run /login"});
+        assert_eq!(
+            claude.receive(&ended),
+            Effects::finished(Outcome::Failed {
+                message: "Please run /login".into()
+            })
+        );
+    }
+
+    #[test]
+    fn only_current_models_are_listed_and_the_default_is_marked() {
+        let catalog = parse_catalog(&json!({
+            "models": [
+                {"value": "default", "resolvedModel": "claude-opus", "displayName": "Default"},
+                {"value": "opus", "resolvedModel": "claude-opus", "displayName": "Opus", "supportedEffortLevels": ["low", "high"]},
+                {"value": "haiku", "resolvedModel": "claude-haiku", "displayName": "Haiku"},
+                {"value": "claude-opus-old", "resolvedModel": "claude-opus-old", "displayName": "Old Opus"}
+            ],
+            "commands": [{"name": "commit", "description": "Commit changes"}]
+        }));
+        let defaults: Vec<(&str, bool)> = catalog
+            .models
+            .iter()
+            .map(|model| (model.id.as_str(), model.is_default))
+            .collect();
+        assert_eq!(defaults, [("opus", true), ("haiku", false)]);
+        assert_eq!(catalog.models[0].efforts, ["low", "high"]);
+        assert_eq!(catalog.commands[0].name, "commit");
+    }
+}

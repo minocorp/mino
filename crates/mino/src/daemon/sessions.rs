@@ -1,0 +1,691 @@
+mod conversation;
+mod live;
+mod store;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use anyhow::{Context, Result, bail};
+use tokio::sync::{Mutex, watch};
+use uuid::Uuid;
+
+use mino_proto::{Checkout, Draft, Session, SessionStatus, SessionsStartParams};
+
+use crate::daemon::agent::Agents;
+use crate::daemon::projects::{self, Projects};
+use crate::daemon::sessions::store::Store;
+use crate::daemon::uploads::Uploads;
+use crate::daemon::{Log, git, unix_now_ms};
+
+pub use live::LiveSession;
+pub use store::{Summary, load_all};
+
+const TITLE_MAX_CHARS: usize = 80;
+
+#[derive(Debug)]
+pub struct Sessions {
+    shared: Arc<Shared>,
+    worktrees: PathBuf,
+    known: Mutex<HashMap<String, Known>>,
+}
+
+#[derive(Debug)]
+pub struct Shared {
+    pub root: PathBuf,
+    pub agents: Arc<dyn Agents>,
+    pub projects: Arc<Projects>,
+    pub uploads: Arc<Uploads>,
+    pub log: Log,
+    pub list: watch::Sender<Vec<Session>>,
+}
+
+impl Shared {
+    fn publish(&self, session: &Session) {
+        self.list.send_if_modified(|list| {
+            match list.iter_mut().find(|known| known.id == session.id) {
+                Some(known) if known == session => return false,
+                Some(known) => known.clone_from(session),
+                None => list.push(session.clone()),
+            }
+            true
+        });
+    }
+
+    fn forget(&self, id: &str) {
+        self.list
+            .send_modify(|list| list.retain(|session| session.id != id));
+    }
+}
+
+#[derive(Debug)]
+enum Known {
+    Saved(Box<Summary>),
+    Live(Arc<LiveSession>),
+}
+
+#[derive(Debug)]
+struct Place {
+    folder: PathBuf,
+    worktree_branch: Option<String>,
+}
+
+impl Sessions {
+    pub fn new(shared: Shared, worktrees: PathBuf, saved: Vec<Summary>) -> Self {
+        let sessions = saved.iter().map(|summary| summary.session.clone());
+        shared.list.send_replace(sessions.collect());
+        let known = saved
+            .into_iter()
+            .map(|summary| (summary.session.id.clone(), Known::Saved(Box::new(summary))))
+            .collect();
+        Self {
+            shared: Arc::new(shared),
+            worktrees,
+            known: Mutex::new(known),
+        }
+    }
+
+    pub fn subscribe(&self) -> watch::Receiver<Vec<Session>> {
+        self.shared.list.subscribe()
+    }
+
+    pub async fn get(&self, id: &str) -> Result<Arc<LiveSession>> {
+        let mut known = self.known.lock().await;
+        let entry = known.get_mut(id).context("unknown session")?;
+        let summary = match entry {
+            Known::Live(session) => return Ok(Arc::clone(session)),
+            Known::Saved(summary) => Summary::clone(summary),
+        };
+        let session = LiveSession::load(Arc::clone(&self.shared), summary).await?;
+        *entry = Known::Live(Arc::clone(&session));
+        Ok(session)
+    }
+
+    pub async fn start(&self, params: SessionsStartParams) -> Result<Session> {
+        let title = title_of(&params.draft);
+        let place = self
+            .place(params.project.as_deref(), &params.checkout, &title)
+            .await?;
+        let id = Uuid::new_v4().to_string();
+        let (model, effort) = (params.choice.model.clone(), params.choice.effort.clone());
+        let session = Session {
+            id: id.clone(),
+            title,
+            choice: params.choice,
+            project: params.project,
+            worktree_branch: place.worktree_branch,
+            status: SessionStatus::Idle,
+            is_unread: false,
+            updated_at_ms: unix_now_ms(),
+            working_since_ms: None,
+        };
+        Store::new(&self.shared.root, &id).create().await?;
+        let summary = Summary {
+            session,
+            folder: place.folder,
+            is_renamed: false,
+            resume: None,
+        };
+        let live = LiveSession::new(Arc::clone(&self.shared), summary);
+        self.known
+            .lock()
+            .await
+            .insert(id, Known::Live(Arc::clone(&live)));
+        live.send(params.draft, model, effort).await?;
+        Ok(live.session().await)
+    }
+
+    pub async fn rename(&self, id: &str, title: &str) -> Result<()> {
+        let mut lines = title.lines().map(str::trim);
+        let title = lines
+            .find(|line| !line.is_empty())
+            .context("type a name first")?;
+        let session = self.get(id).await?;
+        session.rename(shortened(title)).await;
+        Ok(())
+    }
+
+    pub async fn delete(&self, id: &str) -> Result<()> {
+        let known = self.known.lock().await.remove(id);
+        if let Known::Live(session) = known.context("unknown session")? {
+            session.delete().await;
+        }
+        self.shared.forget(id);
+        let store = Store::new(&self.shared.root, id);
+        let attachments = store.attachments().await.unwrap_or_default();
+        store.delete().await?;
+        for attachment in attachments {
+            self.shared.uploads.remove(&attachment.id).await?;
+        }
+        Ok(())
+    }
+
+    pub async fn close(&self) {
+        for (_, known) in self.known.lock().await.drain() {
+            if let Known::Live(session) = known {
+                session.close().await;
+            }
+        }
+    }
+
+    async fn place(
+        &self,
+        project: Option<&str>,
+        checkout: &Checkout,
+        title: &str,
+    ) -> Result<Place> {
+        let folder = match project {
+            Some(project) => self.shared.projects.folder(project)?,
+            None if *checkout == Checkout::Current => projects::home()?,
+            None => bail!("choose a project first"),
+        };
+        match checkout {
+            Checkout::Current => {}
+            Checkout::Branch { name } => {
+                if git::branch(&folder).await.as_ref() != Some(name) {
+                    git::switch(&folder, name).await?;
+                    self.shared.projects.refresh().await;
+                }
+            }
+            Checkout::Worktree => {
+                let name = folder.file_name().unwrap_or(folder.as_os_str());
+                let worktrees = self.worktrees.join(Path::new(name));
+                let worktree = git::add_worktree(&folder, &worktrees, title).await?;
+                return Ok(Place {
+                    folder: worktree.folder,
+                    worktree_branch: Some(worktree.branch),
+                });
+            }
+        }
+        Ok(Place {
+            folder,
+            worktree_branch: None,
+        })
+    }
+}
+
+fn title_of(draft: &Draft) -> String {
+    let first_line = draft.text.trim().lines().next();
+    let name = draft
+        .attachments
+        .first()
+        .map(|attachment| attachment.name.as_str());
+    shortened(first_line.or(name).unwrap_or("New session"))
+}
+
+fn shortened(title: &str) -> String {
+    if title.chars().count() <= TITLE_MAX_CHARS {
+        return title.to_owned();
+    }
+    let cut: String = title.chars().take(TITLE_MAX_CHARS).collect();
+    cut.rsplit_once(char::is_whitespace)
+        .map_or(cut.as_str(), |(words, _)| words)
+        .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tokio::sync::mpsc;
+
+    use mino_proto::{
+        Agent, Entry, EntryBody, ModelChoice, Outcome, Question, TranscriptEvent, UndoScope,
+        UploadsAddParams,
+    };
+
+    use super::*;
+    use crate::daemon::agent::{AgentProcess, Catalog, Input, Launch, Output, Resume};
+    use crate::daemon::tailscale::BoxFuture;
+    use crate::daemon::tests::scratch_dir;
+
+    const TIMEOUT: Duration = Duration::from_secs(10);
+
+    #[derive(Debug)]
+    struct FakeAgents {
+        launched: mpsc::UnboundedSender<FakeAgent>,
+    }
+
+    #[derive(Debug)]
+    struct FakeAgent {
+        launch: Launch,
+        input: mpsc::UnboundedReceiver<Input>,
+        output: mpsc::Sender<Output>,
+    }
+
+    impl Agents for FakeAgents {
+        fn launch(&self, launch: Launch) -> BoxFuture<'_, Result<AgentProcess>> {
+            let (input, inputs) = mpsc::unbounded_channel();
+            let (outputs, output) = mpsc::channel(16);
+            let launched = self.launched.send(FakeAgent {
+                launch,
+                input: inputs,
+                output: outputs,
+            });
+            Box::pin(async move {
+                launched.context("no test is listening")?;
+                Ok(AgentProcess {
+                    input,
+                    output,
+                    task: tokio::spawn(async {}),
+                })
+            })
+        }
+
+        fn catalog(&self, _agent: Agent, _folder: PathBuf) -> BoxFuture<'_, Result<Catalog>> {
+            Box::pin(async { Ok(Catalog::default()) })
+        }
+    }
+
+    impl FakeAgent {
+        async fn receive(&mut self) -> Input {
+            tokio::time::timeout(TIMEOUT, self.input.recv())
+                .await
+                .unwrap()
+                .unwrap()
+        }
+
+        async fn message(&mut self) -> (u64, String) {
+            match self.receive().await {
+                Input::Message(message) => (message.id, message.text),
+                other => panic!("expected a message, got {other:?}"),
+            }
+        }
+
+        async fn emit(&self, output: Output) {
+            self.output.send(output).await.unwrap();
+        }
+
+        async fn say(&self, text: &str) {
+            let (item, text) = (text.to_owned(), text.to_owned());
+            self.emit(Output::Said { item, text }).await;
+        }
+
+        async fn ask(&self, text: &str) {
+            let question = Question {
+                text: text.into(),
+                options: Vec::new(),
+                is_multiple: false,
+            };
+            self.emit(Output::Asked {
+                item: "q".into(),
+                questions: vec![question],
+            })
+            .await;
+        }
+
+        async fn finish(&self) {
+            let outcome = Outcome::Done;
+            self.emit(Output::Finished { outcome }).await;
+        }
+    }
+
+    #[derive(Debug)]
+    struct Harness {
+        sessions: Sessions,
+        agents: mpsc::UnboundedReceiver<FakeAgent>,
+        root: PathBuf,
+    }
+
+    impl Harness {
+        async fn new(root: PathBuf) -> Self {
+            let (launched, agents) = mpsc::unbounded_channel();
+            let saved = load_all(&root.join("sessions")).await.unwrap();
+            let shared = Shared {
+                root: root.join("sessions"),
+                agents: Arc::new(FakeAgents { launched }),
+                projects: Arc::new(Projects::new(root.join("projects.json"), Vec::new())),
+                uploads: Arc::new(Uploads::new(root.join("uploads"))),
+                log: Log::stderr(),
+                list: watch::Sender::default(),
+            };
+            Self {
+                sessions: Sessions::new(shared, root.join("worktrees"), saved),
+                agents,
+                root,
+            }
+        }
+
+        async fn start(&mut self, text: &str) -> (Session, FakeAgent) {
+            let params = SessionsStartParams {
+                project: None,
+                checkout: Checkout::Current,
+                choice: ModelChoice {
+                    agent: Agent::Claude,
+                    model: "opus".into(),
+                    effort: None,
+                },
+                draft: draft(text),
+            };
+            let session = self.sessions.start(params).await.unwrap();
+            let mut agent = self.agent().await;
+            agent.message().await;
+            (session, agent)
+        }
+
+        async fn agent(&mut self) -> FakeAgent {
+            tokio::time::timeout(TIMEOUT, self.agents.recv())
+                .await
+                .unwrap()
+                .unwrap()
+        }
+
+        async fn until(&self, id: &str, is_met: impl Fn(&Session) -> bool) -> Session {
+            let mut list = self.sessions.subscribe();
+            let found = list.wait_for(|list| {
+                list.iter()
+                    .any(|session| session.id == id && is_met(session))
+            });
+            let list = tokio::time::timeout(TIMEOUT, found).await.unwrap().unwrap();
+            list.iter()
+                .find(|session| session.id == id)
+                .cloned()
+                .unwrap()
+        }
+
+        async fn texts(&self, id: &str) -> Vec<String> {
+            let session = self.sessions.get(id).await.unwrap();
+            texts(&session.subscribe().await.0)
+        }
+    }
+
+    fn draft(text: &str) -> Draft {
+        Draft {
+            text: text.into(),
+            attachments: Vec::new(),
+        }
+    }
+
+    fn texts(snapshot: &TranscriptEvent) -> Vec<String> {
+        let TranscriptEvent::Snapshot { entries, .. } = snapshot else {
+            panic!("expected a snapshot");
+        };
+        entries
+            .iter()
+            .map(|Entry { body, .. }| match body {
+                EntryBody::Message { draft, .. } => format!("me:{}", draft.text),
+                EntryBody::Text { text } => text.clone(),
+                EntryBody::Step { step } => step.target.clone(),
+                EntryBody::Question { answers, .. } => format!("answers:{}", answers.join("|")),
+            })
+            .collect()
+    }
+
+    async fn send(session: &Arc<LiveSession>, text: &str) {
+        session
+            .send(draft(text), "opus".into(), None)
+            .await
+            .unwrap();
+    }
+
+    fn is_idle(session: &Session) -> bool {
+        session.status == SessionStatus::Idle
+    }
+
+    #[tokio::test]
+    async fn a_conversation_survives_a_restart() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, agent) = harness.start("Fix the total\nplease").await;
+        assert_eq!(started.status, SessionStatus::Working);
+        assert_eq!(started.title, "Fix the total");
+        agent
+            .emit(Output::Started {
+                id: "native".into(),
+            })
+            .await;
+        agent.say("Fixed").await;
+        agent.finish().await;
+        let ended = harness.until(&started.id, is_idle).await;
+        assert!(ended.is_unread);
+
+        let mut reopened = Harness::new(harness.root.clone()).await;
+        assert_eq!(*reopened.sessions.subscribe().borrow(), [ended]);
+        assert_eq!(
+            reopened.texts(&started.id).await,
+            ["me:Fix the total\nplease", "Fixed"]
+        );
+        let session = reopened.sessions.get(&started.id).await.unwrap();
+        send(&session, "Thanks").await;
+        let resume = reopened.agent().await.launch.resume.unwrap();
+        assert_eq!(resume.id, "native");
+    }
+
+    #[tokio::test]
+    async fn work_cut_off_by_a_restart_is_stopped() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, agent) = harness.start("Start").await;
+        agent.say("Working on it").await;
+        let working = |session: &Session| session.status == SessionStatus::Working;
+        harness.until(&started.id, working).await;
+
+        let reopened = Harness::new(harness.root.clone()).await;
+        let session = reopened.until(&started.id, is_idle).await;
+        assert_eq!(session.working_since_ms, None);
+        let (snapshot, _) = reopened
+            .sessions
+            .get(&started.id)
+            .await
+            .unwrap()
+            .subscribe()
+            .await;
+        let TranscriptEvent::Snapshot { turns, .. } = snapshot else {
+            panic!("expected a snapshot");
+        };
+        assert_eq!(turns[0].end.as_ref().unwrap().outcome, Outcome::Stopped);
+    }
+
+    #[tokio::test]
+    async fn messages_during_work_reach_the_same_agent() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent) = harness.start("Start").await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        send(&session, "Also this").await;
+        let (message, text) = agent.message().await;
+        assert_eq!(text, "Also this");
+        agent.say("First").await;
+        agent.emit(Output::Read { message }).await;
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+        assert_eq!(
+            harness.texts(&started.id).await,
+            ["me:Start", "First", "me:Also this"]
+        );
+    }
+
+    #[tokio::test]
+    async fn stopping_returns_what_the_agent_has_not_read() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent) = harness.start("Start").await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        send(&session, "Not yet").await;
+        agent.message().await;
+        assert_eq!(session.stop().await.text, "Not yet");
+        assert!(matches!(agent.receive().await, Input::Stop));
+        let outcome = Outcome::Stopped;
+        agent.emit(Output::Finished { outcome }).await;
+        let stopped = harness.until(&started.id, is_idle).await;
+        assert!(!stopped.is_unread);
+        assert_eq!(harness.texts(&started.id).await, ["me:Start"]);
+    }
+
+    #[tokio::test]
+    async fn questions_wait_for_an_answer() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent) = harness.start("Start").await;
+        agent.ask("Which size?").await;
+        let asked = |session: &Session| session.status == SessionStatus::Question;
+        harness.until(&started.id, asked).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        session.answer(2, vec!["Large".into()]).await.unwrap();
+        let Input::Answer(answer) = agent.receive().await else {
+            panic!("expected an answer");
+        };
+        assert_eq!(
+            (answer.item.as_str(), answer.answers),
+            ("q", vec!["Large".to_owned()])
+        );
+        assert_eq!(
+            harness.texts(&started.id).await,
+            ["me:Start", "answers:Large"]
+        );
+    }
+
+    #[tokio::test]
+    async fn messages_behind_a_question_survive_a_restart() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent) = harness.start("Start").await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        send(&session, "Also this").await;
+        agent.message().await;
+        agent.ask("Which size?").await;
+        let asked = |session: &Session| session.status == SessionStatus::Question;
+        harness.until(&started.id, asked).await;
+
+        let mut reopened = Harness::new(harness.root.clone()).await;
+        let session = reopened.sessions.get(&started.id).await.unwrap();
+        session.answer(3, vec!["Large".into()]).await.unwrap();
+        let mut agent = reopened.agent().await;
+        assert!(matches!(agent.receive().await, Input::Answer(_)));
+        assert_eq!(agent.message().await.1, "Also this");
+    }
+
+    #[tokio::test]
+    async fn messages_an_agent_never_read_go_to_the_next_one() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent) = harness.start("Start").await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        send(&session, "Also this").await;
+        agent.message().await;
+        let outcome = Outcome::Failed {
+            message: "out of credits".into(),
+        };
+        agent.emit(Output::Finished { outcome }).await;
+        let failed = |session: &Session| session.status == SessionStatus::Failed;
+        harness.until(&started.id, failed).await;
+        send(&session, "Try again").await;
+        let mut agent = harness.agent().await;
+        for expected in ["Also this", "Try again"] {
+            let (message, text) = agent.message().await;
+            assert_eq!(text, expected);
+            agent.emit(Output::Read { message }).await;
+        }
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+        assert_eq!(
+            harness.texts(&started.id).await,
+            ["me:Start", "me:Also this", "me:Try again"]
+        );
+    }
+
+    #[test]
+    fn long_titles_end_at_a_word() {
+        let text = "word ".repeat(40);
+        assert_eq!(title_of(&draft(&text)), "word ".repeat(16).trim_end());
+        assert_eq!(title_of(&draft(&"가".repeat(100))), "가".repeat(80));
+    }
+
+    #[tokio::test]
+    async fn a_given_name_outlives_the_agents_titles() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, agent) = harness.start("Fix the total").await;
+        let renamed = harness.sessions.rename(&started.id, " Cart \nmore").await;
+        renamed.unwrap();
+        let title = "Fixing totals".into();
+        agent.emit(Output::Titled { title }).await;
+        agent.finish().await;
+        let ended = harness.until(&started.id, is_idle).await;
+        assert_eq!(ended.title, "Cart");
+        assert!(harness.sessions.rename(&started.id, "  ").await.is_err());
+
+        let mut reopened = Harness::new(harness.root.clone()).await;
+        let session = reopened.sessions.get(&started.id).await.unwrap();
+        send(&session, "Thanks").await;
+        let agent = reopened.agent().await;
+        let title = "Saying thanks".into();
+        agent.emit(Output::Titled { title }).await;
+        agent.finish().await;
+        let ended = reopened.until(&started.id, is_idle).await;
+        assert_eq!(ended.title, "Cart");
+    }
+
+    #[tokio::test]
+    async fn a_deleted_session_leaves_nothing_behind() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let uploads = Arc::clone(&harness.sessions.shared.uploads);
+        let params = UploadsAddParams {
+            name: "notes.txt".into(),
+            media_type: "text/plain".into(),
+            data: String::new(),
+        };
+        let attachment = uploads.add(params).await.unwrap();
+        let (started, _agent) = harness.start("Look at this").await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        let with_file = Draft {
+            text: "And this".into(),
+            attachments: vec![attachment.clone()],
+        };
+        session.send(with_file, "opus".into(), None).await.unwrap();
+
+        harness.sessions.delete(&started.id).await.unwrap();
+        assert!(harness.sessions.subscribe().borrow().is_empty());
+        assert!(harness.sessions.get(&started.id).await.is_err());
+        assert!(uploads.attach(&attachment).await.is_err());
+        let late = session.send(draft("Late"), "opus".into(), None).await;
+        assert!(late.is_err());
+        session.mark_read().await;
+        session.stop().await;
+        assert!(!harness.root.join("sessions").join(&started.id).exists());
+        let reopened = Harness::new(harness.root.clone()).await;
+        assert!(reopened.sessions.subscribe().borrow().is_empty());
+    }
+
+    #[tokio::test]
+    async fn undo_rewinds_the_agent_and_returns_the_message() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent) = harness.start("One").await;
+        agent
+            .emit(Output::Started {
+                id: "native".into(),
+            })
+            .await;
+        agent.emit(Output::Anchored { at: "a1".into() }).await;
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        send(&session, "Two").await;
+        agent.message().await;
+        agent.emit(Output::Anchored { at: "a2".into() }).await;
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+
+        let draft = session.undo(2, UndoScope::Messages).await.unwrap();
+        assert_eq!(draft.text, "Two");
+        assert_eq!(harness.texts(&started.id).await, ["me:One"]);
+        send(&session, "Two again").await;
+        let resume = harness.agent().await.launch.resume;
+        assert_eq!(
+            resume,
+            Some(Resume {
+                id: "native".into(),
+                rewind: Some("a1".into())
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn an_agent_that_dies_fails_the_turn_and_comes_back() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, agent) = harness.start("Start").await;
+        agent
+            .emit(Output::Exited {
+                error: "out of memory".into(),
+            })
+            .await;
+        drop(agent);
+        let failed = |session: &Session| session.status == SessionStatus::Failed;
+        harness.until(&started.id, failed).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        send(&session, "Try again").await;
+        assert_eq!(harness.agent().await.message().await.1, "Try again");
+    }
+}
