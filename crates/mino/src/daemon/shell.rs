@@ -13,7 +13,7 @@ type Environment = HashMap<OsString, OsString>;
 
 pub async fn command(program: &str) -> Result<Command> {
     let environment = ENVIRONMENT.get_or_init(login_environment).await;
-    let path = find_program(program, environment.get(OsStr::new("PATH")))
+    let path = find_program(program, search_path(environment))
         .with_context(|| format!("{program} is not installed on this host"))?;
     let mut cmd = Command::new(path);
     cmd.env_clear()
@@ -24,6 +24,22 @@ pub async fn command(program: &str) -> Result<Command> {
         .kill_on_drop(true);
     hide_console(&mut cmd);
     Ok(cmd)
+}
+
+fn search_path(environment: &Environment) -> Option<&OsString> {
+    environment
+        .iter()
+        .find_map(|(name, value)| is_search_path(name).then_some(value))
+}
+
+#[cfg(unix)]
+fn is_search_path(name: &OsStr) -> bool {
+    name == "PATH"
+}
+
+#[cfg(windows)]
+fn is_search_path(name: &OsStr) -> bool {
+    name.eq_ignore_ascii_case("PATH")
 }
 
 fn find_program(program: &str, path: Option<&OsString>) -> Option<PathBuf> {
@@ -126,10 +142,11 @@ fn parse_environment(output: &[u8], marker: &[u8]) -> Option<Environment> {
     Some(variables)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn environment_starts_after_the_marker() {
         let output = b"welcome=back\nMARKPATH=/bin:/usr/bin\0NOTE=a=b\nc\0";
@@ -137,6 +154,11 @@ mod tests {
         assert_eq!(environment.len(), 2);
         assert_eq!(environment[OsStr::new("PATH")], "/bin:/usr/bin");
         assert_eq!(environment[OsStr::new("NOTE")], "a=b\nc");
+    }
+
+    #[tokio::test]
+    async fn installed_programs_are_found() {
+        assert!(command("git").await.is_ok());
     }
 
     #[tokio::test]
