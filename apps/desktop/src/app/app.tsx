@@ -5,7 +5,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@mino/ui/componen
 import { SettingsScreen } from "../features/settings";
 
 import { Sidebar, type View } from "./sidebar";
-import { useDaemonStatus } from "./use-daemon-status";
+import { useDaemon } from "./use-daemon";
 
 const SCREENS: Record<View, () => React.ReactElement> = {
   Settings: SettingsScreen,
@@ -13,12 +13,12 @@ const SCREENS: Record<View, () => React.ReactElement> = {
 
 export function App() {
   const [view, setView] = useState<keyof typeof SCREENS>("Settings");
-  const status = useDaemonStatus();
+  const daemon = useDaemon();
   const Screen = SCREENS[view];
 
   return (
     <SidebarProvider className="h-svh select-none bg-sidebar">
-      <Sidebar views={Object.keys(SCREENS) as View[]} active={view} onSelect={setView} status={status} />
+      <Sidebar views={Object.keys(SCREENS) as View[]} active={view} onSelect={setView} status={daemon.status} />
       <SidebarInset className="overflow-hidden">
         <header data-tauri-drag-region className="flex h-10 shrink-0 items-center px-2">
           <SidebarTrigger />

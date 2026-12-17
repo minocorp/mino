@@ -66,11 +66,13 @@ When a feature itself is shared by two apps, it becomes a package with its own b
 
 ## Daemon protocol
 
-- One protocol everywhere: JSON-RPC 2.0 shaped NDJSON, defined in Rust (`mino-proto`).
-- The desktop webview reaches it through one generic Tauri command, `rpc`, which passes the request through. Adding a daemon method requires no Rust change.
-- `@mino/client` mirrors the protocol: one method wrapper per daemon method, `ClientError` carrying the RPC code.
-- Transport is pluggable (`Transport` type): `tauriTransport()` today, an authenticated HTTP/WebSocket transport for the phone and remote later.
-- The daemon never opens a network port by default. Remote entry points are separate, authenticated gateways.
+- One protocol everywhere: JSON-RPC 2.0, one message per line, defined in Rust (`mino-proto`).
+- Every machine runs its own daemon. Clients connect to it directly: on the same machine through a local socket or named pipe, from other devices over the tailnet.
+- The desktop webview reaches a daemon through a line pipe in Tauri: `link_open`, `link_send`, `link_close`, with incoming lines on a channel. Adding a daemon method requires no Rust change.
+- `@mino/client` speaks JSON-RPC over a link. `HostLink` keeps one daemon connected: it reconnects with backoff, initializes again, resubscribes, and pings every 15 seconds. It has one wrapper per daemon method, and `ClientError` carries the RPC code.
+- Links are pluggable (`OpenLink`): `tauriLink` today, another link for a web client later.
+- Peers ignore unknown fields, notifications, and enum values, so adding any of them never breaks a client. Only a breaking change raises the protocol revision.
+- The daemon opens no network port until Tailscale serving is enabled. Then it listens only on this machine's Tailscale addresses and admits only its owners.
 
 ## Types
 
