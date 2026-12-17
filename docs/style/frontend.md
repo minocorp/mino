@@ -53,6 +53,8 @@ When a feature itself is shared by two apps, it becomes a package with its own b
 - Compound components keep their parts in one file (`Dialog`, `DialogTrigger`, `DialogContent`). This is the one exception to one component per file.
 - Variants use `cva`. Sizes are `xs`, `sm`, `default`, `lg`, plus `icon-*` for square buttons.
 - Composition uses Base UI's `render` prop, not `asChild`: `<DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>`.
+- Focus is quiet. Text fields only brighten their border (`border-foreground/30`). Everything else shows a thin ring (`ring-2 ring-ring/50`), and only for the keyboard (`focus-visible`).
+- Motion is short (200ms or less) and only explains a change: something opens or closes, an icon swaps, a panel arrives. Text and lists never animate. `globals.css` turns motion off for people who ask their system to reduce it.
 - Class merging uses `cn` from the `cn` package (`@mino/ui/lib/utils` re-exports it).
 - Compositions specific to one screen belong in the feature that owns them, not in `@mino/ui`.
 
