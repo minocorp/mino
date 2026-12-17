@@ -381,6 +381,9 @@ mod tests {
         git(&folder, ["init", "--quiet", "--initial-branch=main"])
             .await
             .unwrap();
+        git(&folder, ["config", "core.autocrlf", "false"])
+            .await
+            .unwrap();
         std::fs::write(folder.join("a.txt"), "one\ntwo\n").unwrap();
         commit(&folder).await;
         folder

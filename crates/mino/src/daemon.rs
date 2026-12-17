@@ -444,7 +444,7 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        dir.canonicalize().unwrap()
+        dunce::canonicalize(&dir).unwrap()
     }
 
     pub(super) fn test_daemon(tailscale: FakeTailscale, options: Options) -> Arc<Daemon> {
