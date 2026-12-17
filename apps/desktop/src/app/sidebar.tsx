@@ -13,6 +13,8 @@ import {
 } from "@mino/ui/components/sidebar";
 import { cn } from "@mino/ui/lib/utils";
 
+import { Logo } from "./logo";
+
 export type View = "Settings";
 
 const ICONS: Record<View, LucideIcon> = {
@@ -30,9 +32,7 @@ export function Sidebar({ views, active, onSelect, status }: SidebarProps) {
   return (
     <SidebarRoot variant="inset">
       <SidebarHeader data-tauri-drag-region className="h-10 justify-center pl-20">
-        <span data-tauri-drag-region className="text-sm font-semibold">
-          mino
-        </span>
+        <Logo className="pointer-events-none h-4 w-auto self-start" />
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
