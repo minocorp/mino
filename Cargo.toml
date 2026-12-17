@@ -9,7 +9,7 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-mino-core = { path = "crates/mino-core" }
+mino-client = { path = "crates/mino-client" }
 mino-proto = { path = "crates/mino-proto" }
 
 anyhow = "1.0.105"
@@ -20,7 +20,8 @@ ratatui = "0.30.2"
 rustix = { version = "1.1.6", features = ["process"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "io-util", "sync", "signal", "time"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "io-util", "sync", "signal", "time", "net", "process", "fs"] }
+widestring = "1.2.1"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

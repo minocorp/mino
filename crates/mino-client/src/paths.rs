@@ -1,14 +1,13 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
 use interprocess::local_socket::Name;
 
-const HOME_OVERRIDE_VAR: &str = "MINO_HOME";
+pub const HOME_OVERRIDE_VAR: &str = "MINO_HOME";
 #[cfg(unix)]
 const SOCKET_FILE: &str = "mino.sock";
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Paths {
     pub data: PathBuf,
     pub logs: PathBuf,
@@ -16,14 +15,14 @@ pub struct Paths {
 }
 
 impl Paths {
-    pub fn resolve() -> Result<Self> {
+    pub fn resolve() -> io::Result<Self> {
         match std::env::var_os(HOME_OVERRIDE_VAR) {
-            Some(home) => Ok(Self::under(PathBuf::from(home))),
+            Some(home) => Ok(Self::at(PathBuf::from(home))),
             None => Self::platform_default(),
         }
     }
 
-    fn under(home: PathBuf) -> Self {
+    pub fn at(home: PathBuf) -> Self {
         Self {
             logs: home.join("logs"),
             runtime: home.clone(),
@@ -32,42 +31,33 @@ impl Paths {
     }
 
     #[cfg(target_os = "macos")]
-    fn platform_default() -> Result<Self> {
-        const SUN_PATH_MAX: usize = 104;
-
-        let home = dirs::home_dir().context("failed to find home directory")?;
+    fn platform_default() -> io::Result<Self> {
+        let home = dirs::home_dir().ok_or_else(|| missing("home directory"))?;
         let data = home.join("Library/Application Support/mino");
-        let fits_sun_path = data.join(SOCKET_FILE).as_os_str().len() < SUN_PATH_MAX;
-        let runtime = if fits_sun_path {
-            data.clone()
-        } else {
-            std::env::temp_dir().join("mino")
-        };
         Ok(Self {
-            data,
+            runtime: runtime_dir(&data),
             logs: home.join("Library/Logs/mino"),
-            runtime,
+            data,
         })
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
-    fn platform_default() -> Result<Self> {
+    fn platform_default() -> io::Result<Self> {
         let data = dirs::data_dir()
-            .context("failed to find XDG data directory")?
+            .ok_or_else(|| missing("XDG data directory"))?
             .join("mino");
         let logs = dirs::state_dir().map_or_else(|| data.join("logs"), |state| state.join("mino"));
-        let runtime = dirs::runtime_dir().map_or_else(|| data.clone(), |run| run.join("mino"));
         Ok(Self {
-            data,
+            runtime: runtime_dir(&data),
             logs,
-            runtime,
+            data,
         })
     }
 
     #[cfg(windows)]
-    fn platform_default() -> Result<Self> {
+    fn platform_default() -> io::Result<Self> {
         let data = dirs::data_local_dir()
-            .context("failed to find LOCALAPPDATA")?
+            .ok_or_else(|| missing("LOCALAPPDATA"))?
             .join("mino");
         Ok(Self {
             logs: data.join("logs"),
@@ -78,6 +68,14 @@ impl Paths {
 
     pub fn lock_file(&self) -> PathBuf {
         self.data.join("daemon.lock")
+    }
+
+    pub fn pid_file(&self) -> PathBuf {
+        self.data.join("daemon.pid")
+    }
+
+    pub fn settings_file(&self) -> PathBuf {
+        self.data.join("settings.json")
     }
 
     pub fn log_file(&self) -> PathBuf {
@@ -127,6 +125,20 @@ impl Paths {
     }
 }
 
+fn missing(what: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, format!("failed to find {what}"))
+}
+
+#[cfg(unix)]
+fn runtime_dir(data: &Path) -> PathBuf {
+    const SUN_PATH_MAX: usize = 104;
+    if data.join(SOCKET_FILE).as_os_str().len() < SUN_PATH_MAX {
+        return data.to_path_buf();
+    }
+    let uid = rustix::process::getuid().as_raw();
+    std::env::temp_dir().join(format!("mino-{uid}"))
+}
+
 #[cfg(unix)]
 fn create_private_dir(dir: &Path) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
@@ -146,4 +158,25 @@ fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(OFFSET_BASIS, |hash, &byte| {
         (hash ^ u64::from(byte)).wrapping_mul(PRIME)
     })
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_data_dir_holds_the_socket() {
+        let data = Path::new("/home/me/.local/share/mino");
+        assert_eq!(runtime_dir(data), data);
+    }
+
+    #[test]
+    fn long_data_dir_moves_the_socket_to_a_per_user_temp_dir() {
+        let data = PathBuf::from("/").join("x".repeat(120));
+        let uid = rustix::process::getuid().as_raw();
+        assert_eq!(
+            runtime_dir(&data),
+            std::env::temp_dir().join(format!("mino-{uid}"))
+        );
+    }
 }

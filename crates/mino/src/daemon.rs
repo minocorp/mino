@@ -1,79 +1,178 @@
+mod session;
+mod settings;
+mod tailnet;
+mod tailscale;
+
+use std::ffi::OsStr;
 use std::fs::{File, TryLockError};
 use std::io::Write;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{fmt, io};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use interprocess::local_socket::ListenerOptions;
-use interprocess::local_socket::tokio::{Listener, Stream, prelude::*};
-use serde_json::Value;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::sync::Notify;
+use interprocess::local_socket::tokio::{Listener, Stream as LocalStream, prelude::*};
+use tokio::sync::{Notify, watch};
 
-use mino_core::VERSION;
-use mino_proto::{
-    Call, InitializeParams, InitializeResult, PROTOCOL_VERSION, Peer, Request, Response, RpcError,
-    StatusResult,
-};
+use mino_client::{Paths, VERSION};
+use mino_proto::{MAX_LINE_BYTES, Status, TAILNET_PORT, TailscaleStatus};
 
-use crate::paths::Paths;
+use crate::daemon::session::Principal;
+use crate::daemon::settings::Settings;
+use crate::daemon::tailnet::{Listeners, WhoisGate};
+use crate::daemon::tailscale::{Tailscale, TailscaleCli};
 
-pub async fn run(paths: &Paths) -> Result<()> {
+const DAEMON_NAME: &str = "mino-daemon";
+const IDLE_TIMEOUT: Duration = Duration::from_secs(45);
+
+#[derive(Debug, Clone)]
+pub struct Log(Option<Arc<Mutex<File>>>);
+
+impl Log {
+    pub fn stderr() -> Self {
+        Self(None)
+    }
+
+    pub fn open(paths: &Paths) -> io::Result<Self> {
+        paths.ensure_dirs()?;
+        let file = File::options()
+            .create(true)
+            .append(true)
+            .open(paths.log_file())?;
+        Ok(Self(Some(Arc::new(Mutex::new(file)))))
+    }
+
+    pub fn line(&self, message: fmt::Arguments<'_>) {
+        let Some(file) = &self.0 else {
+            eprintln!("{message}");
+            return;
+        };
+        let mut file = file.lock().unwrap_or_else(PoisonError::into_inner);
+        let _ = writeln!(file, "{message}");
+    }
+}
+
+pub fn executable() -> io::Result<PathBuf> {
+    let current = std::env::current_exe()?;
+    let name = format!("{DAEMON_NAME}{}", std::env::consts::EXE_SUFFIX);
+    Ok(current.with_file_name(name))
+}
+
+pub async fn run(paths: &Paths, log: Log) -> Result<()> {
     paths
         .ensure_dirs()
         .context("failed to create data directories")?;
     let Some(_lock) = acquire_lock(paths)? else {
-        eprintln!("daemon is already running");
+        log.line(format_args!("daemon is already running"));
         return Ok(());
     };
+    tokio::fs::write(paths.pid_file(), std::process::id().to_string())
+        .await
+        .context("failed to write pid file")?;
     let listener = bind(paths)?;
-    eprintln!(
+    let settings = settings::load(&paths.settings_file())
+        .await
+        .unwrap_or_else(|err| {
+            log.line(format_args!("ignoring settings: {err:#}"));
+            Settings::default()
+        });
+    let daemon = Arc::new(Daemon::new(
+        paths.clone(),
+        settings,
+        Box::new(TailscaleCli),
+        Options::default(),
+        log,
+    ));
+    daemon.log.line(format_args!(
         "daemon {VERSION} started (pid {}, {})",
         std::process::id(),
         paths.socket_display()
-    );
+    ));
 
-    let state = Arc::new(State::default());
-    accept_until_shutdown(&listener, &state).await;
-
-    drop(listener);
-    eprintln!("daemon stopped");
+    let supervisor = tokio::spawn(tailnet::supervise(Arc::clone(&daemon)));
+    accept_until_shutdown(&listener, &daemon).await;
+    supervisor.abort();
+    tailnet::stop(&daemon).await;
+    daemon.log.line(format_args!("daemon stopped"));
     Ok(())
 }
 
 #[derive(Debug)]
-struct State {
-    started: Instant,
-    clients: AtomicUsize,
+struct Daemon {
+    paths: Paths,
+    options: Options,
+    log: Log,
+    tailscale: Box<dyn Tailscale>,
+    status: watch::Sender<Status>,
+    settings: tokio::sync::Mutex<Settings>,
+    listeners: tokio::sync::Mutex<Listeners>,
+    whois: WhoisGate,
     shutdown: Notify,
+    next_connection: AtomicU64,
 }
 
-impl Default for State {
+#[derive(Debug, Clone, Copy)]
+struct Options {
+    idle_timeout: Duration,
+    max_line_bytes: usize,
+    tailnet_port: u16,
+}
+
+impl Default for Options {
     fn default() -> Self {
         Self {
-            started: Instant::now(),
-            clients: AtomicUsize::new(0),
+            idle_timeout: IDLE_TIMEOUT,
+            max_line_bytes: MAX_LINE_BYTES,
+            tailnet_port: TAILNET_PORT,
+        }
+    }
+}
+
+impl Daemon {
+    fn new(
+        paths: Paths,
+        settings: Settings,
+        tailscale: Box<dyn Tailscale>,
+        options: Options,
+        log: Log,
+    ) -> Self {
+        let status = Status {
+            version: VERSION.into(),
+            pid: std::process::id(),
+            started_at_secs: unix_now_secs(),
+            clients: 0,
+            tailscale: TailscaleStatus::default(),
+        };
+        Self {
+            paths,
+            options,
+            log,
+            tailscale,
+            status: watch::Sender::new(status),
+            settings: tokio::sync::Mutex::new(settings),
+            listeners: tokio::sync::Mutex::default(),
+            whois: WhoisGate::default(),
             shutdown: Notify::new(),
+            next_connection: AtomicU64::new(1),
         }
     }
 }
 
 fn acquire_lock(paths: &Paths) -> Result<Option<File>> {
-    let mut lock = File::options()
+    let lock = File::options()
         .create(true)
         .truncate(false)
         .write(true)
         .open(paths.lock_file())
         .context("failed to open lock file")?;
     match lock.try_lock() {
-        Ok(()) => {}
-        Err(TryLockError::WouldBlock) => return Ok(None),
-        Err(TryLockError::Error(err)) => return Err(err).context("failed to lock lock file"),
+        Ok(()) => Ok(Some(lock)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(err)) => Err(err).context("failed to lock lock file"),
     }
-    lock.set_len(0)?;
-    writeln!(lock, "{}", std::process::id())?;
-    Ok(Some(lock))
 }
 
 #[cfg(unix)]
@@ -95,259 +194,245 @@ fn bind(paths: &Paths) -> Result<Listener> {
 
 #[cfg(windows)]
 fn bind(paths: &Paths) -> Result<Listener> {
+    use interprocess::os::windows::local_socket::ListenerOptionsExt;
+    use interprocess::os::windows::security_descriptor::SecurityDescriptor;
+    use widestring::U16CString;
+
+    let sid = current_user_sid()?;
+    let sddl = U16CString::from_str(format!("O:{sid}D:P(A;;GA;;;{sid})(A;;GA;;;SY)"))
+        .context("invalid pipe security descriptor")?;
+    let descriptor = SecurityDescriptor::deserialize(&sddl)
+        .context("failed to build pipe security descriptor")?;
     ListenerOptions::new()
         .name(paths.socket_name()?)
+        .security_descriptor(descriptor)
         .create_tokio()
         .context("failed to open named pipe")
 }
 
-async fn accept_until_shutdown(listener: &Listener, state: &Arc<State>) {
+#[cfg(windows)]
+fn current_user_sid() -> Result<String> {
+    let output = command("whoami")
+        .args(["/user", "/fo", "csv", "/nh"])
+        .output()
+        .context("failed to run whoami")?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    parse_sid(&text)
+        .map(str::to_owned)
+        .context("failed to read the current user sid")
+}
+
+#[cfg(windows)]
+fn parse_sid(output: &str) -> Option<&str> {
+    let sid = output.trim().rsplit(',').next()?.trim_matches('"');
+    sid.starts_with("S-1-").then_some(sid)
+}
+
+async fn accept_until_shutdown(listener: &Listener, daemon: &Arc<Daemon>) {
     loop {
         tokio::select! {
-            conn = listener.accept() => match conn {
-                Ok(conn) => spawn_session(conn, Arc::clone(state)),
-                Err(err) => eprintln!("failed to accept connection: {err}"),
+            accepted = listener.accept() => match accepted {
+                Ok(stream) => spawn_local(stream, Arc::clone(daemon)),
+                Err(err) => daemon.log.line(format_args!("failed to accept connection: {err}")),
             },
-            () = state.shutdown.notified() => return,
+            () = daemon.shutdown.notified() => return,
             _ = tokio::signal::ctrl_c() => return,
         }
     }
 }
 
-fn spawn_session(conn: Stream, state: Arc<State>) {
+fn spawn_local(stream: LocalStream, daemon: Arc<Daemon>) {
     tokio::spawn(async move {
-        if let Err(err) = serve(conn, &state).await {
-            eprintln!("connection failed: {err:#}");
+        match is_same_user(&stream) {
+            Ok(true) => session::serve(stream, Principal::Local, daemon).await,
+            Ok(false) => daemon
+                .log
+                .line(format_args!("rejected local connection from another user")),
+            Err(err) => daemon
+                .log
+                .line(format_args!("failed to read peer credentials: {err}")),
         }
     });
 }
 
-async fn serve(conn: Stream, state: &State) -> Result<()> {
-    if !is_same_user(&conn)? {
-        bail!("rejected connection from another user");
-    }
-    let _client = ClientCount::enter(&state.clients);
-    let mut session = Session::default();
-    let mut conn = BufReader::new(conn);
-    let mut line = String::new();
-
-    loop {
-        line.clear();
-        if conn.read_line(&mut line).await? == 0 {
-            return Ok(());
-        }
-        if line.trim().is_empty() {
-            continue;
-        }
-
-        let reply = session.handle(&line, state);
-        let mut out = serde_json::to_vec(&reply.response)?;
-        out.push(b'\n');
-        conn.get_mut().write_all(&out).await?;
-
-        if let Next::Shutdown = reply.next {
-            state.shutdown.notify_one();
-            return Ok(());
-        }
-    }
-}
-
 #[cfg(unix)]
-fn is_same_user(conn: &Stream) -> Result<bool> {
-    let peer = conn
-        .peer_creds()
-        .context("failed to read peer credentials")?
-        .euid();
+fn is_same_user(stream: &LocalStream) -> io::Result<bool> {
+    let peer = stream.peer_creds()?.euid();
     Ok(peer == Some(rustix::process::geteuid().as_raw()))
 }
 
 #[cfg(windows)]
 #[expect(
     clippy::unnecessary_wraps,
-    reason = "windows peer check is not implemented yet and must keep the unix signature"
+    reason = "the pipe's access control list admits only this user, so there is nothing to check per connection"
 )]
-fn is_same_user(_conn: &Stream) -> Result<bool> {
+fn is_same_user(_stream: &LocalStream) -> io::Result<bool> {
     Ok(true)
 }
 
-#[derive(Debug)]
-struct ClientCount<'a>(&'a AtomicUsize);
-
-impl<'a> ClientCount<'a> {
-    fn enter(clients: &'a AtomicUsize) -> Self {
-        clients.fetch_add(1, Ordering::SeqCst);
-        Self(clients)
-    }
+#[cfg(unix)]
+fn command(program: impl AsRef<OsStr>) -> std::process::Command {
+    std::process::Command::new(program)
 }
 
-impl Drop for ClientCount<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
+#[cfg(windows)]
+fn command(program: impl AsRef<OsStr>) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut cmd = std::process::Command::new(program);
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd
 }
 
-#[derive(Debug, Default)]
-struct Session {
-    is_initialized: bool,
-}
-
-#[derive(Debug)]
-struct Reply {
-    response: Response,
-    next: Next,
-}
-
-#[derive(Debug)]
-enum Next {
-    Continue,
-    Shutdown,
-}
-
-impl Reply {
-    fn continue_with(response: Response) -> Self {
-        Self {
-            response,
-            next: Next::Continue,
-        }
-    }
-}
-
-impl Session {
-    fn handle(&mut self, line: &str, state: &State) -> Reply {
-        match parse_request(line) {
-            Ok((id, call)) => self.dispatch(id, call, state),
-            Err(response) => Reply::continue_with(response),
-        }
-    }
-
-    fn dispatch(&mut self, id: u64, call: Call, state: &State) -> Reply {
-        if !self.is_initialized && !matches!(call, Call::Initialize(_)) {
-            let err = RpcError::new(RpcError::NOT_INITIALIZED, "initialize must come first");
-            return Reply::continue_with(Response::err(Some(id), err));
-        }
-        match call {
-            Call::Initialize(params) => Reply::continue_with(self.initialize(id, &params)),
-            Call::Ping => Reply::continue_with(Response::ok(id, "pong")),
-            Call::Status => Reply::continue_with(Response::ok(id, status(state))),
-            Call::Stop => Reply {
-                response: Response::ok(id, Value::Null),
-                next: Next::Shutdown,
-            },
-        }
-    }
-
-    fn initialize(&mut self, id: u64, params: &InitializeParams) -> Response {
-        if params.protocol != PROTOCOL_VERSION {
-            let message = format!(
-                "protocol mismatch: client {}, daemon {PROTOCOL_VERSION} (daemon {VERSION})",
-                params.protocol
-            );
-            return Response::err(
-                Some(id),
-                RpcError::new(RpcError::PROTOCOL_MISMATCH, message),
-            );
-        }
-        self.is_initialized = true;
-        let daemon = Peer {
-            name: "mino-daemon".into(),
-            version: VERSION.into(),
-        };
-        Response::ok(
-            id,
-            InitializeResult {
-                protocol: PROTOCOL_VERSION,
-                daemon,
-            },
-        )
-    }
-}
-
-fn parse_request(line: &str) -> Result<(u64, Call), Response> {
-    let value: Value = serde_json::from_str(line).map_err(|err| {
-        Response::err(None, RpcError::new(RpcError::PARSE_ERROR, err.to_string()))
-    })?;
-    let Some(id) = value.get("id").and_then(Value::as_u64) else {
-        return Err(Response::err(
-            None,
-            RpcError::new(RpcError::INVALID_REQUEST, "missing id"),
-        ));
-    };
-    let request: Request = serde_json::from_value(value).map_err(|err| {
-        let message = format!("unknown method: {err}");
-        Response::err(Some(id), RpcError::new(RpcError::METHOD_NOT_FOUND, message))
-    })?;
-    Ok((id, request.call))
-}
-
-fn status(state: &State) -> StatusResult {
-    StatusResult {
-        version: VERSION.into(),
-        pid: std::process::id(),
-        clients: state.clients.load(Ordering::SeqCst),
-        uptime_secs: state.started.elapsed().as_secs(),
-    }
+fn unix_now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 #[cfg(test)]
 mod tests {
+    use std::net::SocketAddr;
+    use std::sync::atomic::Ordering;
+
+    use serde_json::{Value, json};
+    use tokio::io::{
+        AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf,
+    };
+
     use super::*;
+    use crate::daemon::tailscale::{BoxFuture, Node, Snapshot, Whois};
 
-    fn handle(session: &mut Session, line: &str) -> Response {
-        session.handle(line, &State::default()).response
+    const RECEIVE_TIMEOUT: Duration = Duration::from_secs(5);
+    static NEXT_HOME: AtomicU64 = AtomicU64::new(1);
+
+    #[derive(Debug, Clone)]
+    pub(super) struct FakeTailscale {
+        pub(super) snapshot: Snapshot,
+        pub(super) whois: Whois,
+        pub(super) delay: Duration,
     }
 
-    fn error_code(response: &Response) -> Option<i32> {
-        response.error.as_ref().map(|err| err.code)
+    impl Default for FakeTailscale {
+        fn default() -> Self {
+            Self {
+                snapshot: Snapshot {
+                    login: "me@example.com".into(),
+                    own: node("n1", "laptop", 1, "127.0.0.1"),
+                    peers: Vec::new(),
+                },
+                whois: Whois {
+                    login: "me@example.com".into(),
+                    node: "phone".into(),
+                    tags: Vec::new(),
+                },
+                delay: Duration::ZERO,
+            }
+        }
     }
 
-    const INITIALIZE: &str = r#"{"id":1,"method":"initialize","params":{"protocol":1,"client":{"name":"t","version":"0"}}}"#;
+    impl Tailscale for FakeTailscale {
+        fn status(&self) -> BoxFuture<'_, Result<Snapshot>> {
+            Box::pin(async {
+                tokio::time::sleep(self.delay).await;
+                Ok(self.snapshot.clone())
+            })
+        }
 
+        fn whois(&self, _peer: SocketAddr) -> BoxFuture<'_, Result<Whois>> {
+            Box::pin(async { Ok(self.whois.clone()) })
+        }
+    }
+
+    pub(super) fn node(id: &str, name: &str, user: u64, address: &str) -> Node {
+        Node {
+            id: id.into(),
+            name: name.into(),
+            os: "linux".into(),
+            user,
+            addresses: vec![address.parse().unwrap()],
+            is_online: true,
+            tags: Vec::new(),
+        }
+    }
+
+    pub(super) fn test_options() -> Options {
+        Options {
+            idle_timeout: Duration::from_secs(5),
+            max_line_bytes: 1024,
+            tailnet_port: 0,
+        }
+    }
+
+    pub(super) fn test_daemon(tailscale: FakeTailscale, options: Options) -> Arc<Daemon> {
+        let home = std::env::temp_dir().join(format!(
+            "mino-unit-{}-{}",
+            std::process::id(),
+            NEXT_HOME.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&home).unwrap();
+        Arc::new(Daemon::new(
+            Paths::at(home),
+            Settings::default(),
+            Box::new(tailscale),
+            options,
+            Log::stderr(),
+        ))
+    }
+
+    #[derive(Debug)]
+    pub(super) struct TestPeer {
+        lines: Lines<BufReader<ReadHalf<DuplexStream>>>,
+        writer: WriteHalf<DuplexStream>,
+    }
+
+    impl TestPeer {
+        pub(super) fn new(stream: DuplexStream) -> Self {
+            let (reader, writer) = tokio::io::split(stream);
+            Self {
+                lines: BufReader::new(reader).lines(),
+                writer,
+            }
+        }
+
+        pub(super) async fn send(&mut self, line: &str) {
+            self.writer
+                .write_all(format!("{line}\n").as_bytes())
+                .await
+                .unwrap();
+        }
+
+        pub(super) async fn receive(&mut self) -> Option<Value> {
+            let line = tokio::time::timeout(RECEIVE_TIMEOUT, self.lines.next_line())
+                .await
+                .expect("daemon answered in time")
+                .ok()??;
+            Some(serde_json::from_str(&line).unwrap())
+        }
+
+        pub(super) async fn call(&mut self, id: u64, method: &str, params: Value) -> Value {
+            let request = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+            self.send(&request.to_string()).await;
+            self.receive().await.unwrap()
+        }
+
+        pub(super) async fn initialize(&mut self) -> Value {
+            let params = json!({"client": {"name": "test", "version": "0"}, "revision": 1});
+            self.call(1, "initialize", params).await
+        }
+    }
+
+    pub(super) fn connect_local(daemon: &Arc<Daemon>) -> TestPeer {
+        let (client, server) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(session::serve(server, Principal::Local, Arc::clone(daemon)));
+        TestPeer::new(client)
+    }
+
+    #[cfg(windows)]
     #[test]
-    fn requests_before_initialize_are_rejected() {
-        let mut session = Session::default();
-        let response = handle(&mut session, r#"{"id":1,"method":"ping"}"#);
-        assert_eq!(error_code(&response), Some(RpcError::NOT_INITIALIZED));
-    }
-
-    #[test]
-    fn initialize_with_other_protocol_is_rejected() {
-        let mut session = Session::default();
-        let line = INITIALIZE.replace(r#""protocol":1"#, r#""protocol":99"#);
-        assert_eq!(
-            error_code(&handle(&mut session, &line)),
-            Some(RpcError::PROTOCOL_MISMATCH)
-        );
-        assert!(!session.is_initialized);
-    }
-
-    #[test]
-    fn ping_after_initialize_returns_pong() {
-        let mut session = Session::default();
-        handle(&mut session, INITIALIZE);
-        let response = handle(&mut session, r#"{"id":2,"method":"ping"}"#);
-        assert_eq!(response.result, Some(Value::from("pong")));
-    }
-
-    #[test]
-    fn unknown_method_keeps_request_id() {
-        let mut session = Session::default();
-        let response = handle(&mut session, r#"{"id":5,"method":"nope"}"#);
-        assert_eq!(response.id, Some(5));
-        assert_eq!(error_code(&response), Some(RpcError::METHOD_NOT_FOUND));
-    }
-
-    #[test]
-    fn invalid_json_is_a_parse_error_without_id() {
-        let response = handle(&mut Session::default(), "not json");
-        assert_eq!(response.id, None);
-        assert_eq!(error_code(&response), Some(RpcError::PARSE_ERROR));
-    }
-
-    #[test]
-    fn stop_requests_shutdown() {
-        let mut session = Session::default();
-        handle(&mut session, INITIALIZE);
-        let reply = session.handle(r#"{"id":2,"method":"daemon/stop"}"#, &State::default());
-        assert!(matches!(reply.next, Next::Shutdown));
+    fn sid_is_read_from_whoami_csv() {
+        let output = "\"desktop-1\\me\",\"S-1-5-21-1-2-3-1001\"\r\n";
+        assert_eq!(parse_sid(output), Some("S-1-5-21-1-2-3-1001"));
+        assert_eq!(parse_sid("\"whoami failed\""), None);
     }
 }

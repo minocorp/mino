@@ -13,16 +13,19 @@ cargo build --release -p mino
 ## Usage
 
 ```sh
-mino          # open the TUI, starting the daemon if needed
+mino                    # open the TUI, starting the daemon if needed
 mino status
 mino stop
+mino daemon install     # start the daemon at login
+mino tailscale enable   # let your other devices on the tailnet connect
+mino hosts              # list your machines running mino
 ```
 
 ## Development
 
 ```sh
 mise run check                                   # everything CI runs
-MINO_HOME=$(mktemp -d) cargo run -p mino -- daemon
+MINO_HOME=$(mktemp -d) cargo run -p mino -- daemon run
 cd apps/desktop && bun run tauri:dev
 cd packages/ui && bun run storybook
 ```

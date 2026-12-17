@@ -2331,31 +2331,35 @@ dependencies = [
  "clap",
  "dirs",
  "interprocess",
- "mino-core",
+ "mino-client",
  "mino-proto",
  "ratatui",
  "rustix",
  "serde",
  "serde_json",
  "tokio",
+ "widestring",
 ]
 
 [[package]]
-name = "mino-core"
+name = "mino-client"
 version = "0.0.0"
 dependencies = [
+ "dirs",
+ "interprocess",
  "mino-proto",
+ "rustix",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
 name = "mino-desktop"
 version = "0.0.0"
 dependencies = [
- "anyhow",
- "mino",
+ "mino-client",
  "mino-proto",
  "serde",
- "serde_json",
  "tauri",
  "tauri-build",
  "tokio",
