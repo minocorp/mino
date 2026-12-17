@@ -10,10 +10,34 @@ import { cn } from "cn"
 import { Button } from "@mino/ui/components/button"
 import { ArrowDownIcon } from "lucide-react"
 
-function MessageScrollerProvider(
-  props: React.ComponentProps<typeof MessageScrollerPrimitive.Provider>
-) {
-  return <MessageScrollerPrimitive.Provider {...props} />
+const FOLD_MS = 300
+
+const FoldContext = React.createContext<(atMs: number) => void>(() => {})
+
+function MessageScrollerProvider({
+  autoScroll = false,
+  ...props
+}: React.ComponentProps<typeof MessageScrollerPrimitive.Provider>) {
+  const [foldedAtMs, setFoldedAtMs] = React.useState<number | null>(null)
+
+  React.useEffect(() => {
+    if (foldedAtMs === null) {
+      return
+    }
+
+    const timer = window.setTimeout(() => setFoldedAtMs(null), FOLD_MS)
+
+    return () => window.clearTimeout(timer)
+  }, [foldedAtMs])
+
+  return (
+    <FoldContext value={setFoldedAtMs}>
+      <MessageScrollerPrimitive.Provider
+        autoScroll={autoScroll && foldedAtMs === null}
+        {...props}
+      />
+    </FoldContext>
+  )
 }
 
 function MessageScroller({
@@ -34,8 +58,20 @@ function MessageScroller({
 
 function MessageScrollerViewport({
   className,
+  onClickCapture,
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Viewport>) {
+  const holdPlace = React.use(FoldContext)
+
+  function handleClickCapture(event: React.MouseEvent<HTMLDivElement>) {
+    onClickCapture?.(event)
+
+    if (isFoldTrigger(event.target)) {
+      event.currentTarget.dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
+      holdPlace(event.timeStamp)
+    }
+  }
+
   return (
     <MessageScrollerPrimitive.Viewport
       data-slot="message-scroller-viewport"
@@ -43,8 +79,16 @@ function MessageScrollerViewport({
         "size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent data-pending-scroll:invisible",
         className
       )}
+      onClickCapture={handleClickCapture}
       {...props}
     />
+  )
+}
+
+function isFoldTrigger(target: EventTarget) {
+  return (
+    target instanceof Element &&
+    target.closest("[data-slot$=collapsible-trigger]") !== null
   )
 }
 
