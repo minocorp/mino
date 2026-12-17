@@ -1,6 +1,6 @@
 import { SettingsIcon, type LucideIcon } from "lucide-react";
 
-import type { StatusResult } from "@mino/client";
+import type { Status } from "@mino/client";
 import {
   Sidebar as SidebarRoot,
   SidebarContent,
@@ -23,7 +23,7 @@ type SidebarProps = {
   views: View[];
   active: View;
   onSelect: (view: View) => void;
-  status: StatusResult | null;
+  status: Status | null;
 };
 
 export function Sidebar({ views, active, onSelect, status }: SidebarProps) {

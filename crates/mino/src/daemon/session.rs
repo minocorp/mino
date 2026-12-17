@@ -1,0 +1,573 @@
+use std::collections::HashMap;
+use std::ops::ControlFlow;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use std::{fmt, io};
+
+use serde::Serialize;
+use serde_json::Value;
+use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite, BufReader};
+use tokio::sync::{mpsc, watch};
+use tokio::task::JoinHandle;
+
+use mino_client::{Frame, VERSION, read_frame, write_lines};
+use mino_proto::{
+    DaemonStatus, DaemonStop, Event, HostsList, Initialize, InitializeResult, MIN_REVISION, Method,
+    Notification, Peer, Ping, REVISION, Request, Response, RevisionRange, RpcError, Status,
+    Subscribe, SubscribeResult, TailscaleDisable, TailscaleEnable, Topic, Unsubscribe,
+};
+
+use crate::daemon::{DAEMON_NAME, Daemon, tailnet};
+
+const OUTGOING_CAPACITY: usize = 64;
+const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Principal {
+    Local,
+    Tailnet { login: String, node: String },
+}
+
+impl fmt::Display for Principal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Local => f.write_str("a local client"),
+            Self::Tailnet { login, node } => write!(f, "{login} on {node}"),
+        }
+    }
+}
+
+pub async fn serve<S>(stream: S, principal: Principal, daemon: Arc<Daemon>)
+where
+    S: AsyncRead + AsyncWrite + Send + 'static,
+{
+    let id = daemon.next_connection.fetch_add(1, Ordering::Relaxed);
+    daemon
+        .log
+        .line(format_args!("connection {id} opened by {principal}"));
+    let (reader, writer) = tokio::io::split(stream);
+    let (out, outgoing) = mpsc::channel(OUTGOING_CAPACITY);
+    let mut writer = tokio::spawn(write_lines(writer, outgoing));
+
+    let mut session = Session::new(id, Arc::clone(&daemon), out);
+    let end = session.run(BufReader::new(reader)).await;
+    drop(session);
+    if tokio::time::timeout(FLUSH_TIMEOUT, &mut writer)
+        .await
+        .is_err()
+    {
+        writer.abort();
+    }
+
+    daemon
+        .log
+        .line(format_args!("connection {id} closed: {end}"));
+    if let End::Stop = end {
+        daemon.shutdown.notify_one();
+    }
+}
+
+#[derive(Debug)]
+struct Session {
+    id: u64,
+    daemon: Arc<Daemon>,
+    out: mpsc::Sender<String>,
+    client: Option<ClientCount>,
+    subscriptions: HashMap<u64, JoinHandle<()>>,
+    next_subscription: u64,
+}
+
+#[derive(Debug)]
+enum End {
+    Closed,
+    Idle,
+    TooLong,
+    Failed(io::Error),
+    Refused,
+    Stop,
+}
+
+impl fmt::Display for End {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Closed => f.write_str("closed by peer"),
+            Self::Idle => f.write_str("idle for too long"),
+            Self::TooLong => f.write_str("line too long"),
+            Self::Failed(err) => write!(f, "read failed: {err}"),
+            Self::Refused => f.write_str("did not initialize"),
+            Self::Stop => f.write_str("daemon stop requested"),
+        }
+    }
+}
+
+impl Session {
+    fn new(id: u64, daemon: Arc<Daemon>, out: mpsc::Sender<String>) -> Self {
+        Self {
+            id,
+            daemon,
+            out,
+            client: None,
+            subscriptions: HashMap::new(),
+            next_subscription: 1,
+        }
+    }
+
+    async fn run<R: AsyncBufRead + Unpin>(&mut self, mut reader: R) -> End {
+        let options = self.daemon.options;
+        loop {
+            let reading = read_frame(&mut reader, options.max_line_bytes);
+            let line = match tokio::time::timeout(options.idle_timeout, reading).await {
+                Err(_) => return End::Idle,
+                Ok(Err(err)) => return End::Failed(err),
+                Ok(Ok(Frame::End)) => return End::Closed,
+                Ok(Ok(Frame::TooLong)) => {
+                    self.send(&invalid_request(None, "line too long")).await;
+                    return End::TooLong;
+                }
+                Ok(Ok(Frame::Line(line))) => line,
+            };
+            if let ControlFlow::Break(end) = self.handle(&line).await {
+                return end;
+            }
+        }
+    }
+
+    async fn handle(&mut self, line: &[u8]) -> ControlFlow<End> {
+        let request = match parse(line) {
+            Ok(Some(request)) => request,
+            Ok(None) if self.is_initialized() => return ControlFlow::Continue(()),
+            Ok(None) => return self.refuse(None).await,
+            Err(response) => {
+                self.send(&response).await;
+                return self.continue_if_initialized();
+            }
+        };
+        if self.is_initialized() {
+            self.dispatch(request).await
+        } else {
+            self.initialize(request).await
+        }
+    }
+
+    async fn initialize(&mut self, request: Request) -> ControlFlow<End> {
+        if request.method != Initialize::NAME {
+            return self.refuse(Some(request.id)).await;
+        }
+        match accept_initialize(request.params) {
+            Ok(result) => {
+                self.client = Some(ClientCount::enter(Arc::clone(&self.daemon)));
+                self.daemon.log.line(format_args!(
+                    "connection {} initialized at revision {}",
+                    self.id, result.revision
+                ));
+                self.send(&Response::ok(request.id, output::<Initialize>(&result)))
+                    .await;
+                ControlFlow::Continue(())
+            }
+            Err(err) => {
+                self.send(&Response::err(Some(request.id), err)).await;
+                ControlFlow::Break(End::Refused)
+            }
+        }
+    }
+
+    async fn dispatch(&mut self, request: Request) -> ControlFlow<End> {
+        let Request {
+            id, method, params, ..
+        } = request;
+        match method.as_str() {
+            Initialize::NAME => {
+                self.send(&invalid_request(Some(id), "already initialized"))
+                    .await;
+            }
+            Subscribe::NAME => self.subscribe(id, params).await,
+            Unsubscribe::NAME => self.unsubscribe(id, params).await,
+            DaemonStop::NAME => {
+                self.send(&Response::ok(id, output::<DaemonStop>(&())))
+                    .await;
+                return ControlFlow::Break(End::Stop);
+            }
+            _ => self.spawn_call(id, method, params),
+        }
+        ControlFlow::Continue(())
+    }
+
+    async fn subscribe(&mut self, id: u64, params: Value) {
+        let params = match params_of::<Subscribe>(params) {
+            Ok(params) => params,
+            Err(err) => return self.send(&Response::err(Some(id), err)).await,
+        };
+        let mut status = match params.topic {
+            Topic::Daemon => self.daemon.status.subscribe(),
+        };
+        let subscription = self.next_subscription;
+        self.next_subscription += 1;
+        let result = SubscribeResult {
+            subscription,
+            value: status_value(&mut status),
+        };
+        self.send(&Response::ok(id, output::<Subscribe>(&result)))
+            .await;
+        let forwarder = tokio::spawn(forward_status(subscription, status, self.out.clone()));
+        self.subscriptions.insert(subscription, forwarder);
+    }
+
+    async fn unsubscribe(&mut self, id: u64, params: Value) {
+        let removed = params_of::<Unsubscribe>(params).and_then(|params| {
+            self.subscriptions
+                .remove(&params.subscription)
+                .ok_or_else(|| RpcError::new(RpcError::INVALID_PARAMS, "unknown subscription"))
+        });
+        let response = match removed {
+            Ok(forwarder) => {
+                forwarder.abort();
+                Response::ok(id, output::<Unsubscribe>(&()))
+            }
+            Err(err) => Response::err(Some(id), err),
+        };
+        self.send(&response).await;
+    }
+
+    fn spawn_call(&self, id: u64, method: String, params: Value) {
+        let daemon = Arc::clone(&self.daemon);
+        let out = self.out.clone();
+        tokio::spawn(async move {
+            let response = match call(&daemon, &method, params).await {
+                Ok(value) => Response::ok(id, value),
+                Err(err) => Response::err(Some(id), err),
+            };
+            let _ = out.send(to_line(&response)).await;
+        });
+    }
+
+    async fn refuse(&self, id: Option<u64>) -> ControlFlow<End> {
+        let err = RpcError::new(RpcError::NOT_INITIALIZED, "initialize must come first");
+        self.send(&Response::err(id, err)).await;
+        ControlFlow::Break(End::Refused)
+    }
+
+    fn continue_if_initialized(&self) -> ControlFlow<End> {
+        if self.is_initialized() {
+            ControlFlow::Continue(())
+        } else {
+            ControlFlow::Break(End::Refused)
+        }
+    }
+
+    fn is_initialized(&self) -> bool {
+        self.client.is_some()
+    }
+
+    async fn send(&self, message: &impl Serialize) {
+        let _ = self.out.send(to_line(message)).await;
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        for forwarder in self.subscriptions.values() {
+            forwarder.abort();
+        }
+    }
+}
+
+#[derive(Debug)]
+struct ClientCount(Arc<Daemon>);
+
+impl ClientCount {
+    fn enter(daemon: Arc<Daemon>) -> Self {
+        daemon.status.send_modify(|status| status.clients += 1);
+        Self(daemon)
+    }
+}
+
+impl Drop for ClientCount {
+    fn drop(&mut self) {
+        self.0.status.send_modify(|status| status.clients -= 1);
+    }
+}
+
+async fn call(daemon: &Arc<Daemon>, method: &str, params: Value) -> Result<Value, RpcError> {
+    match method {
+        Ping::NAME => Ok(output::<Ping>(&"pong".into())),
+        DaemonStatus::NAME => Ok(output::<DaemonStatus>(&daemon.status.borrow())),
+        HostsList::NAME => {
+            let hosts = tailnet::hosts(daemon).await?;
+            Ok(output::<HostsList>(&hosts))
+        }
+        TailscaleEnable::NAME => {
+            let params = params_of::<TailscaleEnable>(params)?;
+            let status = tailnet::enable(daemon, params).await?;
+            Ok(output::<TailscaleEnable>(&status))
+        }
+        TailscaleDisable::NAME => {
+            let status = tailnet::disable(daemon).await?;
+            Ok(output::<TailscaleDisable>(&status))
+        }
+        _ => Err(RpcError::new(
+            RpcError::METHOD_NOT_FOUND,
+            format!("unknown method: {method}"),
+        )),
+    }
+}
+
+async fn forward_status(
+    subscription: u64,
+    mut status: watch::Receiver<Status>,
+    out: mpsc::Sender<String>,
+) {
+    while status.changed().await.is_ok() {
+        let event = Event {
+            subscription,
+            value: status_value(&mut status),
+        };
+        if out
+            .send(to_line(&Notification::event(&event)))
+            .await
+            .is_err()
+        {
+            return;
+        }
+    }
+}
+
+fn parse(line: &[u8]) -> Result<Option<Request>, Response> {
+    let value: Value = serde_json::from_slice(line).map_err(|err| {
+        Response::err(None, RpcError::new(RpcError::PARSE_ERROR, err.to_string()))
+    })?;
+    let Some(id) = value.get("id") else {
+        return if value.is_object() {
+            Ok(None)
+        } else {
+            Err(invalid_request(None, "message must be an object"))
+        };
+    };
+    let Some(id) = id.as_u64() else {
+        return Err(invalid_request(None, "id must be an unsigned integer"));
+    };
+    serde_json::from_value(value)
+        .map(Some)
+        .map_err(|err| invalid_request(Some(id), &err.to_string()))
+}
+
+fn accept_initialize(params: Value) -> Result<InitializeResult, RpcError> {
+    let params = params_of::<Initialize>(params)?;
+    let revision = params.revision.min(REVISION);
+    if revision < MIN_REVISION {
+        let range = RevisionRange {
+            min: MIN_REVISION,
+            max: REVISION,
+        };
+        let message = format!("revision {} is not supported", params.revision);
+        return Err(RpcError::new(RpcError::UNSUPPORTED_REVISION, message).with_data(&range));
+    }
+    Ok(InitializeResult {
+        revision,
+        daemon: Peer {
+            name: DAEMON_NAME.into(),
+            version: VERSION.into(),
+        },
+    })
+}
+
+fn params_of<M: Method>(params: Value) -> Result<M::Params, RpcError> {
+    serde_json::from_value(params)
+        .map_err(|err| RpcError::new(RpcError::INVALID_PARAMS, err.to_string()))
+}
+
+fn output<M: Method>(value: &M::Output) -> Value {
+    serde_json::to_value(value).expect("method outputs always serialize")
+}
+
+fn status_value(status: &mut watch::Receiver<Status>) -> Value {
+    serde_json::to_value(&*status.borrow_and_update()).expect("status always serializes")
+}
+
+fn invalid_request(id: Option<u64>, message: &str) -> Response {
+    Response::err(id, RpcError::new(RpcError::INVALID_REQUEST, message))
+}
+
+fn to_line(message: &impl Serialize) -> String {
+    serde_json::to_string(message).expect("protocol messages always serialize")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::daemon::Options;
+    use crate::daemon::tests::{FakeTailscale, connect_local, test_daemon, test_options};
+
+    fn error_code(message: &Value) -> Option<i64> {
+        message["error"]["code"].as_i64()
+    }
+
+    #[tokio::test]
+    async fn requests_before_initialize_close_the_connection() {
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let mut peer = connect_local(&daemon);
+        let reply = peer.call(1, "ping", Value::Null).await;
+        assert_eq!(error_code(&reply), Some(RpcError::NOT_INITIALIZED.into()));
+        assert_eq!(reply["id"], 1);
+        assert_eq!(peer.receive().await, None);
+    }
+
+    #[tokio::test]
+    async fn initialize_settles_on_the_daemon_revision() {
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let mut peer = connect_local(&daemon);
+        let params = json!({"client": {"name": "future", "version": "9"}, "revision": 9});
+        let reply = peer.call(1, "initialize", params).await;
+        assert_eq!(reply["result"]["revision"], REVISION);
+        assert_eq!(reply["result"]["daemon"]["name"], DAEMON_NAME);
+    }
+
+    #[tokio::test]
+    async fn unsupported_revision_reports_the_supported_range() {
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let mut peer = connect_local(&daemon);
+        let params = json!({"client": {"name": "past", "version": "0"}, "revision": 0});
+        let reply = peer.call(1, "initialize", params).await;
+        assert_eq!(
+            error_code(&reply),
+            Some(RpcError::UNSUPPORTED_REVISION.into())
+        );
+        assert_eq!(
+            reply["error"]["data"],
+            json!({"min": MIN_REVISION, "max": REVISION})
+        );
+        assert_eq!(peer.receive().await, None);
+    }
+
+    #[tokio::test]
+    async fn string_ids_are_invalid_requests() {
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let mut peer = connect_local(&daemon);
+        peer.initialize().await;
+        peer.send(r#"{"jsonrpc":"2.0","id":"a","method":"ping"}"#)
+            .await;
+        let reply = peer.receive().await.unwrap();
+        assert_eq!(error_code(&reply), Some(RpcError::INVALID_REQUEST.into()));
+        assert_eq!(reply["id"], Value::Null);
+        assert_eq!(peer.call(2, "ping", Value::Null).await["result"], "pong");
+    }
+
+    #[tokio::test]
+    async fn unknown_notifications_are_ignored() {
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let mut peer = connect_local(&daemon);
+        peer.initialize().await;
+        peer.send(r#"{"jsonrpc":"2.0","method":"cancel","params":{"id":9}}"#)
+            .await;
+        assert_eq!(peer.call(2, "ping", Value::Null).await["result"], "pong");
+    }
+
+    #[tokio::test]
+    async fn unknown_methods_keep_the_request_id() {
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let mut peer = connect_local(&daemon);
+        peer.initialize().await;
+        let reply = peer.call(5, "sessions/list", Value::Null).await;
+        assert_eq!(reply["id"], 5);
+        assert_eq!(error_code(&reply), Some(RpcError::METHOD_NOT_FOUND.into()));
+    }
+
+    #[tokio::test]
+    async fn slow_requests_do_not_hold_back_later_ones() {
+        let tailscale = FakeTailscale {
+            delay: Duration::from_millis(300),
+            ..FakeTailscale::default()
+        };
+        let daemon = test_daemon(tailscale, test_options());
+        let mut peer = connect_local(&daemon);
+        peer.initialize().await;
+        peer.send(r#"{"jsonrpc":"2.0","id":2,"method":"hosts/list"}"#)
+            .await;
+        peer.send(r#"{"jsonrpc":"2.0","id":3,"method":"ping"}"#)
+            .await;
+        assert_eq!(peer.receive().await.unwrap()["id"], 3);
+        assert_eq!(peer.receive().await.unwrap()["id"], 2);
+    }
+
+    #[tokio::test]
+    async fn status_counts_only_initialized_clients() {
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let _silent = connect_local(&daemon);
+        let mut peer = connect_local(&daemon);
+        peer.initialize().await;
+        let reply = peer.call(2, "daemon/status", Value::Null).await;
+        assert_eq!(reply["result"]["clients"], 1);
+        assert_eq!(reply["result"]["tailscale"]["state"], "off");
+    }
+
+    #[tokio::test]
+    async fn subscribers_see_clients_come_and_go() {
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let mut watcher = connect_local(&daemon);
+        watcher.initialize().await;
+        let reply = watcher
+            .call(2, "subscribe", json!({"topic": "daemon"}))
+            .await;
+        let subscription = reply["result"]["subscription"].clone();
+        assert_eq!(reply["result"]["value"]["clients"], 1);
+
+        let mut other = connect_local(&daemon);
+        other.initialize().await;
+        let joined = watcher.receive().await.unwrap();
+        assert_eq!(joined["method"], "event");
+        assert_eq!(joined["params"]["subscription"], subscription);
+        assert_eq!(joined["params"]["value"]["clients"], 2);
+
+        drop(other);
+        let left = watcher.receive().await.unwrap();
+        assert_eq!(left["params"]["value"]["clients"], 1);
+    }
+
+    #[tokio::test]
+    async fn unsubscribing_an_unknown_subscription_is_invalid() {
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let mut peer = connect_local(&daemon);
+        peer.initialize().await;
+        let reply = peer
+            .call(2, "unsubscribe", json!({"subscription": 42}))
+            .await;
+        assert_eq!(error_code(&reply), Some(RpcError::INVALID_PARAMS.into()));
+    }
+
+    #[tokio::test]
+    async fn idle_connections_are_closed() {
+        let options = Options {
+            idle_timeout: Duration::from_millis(50),
+            ..test_options()
+        };
+        let daemon = test_daemon(FakeTailscale::default(), options);
+        let mut peer = connect_local(&daemon);
+        peer.initialize().await;
+        assert_eq!(peer.receive().await, None);
+    }
+
+    #[tokio::test]
+    async fn lines_over_the_limit_close_the_connection() {
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let mut peer = connect_local(&daemon);
+        peer.initialize().await;
+        peer.send(&"x".repeat(2000)).await;
+        let reply = peer.receive().await.unwrap();
+        assert_eq!(error_code(&reply), Some(RpcError::INVALID_REQUEST.into()));
+        assert_eq!(peer.receive().await, None);
+    }
+
+    #[tokio::test]
+    async fn stop_replies_before_shutting_down() {
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let mut peer = connect_local(&daemon);
+        peer.initialize().await;
+        let reply = peer.call(2, "daemon/stop", Value::Null).await;
+        assert_eq!(reply["result"], Value::Null);
+        tokio::time::timeout(Duration::from_secs(5), daemon.shutdown.notified())
+            .await
+            .unwrap();
+    }
+}
