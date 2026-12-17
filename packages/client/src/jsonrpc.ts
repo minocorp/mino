@@ -28,13 +28,17 @@ export class ClientError extends Error {
   }
 }
 
-export function parseMessage(line: string): Message | null {
+export function parseRecord(text: string): Record<string, unknown> | null {
   try {
-    const value: unknown = JSON.parse(line);
+    const value: unknown = JSON.parse(text);
     return isRecord(value) ? value : null;
   } catch {
     return null;
   }
+}
+
+export function parseMessage(line: string): Message | null {
+  return parseRecord(line);
 }
 
 export function isRpcError(value: unknown): value is RpcError {

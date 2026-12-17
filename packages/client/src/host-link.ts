@@ -3,18 +3,33 @@ import { ClientError } from "./jsonrpc";
 import type { OpenLink } from "./link";
 import {
   REVISION,
+  type AgentCatalog,
+  type Attachment,
+  type Draft,
+  type FileDiff,
+  type FileMatch,
+  type FilesRoot,
+  type Folder,
   type Host,
-  type InitializeResult,
+  type MethodName,
+  type Output,
+  type Params,
   type Peer,
+  type Project,
+  type Session,
+  type SessionsSendParams,
+  type SessionsStartParams,
   type Status,
   type TailscaleStatus,
   type Topic,
+  type UndoScope,
+  type UploadsAddParams,
 } from "./protocol";
 
 export type LinkState = "connecting" | "connected" | "offline";
 
 const PING_INTERVAL_MS = 15_000;
-const PING_TIMEOUT_MS = 10_000;
+const REPLY_TIMEOUT_MS = 10_000;
 const RETRY_MIN_MS = 500;
 const RETRY_MAX_MS = 10_000;
 
@@ -25,11 +40,11 @@ type Subscription = {
 };
 
 export class HostLink {
-  readonly endpoint: string;
   readonly #open: OpenLink;
   readonly #client: Peer;
   readonly #subscriptions = new Set<Subscription>();
   readonly #stateListeners = new Set<(state: LinkState) => void>();
+  #endpoint: string;
   #state: LinkState = "connecting";
   #connection: Connection | null = null;
   #retries = 0;
@@ -38,14 +53,23 @@ export class HostLink {
   #disposed = false;
 
   constructor(endpoint: string, open: OpenLink, client: Peer) {
-    this.endpoint = endpoint;
+    this.#endpoint = endpoint;
     this.#open = open;
     this.#client = client;
     void this.#connect();
   }
 
+  get endpoint(): string {
+    return this.#endpoint;
+  }
+
   get state(): LinkState {
     return this.#state;
+  }
+
+  moveTo(endpoint: string): void {
+    this.#endpoint = endpoint;
+    this.#connection?.close();
   }
 
   onState(listener: (state: LinkState) => void): () => void {
@@ -76,31 +100,103 @@ export class HostLink {
     };
   }
 
-  request<T>(method: string, params?: unknown): Promise<T> {
+  request<M extends MethodName>(method: M, ...params: Params<M>): Promise<Output<M>> {
     if (!this.#connection) {
       return Promise.reject(new ClientError(`${this.endpoint} is ${this.#state}`));
     }
-    return this.#connection.request<T>(method, params);
+    return this.#connection.request(method, ...params);
   }
 
   status(): Promise<Status> {
-    return this.request<Status>("daemon/status");
+    return this.request("daemon/status");
   }
 
   stop(): Promise<null> {
-    return this.request<null>("daemon/stop");
+    return this.request("daemon/stop");
   }
 
   hosts(): Promise<Host[]> {
-    return this.request<Host[]>("hosts/list");
+    return this.request("hosts/list");
   }
 
   enableTailscale(owners?: string[]): Promise<TailscaleStatus> {
-    return this.request<TailscaleStatus>("tailscale/enable", owners === undefined ? {} : { owners });
+    return this.request("tailscale/enable", { owners });
   }
 
   disableTailscale(): Promise<TailscaleStatus> {
-    return this.request<TailscaleStatus>("tailscale/disable");
+    return this.request("tailscale/disable");
+  }
+
+  agents(project?: string): Promise<AgentCatalog[]> {
+    return this.request("agents/list", { project });
+  }
+
+  addProject(path: string): Promise<Project> {
+    return this.request("projects/add", { path });
+  }
+
+  branches(project: string): Promise<string[]> {
+    return this.request("projects/branches", { id: project });
+  }
+
+  folder(path?: string): Promise<Folder> {
+    return this.request("folders/list", { path });
+  }
+
+  createFolder(parent: string, name: string): Promise<Folder> {
+    return this.request("folders/create", { parent, name });
+  }
+
+  searchFiles(root: FilesRoot, query: string): Promise<FileMatch[]> {
+    return this.request("files/search", { root, query });
+  }
+
+  startSession(params: SessionsStartParams): Promise<Session> {
+    return this.request("sessions/start", params);
+  }
+
+  send(params: SessionsSendParams): Promise<null> {
+    return this.request("sessions/send", params);
+  }
+
+  answer(id: string, entry: number, answers: string[]): Promise<null> {
+    return this.request("sessions/answer", { id, entry, answers });
+  }
+
+  stopSession(id: string): Promise<Draft> {
+    return this.request("sessions/stop", { id });
+  }
+
+  undo(id: string, turn: number, scope: UndoScope): Promise<Draft> {
+    return this.request("sessions/undo", { id, turn, scope });
+  }
+
+  markRead(id: string): Promise<null> {
+    return this.request("sessions/read", { id });
+  }
+
+  renameSession(id: string, title: string): Promise<null> {
+    return this.request("sessions/rename", { id, title });
+  }
+
+  deleteSession(id: string): Promise<null> {
+    return this.request("sessions/delete", { id });
+  }
+
+  stepDetail(id: string, entry: number): Promise<string> {
+    return this.request("sessions/step", { id, entry });
+  }
+
+  changes(id: string, turn: number): Promise<FileDiff[]> {
+    return this.request("sessions/changes", { id, turn });
+  }
+
+  upload(upload: UploadsAddParams): Promise<Attachment> {
+    return this.request("uploads/add", upload);
+  }
+
+  readUpload(id: string): Promise<string> {
+    return this.request("uploads/read", { id });
   }
 
   dispose(): void {
@@ -115,31 +211,31 @@ export class HostLink {
 
   async #connect(): Promise<void> {
     this.#setState("connecting");
-    try {
-      const connection = await this.#establish();
-      if (this.#disposed) {
-        connection.close();
-        return;
-      }
-      this.#connection = connection;
-      this.#retries = 0;
-      this.#pingTimer = setInterval(() => void this.#keepAlive(connection), PING_INTERVAL_MS);
-      this.#setState("connected");
-    } catch {
+    const connection = await this.#establish().catch(() => null);
+    if (!connection) {
       this.#retry();
+      return;
+    }
+    if (this.#disposed) {
+      connection.close();
+      return;
+    }
+    this.#connection = connection;
+    this.#pingTimer = setInterval(() => void this.#keepAlive(connection), PING_INTERVAL_MS);
+    await Promise.allSettled(
+      [...this.#subscriptions].map((subscription) => this.#attach(connection, subscription)),
+    );
+    if (this.#connection === connection) {
+      this.#retries = 0;
+      this.#setState("connected");
     }
   }
 
   async #establish(): Promise<Connection> {
     const connection = await Connection.open(this.#open, this.endpoint, (closed) => this.#lost(closed));
     try {
-      await connection.request<InitializeResult>("initialize", {
-        client: this.#client,
-        revision: REVISION,
-      });
-      await Promise.all(
-        [...this.#subscriptions].map((subscription) => this.#attach(connection, subscription)),
-      );
+      const greeting = connection.request("initialize", { client: this.#client, revision: REVISION });
+      await withTimeout(greeting, REPLY_TIMEOUT_MS);
       return connection;
     } catch (error) {
       connection.close();
@@ -162,7 +258,7 @@ export class HostLink {
 
   async #keepAlive(connection: Connection): Promise<void> {
     try {
-      await withTimeout(connection.request<string>("ping"), PING_TIMEOUT_MS);
+      await withTimeout(connection.request("ping"), REPLY_TIMEOUT_MS);
     } catch {
       connection.close();
     }

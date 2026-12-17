@@ -12,7 +12,7 @@ app        →  features  →  packages
 - `apps/desktop/src/app/` — the shell: layout, view switching, app-wide providers and hooks.
 - `apps/desktop/src/features/<name>/` — a vertical slice. Owns its screen, components, hooks, and copy. Talks to the daemon through `@mino/client` only.
 - `packages/ui` (`@mino/ui`) — design system. Visual only: primitives, tokens, no app knowledge.
-- `packages/client` (`@mino/client`) — the daemon RPC layer. Pure TypeScript, no React, no DOM.
+- `packages/client` (`@mino/client`) — the daemon RPC layer and the state it keeps in sync. Pure TypeScript, no React, no DOM.
 
 ## Import rules
 
@@ -73,6 +73,9 @@ When a feature itself is shared by two apps, it becomes a package with its own b
 - Every machine runs its own daemon. Clients connect to it directly: on the same machine through a local socket or named pipe, from other devices over the tailnet.
 - The desktop webview reaches a daemon through a line pipe in Tauri: `link_open`, `link_send`, `link_close`, with incoming lines on a channel. Adding a daemon method requires no change in the Tauri crate.
 - `@mino/client` speaks JSON-RPC over a link. `HostLink` keeps one daemon connected: it reconnects with backoff, initializes again, resubscribes, and pings every 15 seconds. It has one wrapper per daemon method, and `ClientError` carries the RPC code.
+- `Hosts` keeps every machine: one `HostLink` each, with its projects and sessions. It finds the others through `hosts/list` on the local daemon and remembers them while they are offline.
+- State that changes on its own is a topic, not a method to poll: `daemon`, `projects`, `sessions`, and one per open session. `subscribe` returns the current value, then sends the next ones as events.
+- A session transcript arrives as one snapshot followed by small changes. `applyEvent` folds them into a `Transcript`.
 - Links are pluggable (`OpenLink`): `tauriLink` today, another link for a web client later.
 - Peers ignore unknown fields, notifications, and enum values, so adding any of them never breaks a client. Only a breaking change raises the protocol revision.
 - The daemon opens no network port until Tailscale serving is enabled. Then it listens only on this machine's Tailscale addresses and admits only its owners.

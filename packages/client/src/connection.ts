@@ -1,6 +1,6 @@
 import { ClientError, isRpcError, parseMessage, type RpcError } from "./jsonrpc";
 import type { Link, OpenLink } from "./link";
-import { isEvent, isSubscribeResult, type Topic } from "./protocol";
+import { isEvent, isSubscribeResult, type MethodName, type Output, type Params, type Topic } from "./protocol";
 
 export type Listener = (value: unknown) => void;
 
@@ -36,8 +36,8 @@ export class Connection {
     return connection;
   }
 
-  request<T>(method: string, params?: unknown): Promise<T> {
-    return this.#send(method, params, (result) => result as T);
+  request<M extends MethodName>(method: M, ...params: Params<M>): Promise<Output<M>> {
+    return this.#send(method, params.at(0), (result) => result as Output<M>);
   }
 
   subscribe(topic: Topic, listener: Listener): Promise<number> {
@@ -53,7 +53,7 @@ export class Connection {
 
   async unsubscribe(subscription: number): Promise<void> {
     this.#listeners.delete(subscription);
-    await this.request<null>("unsubscribe", { subscription });
+    await this.request("unsubscribe", { subscription });
   }
 
   close(): void {
@@ -61,7 +61,7 @@ export class Connection {
     this.#close(new ClientError("connection closed"));
   }
 
-  #send<T>(method: string, params: unknown, accept: (result: unknown) => T): Promise<T> {
+  #send<T>(method: MethodName, params: unknown, accept: (result: unknown) => T): Promise<T> {
     const link = this.#link;
     if (this.#closed || !link) {
       return Promise.reject(this.#closed ?? new ClientError("connection is not open"));
