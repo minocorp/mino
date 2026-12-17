@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "mino",
+  "productName": "Mino",
   "version": "0.0.0",
   "identifier": "ai.minocorp.mino",
   "build": {
@@ -13,7 +13,7 @@
     "withGlobalTauri": false,
     "windows": [
       {
-        "title": "mino",
+        "title": "Mino",
         "width": 1080,
         "height": 720,
         "titleBarStyle": "Overlay",
