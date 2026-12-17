@@ -1,2 +1,19 @@
 [tools]
 rust = "1.100.0"
+bun = "1.4.5"
+
+[tasks.check]
+depends = ["check:rust", "check:web"]
+
+[tasks."check:rust"]
+run = [
+  "cargo fmt --check",
+  "cargo clippy --workspace --all-targets --locked -- -D warnings",
+  "cargo test --workspace --locked",
+]
+
+[tasks."check:web"]
+run = [
+  "bun run --filter '*' typecheck",
+  "bun run --filter @mino/ui test",
+]
