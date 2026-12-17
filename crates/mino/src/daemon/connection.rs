@@ -8,17 +8,18 @@ use std::{fmt, io};
 use serde::Serialize;
 use serde_json::Value;
 use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite, BufReader};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use mino_client::{Frame, VERSION, read_frame, write_lines};
 use mino_proto::{
-    DaemonStatus, DaemonStop, Event, HostsList, Initialize, InitializeResult, MIN_REVISION, Method,
-    Notification, Peer, Ping, REVISION, Request, Response, RevisionRange, RpcError, Status,
-    Subscribe, SubscribeResult, TailscaleDisable, TailscaleEnable, Topic, Unsubscribe,
+    DaemonStop, Event, Initialize, InitializeResult, MIN_REVISION, Method, Notification, Peer,
+    REVISION, Request, Response, RevisionRange, RpcError, Subscribe, SubscribeResult, Unsubscribe,
 };
 
-use crate::daemon::{DAEMON_NAME, Daemon, tailnet};
+use crate::daemon::feed::Feed;
+use crate::daemon::methods::{self, output, params_of};
+use crate::daemon::{DAEMON_NAME, Daemon};
 
 const OUTGOING_CAPACITY: usize = 64;
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
@@ -50,9 +51,9 @@ where
     let (out, outgoing) = mpsc::channel(OUTGOING_CAPACITY);
     let mut writer = tokio::spawn(write_lines(writer, outgoing));
 
-    let mut session = Session::new(id, Arc::clone(&daemon), out);
-    let end = session.run(BufReader::new(reader)).await;
-    drop(session);
+    let mut connection = Connection::new(id, Arc::clone(&daemon), out);
+    let end = connection.run(BufReader::new(reader)).await;
+    drop(connection);
     if tokio::time::timeout(FLUSH_TIMEOUT, &mut writer)
         .await
         .is_err()
@@ -69,7 +70,7 @@ where
 }
 
 #[derive(Debug)]
-struct Session {
+struct Connection {
     id: u64,
     daemon: Arc<Daemon>,
     out: mpsc::Sender<String>,
@@ -101,7 +102,7 @@ impl fmt::Display for End {
     }
 }
 
-impl Session {
+impl Connection {
     fn new(id: u64, daemon: Arc<Daemon>, out: mpsc::Sender<String>) -> Self {
         Self {
             id,
@@ -194,23 +195,27 @@ impl Session {
     }
 
     async fn subscribe(&mut self, id: u64, params: Value) {
-        let params = match params_of::<Subscribe>(params) {
-            Ok(params) => params,
+        let mut feed = match self.open_feed(params).await {
+            Ok(feed) => feed,
             Err(err) => return self.send(&Response::err(Some(id), err)).await,
-        };
-        let mut status = match params.topic {
-            Topic::Daemon => self.daemon.status.subscribe(),
         };
         let subscription = self.next_subscription;
         self.next_subscription += 1;
         let result = SubscribeResult {
             subscription,
-            value: status_value(&mut status),
+            value: feed.next().await.unwrap_or_default(),
         };
         self.send(&Response::ok(id, output::<Subscribe>(&result)))
             .await;
-        let forwarder = tokio::spawn(forward_status(subscription, status, self.out.clone()));
+        let forwarder = tokio::spawn(forward(subscription, feed, self.out.clone()));
         self.subscriptions.insert(subscription, forwarder);
+    }
+
+    async fn open_feed(&self, params: Value) -> Result<Feed, RpcError> {
+        let params = params_of::<Subscribe>(params)?;
+        Feed::open(&self.daemon, params.topic)
+            .await
+            .map_err(|err| RpcError::new(RpcError::INVALID_PARAMS, format!("{err:#}")))
     }
 
     async fn unsubscribe(&mut self, id: u64, params: Value) {
@@ -233,7 +238,7 @@ impl Session {
         let daemon = Arc::clone(&self.daemon);
         let out = self.out.clone();
         tokio::spawn(async move {
-            let response = match call(&daemon, &method, params).await {
+            let response = match methods::call(&daemon, &method, params).await {
                 Ok(value) => Response::ok(id, value),
                 Err(err) => Response::err(Some(id), err),
             };
@@ -264,7 +269,7 @@ impl Session {
     }
 }
 
-impl Drop for Session {
+impl Drop for Connection {
     fn drop(&mut self) {
         for forwarder in self.subscriptions.values() {
             forwarder.abort();
@@ -288,45 +293,14 @@ impl Drop for ClientCount {
     }
 }
 
-async fn call(daemon: &Arc<Daemon>, method: &str, params: Value) -> Result<Value, RpcError> {
-    match method {
-        Ping::NAME => Ok(output::<Ping>(&"pong".into())),
-        DaemonStatus::NAME => Ok(output::<DaemonStatus>(&daemon.status.borrow())),
-        HostsList::NAME => {
-            let hosts = tailnet::hosts(daemon).await?;
-            Ok(output::<HostsList>(&hosts))
-        }
-        TailscaleEnable::NAME => {
-            let params = params_of::<TailscaleEnable>(params)?;
-            let status = tailnet::enable(daemon, params).await?;
-            Ok(output::<TailscaleEnable>(&status))
-        }
-        TailscaleDisable::NAME => {
-            let status = tailnet::disable(daemon).await?;
-            Ok(output::<TailscaleDisable>(&status))
-        }
-        _ => Err(RpcError::new(
-            RpcError::METHOD_NOT_FOUND,
-            format!("unknown method: {method}"),
-        )),
-    }
-}
-
-async fn forward_status(
-    subscription: u64,
-    mut status: watch::Receiver<Status>,
-    out: mpsc::Sender<String>,
-) {
-    while status.changed().await.is_ok() {
+async fn forward(subscription: u64, mut feed: Feed, out: mpsc::Sender<String>) {
+    while let Some(value) = feed.next().await {
         let event = Event {
             subscription,
-            value: status_value(&mut status),
+            value,
         };
-        if out
-            .send(to_line(&Notification::event(&event)))
-            .await
-            .is_err()
-        {
+        let line = to_line(&Notification::event(&event));
+        if out.send(line).await.is_err() {
             return;
         }
     }
@@ -369,19 +343,6 @@ fn accept_initialize(params: Value) -> Result<InitializeResult, RpcError> {
             version: VERSION.into(),
         },
     })
-}
-
-fn params_of<M: Method>(params: Value) -> Result<M::Params, RpcError> {
-    serde_json::from_value(params)
-        .map_err(|err| RpcError::new(RpcError::INVALID_PARAMS, err.to_string()))
-}
-
-fn output<M: Method>(value: &M::Output) -> Value {
-    serde_json::to_value(value).expect("method outputs always serialize")
-}
-
-fn status_value(status: &mut watch::Receiver<Status>) -> Value {
-    serde_json::to_value(&*status.borrow_and_update()).expect("status always serializes")
 }
 
 fn invalid_request(id: Option<u64>, message: &str) -> Response {
@@ -469,7 +430,7 @@ mod tests {
         let daemon = test_daemon(FakeTailscale::default(), test_options());
         let mut peer = connect_local(&daemon);
         peer.initialize().await;
-        let reply = peer.call(5, "sessions/list", Value::Null).await;
+        let reply = peer.call(5, "weather/today", Value::Null).await;
         assert_eq!(reply["id"], 5);
         assert_eq!(error_code(&reply), Some(RpcError::METHOD_NOT_FOUND.into()));
     }

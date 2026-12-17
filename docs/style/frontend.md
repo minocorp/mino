@@ -12,7 +12,7 @@ app        →  features  →  packages
 - `apps/desktop/src/app/` — the shell: layout, view switching, app-wide providers and hooks.
 - `apps/desktop/src/features/<name>/` — a vertical slice. Owns its screen, components, hooks, and copy. Talks to the daemon through `@mino/client` only.
 - `packages/ui` (`@mino/ui`) — design system. Visual only: primitives, tokens, no app knowledge.
-- `packages/client` (`@mino/client`) — the daemon RPC layer. Pure TypeScript, no React, no DOM.
+- `packages/client` (`@mino/client`) — the daemon RPC layer and the state it keeps in sync. Pure TypeScript, no React, no DOM.
 
 ## Import rules
 
@@ -53,6 +53,11 @@ When a feature itself is shared by two apps, it becomes a package with its own b
 - Compound components keep their parts in one file (`Dialog`, `DialogTrigger`, `DialogContent`). This is the one exception to one component per file.
 - Variants use `cva`. Sizes are `xs`, `sm`, `default`, `lg`, plus `icon-*` for square buttons.
 - Composition uses Base UI's `render` prop, not `asChild`: `<DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>`.
+- Right click goes through `ActionMenu`. One wraps the whole app, so the browser's own menu never shows outside text fields, and links and selected text can be copied anywhere. Anything with its own actions wraps itself in another `ActionMenu` and passes `groups`.
+- Focus is quiet. Text fields only brighten their border (`border-foreground/30`). Everything else shows a thin ring (`ring-2 ring-ring/50`), and only for the keyboard (`focus-visible`).
+- Motion is short (200ms or less) and only explains a change: something opens or closes, an icon swaps, a panel arrives. Text and lists never animate. `globals.css` turns motion off for people who ask their system to reduce it.
+- `CollapsibleContent` animates its own height. Inside a `MessageScroller`, opening a fold keeps the clicked line in place instead of following the end.
+- Agent marks (`AgentIcon` in `sessions`) are the one place with a brand's own color.
 - Class merging uses `cn` from the `cn` package (`@mino/ui/lib/utils` re-exports it).
 - Compositions specific to one screen belong in the feature that owns them, not in `@mino/ui`.
 
@@ -68,15 +73,20 @@ When a feature itself is shared by two apps, it becomes a package with its own b
 
 - One protocol everywhere: JSON-RPC 2.0, one message per line, defined in Rust (`mino-proto`).
 - Every machine runs its own daemon. Clients connect to it directly: on the same machine through a local socket or named pipe, from other devices over the tailnet.
-- The desktop webview reaches a daemon through a line pipe in Tauri: `link_open`, `link_send`, `link_close`, with incoming lines on a channel. Adding a daemon method requires no Rust change.
+- The desktop webview reaches a daemon through a line pipe in Tauri: `link_open`, `link_send`, `link_close`, with incoming lines on a channel. Adding a daemon method requires no change in the Tauri crate.
 - `@mino/client` speaks JSON-RPC over a link. `HostLink` keeps one daemon connected: it reconnects with backoff, initializes again, resubscribes, and pings every 15 seconds. It has one wrapper per daemon method, and `ClientError` carries the RPC code.
+- `Hosts` keeps every machine: one `HostLink` each, with its projects and sessions. It finds the others through `hosts/list` on the local daemon and remembers them while they are offline.
+- State that changes on its own is a topic, not a method to poll: `daemon`, `projects`, `sessions`, and one per open session. `subscribe` returns the current value, then sends the next ones as events.
+- A session transcript arrives as one snapshot followed by small changes. `applyEvent` folds them into a `Transcript`.
 - Links are pluggable (`OpenLink`): `tauriLink` today, another link for a web client later.
 - Peers ignore unknown fields, notifications, and enum values, so adding any of them never breaks a client. Only a breaking change raises the protocol revision.
 - The daemon opens no network port until Tailscale serving is enabled. Then it listens only on this machine's Tailscale addresses and admits only its owners.
 
 ## Types
 
-- The source of truth for message types is Rust. `@mino/client` keeps hand-written TS types while the protocol has a handful of methods; switch to generated types (ts-rs) when it grows past roughly ten.
+- The source of truth for message types is Rust. `packages/client/src/protocol/generated.ts` is generated from `mino-proto` with ts-rs; never edit it by hand.
+- After changing the protocol run `mise run types`. `cargo test` fails while the file is out of date.
+- A new method is one `Method` in `mino-proto`, one line in its `typescript.rs`, and one wrapper on `HostLink`. `request` takes its params and output from the generated `Methods` map.
 
 ## Conventions
 
@@ -84,4 +94,5 @@ When a feature itself is shared by two apps, it becomes a package with its own b
 - Files kebab-case, components PascalCase.
 - One component per file; colocate hooks and helpers next to their only consumer.
 - No comments in code — names and tests carry the meaning, same as Rust.
-- State: local `useState` first. Cross-feature state goes through an app-level store, introduced when it actually spans features, not before.
+- State: local `useState` first. State shared inside a feature lives in one plain class of `Store`s read through hooks, like `Workspace` in `sessions`. Cross-feature state goes through an app-level store, introduced when it actually spans features, not before.
+- Logic that is more than wiring is a pure function in its own file with a `.test.ts` next to it. `bun run test` in `apps/desktop` runs them.

@@ -1,0 +1,485 @@
+use serde::{Deserialize, Serialize};
+
+use crate::agent::Agent;
+use crate::rpc::Method;
+
+#[derive(Debug)]
+pub struct SessionsStart;
+
+impl Method for SessionsStart {
+    const NAME: &'static str = "sessions/start";
+    type Params = SessionsStartParams;
+    type Output = Session;
+}
+
+#[derive(Debug)]
+pub struct SessionsSend;
+
+impl Method for SessionsSend {
+    const NAME: &'static str = "sessions/send";
+    type Params = SessionsSendParams;
+    type Output = ();
+}
+
+#[derive(Debug)]
+pub struct SessionsAnswer;
+
+impl Method for SessionsAnswer {
+    const NAME: &'static str = "sessions/answer";
+    type Params = SessionsAnswerParams;
+    type Output = ();
+}
+
+#[derive(Debug)]
+pub struct SessionsStop;
+
+impl Method for SessionsStop {
+    const NAME: &'static str = "sessions/stop";
+    type Params = SessionParams;
+    type Output = Draft;
+}
+
+#[derive(Debug)]
+pub struct SessionsUndo;
+
+impl Method for SessionsUndo {
+    const NAME: &'static str = "sessions/undo";
+    type Params = SessionsUndoParams;
+    type Output = Draft;
+}
+
+#[derive(Debug)]
+pub struct SessionsRead;
+
+impl Method for SessionsRead {
+    const NAME: &'static str = "sessions/read";
+    type Params = SessionParams;
+    type Output = ();
+}
+
+#[derive(Debug)]
+pub struct SessionsRename;
+
+impl Method for SessionsRename {
+    const NAME: &'static str = "sessions/rename";
+    type Params = SessionsRenameParams;
+    type Output = ();
+}
+
+#[derive(Debug)]
+pub struct SessionsDelete;
+
+impl Method for SessionsDelete {
+    const NAME: &'static str = "sessions/delete";
+    type Params = SessionParams;
+    type Output = ();
+}
+
+#[derive(Debug)]
+pub struct SessionsStep;
+
+impl Method for SessionsStep {
+    const NAME: &'static str = "sessions/step";
+    type Params = SessionsStepParams;
+    type Output = String;
+}
+
+#[derive(Debug)]
+pub struct SessionsChanges;
+
+impl Method for SessionsChanges {
+    const NAME: &'static str = "sessions/changes";
+    type Params = SessionsChangesParams;
+    type Output = Vec<FileDiff>;
+}
+
+#[derive(Debug)]
+pub struct UploadsAdd;
+
+impl Method for UploadsAdd {
+    const NAME: &'static str = "uploads/add";
+    type Params = UploadsAddParams;
+    type Output = Attachment;
+}
+
+#[derive(Debug)]
+pub struct UploadsRead;
+
+impl Method for UploadsRead {
+    const NAME: &'static str = "uploads/read";
+    type Params = UploadsReadParams;
+    type Output = String;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Session {
+    pub id: String,
+    pub title: String,
+    #[serde(flatten)]
+    pub choice: ModelChoice,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_branch: Option<String>,
+    pub status: SessionStatus,
+    pub is_unread: bool,
+    pub updated_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub working_since_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum SessionStatus {
+    #[default]
+    Idle,
+    Working,
+    Question,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ModelChoice {
+    pub agent: Agent,
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Draft {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<Attachment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Attachment {
+    pub id: String,
+    pub name: String,
+    pub media_type: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Checkout {
+    Current,
+    Branch { name: String },
+    Worktree,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SessionsStartParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    pub checkout: Checkout,
+    #[serde(flatten)]
+    pub choice: ModelChoice,
+    #[serde(flatten)]
+    pub draft: Draft,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SessionsSendParams {
+    pub id: String,
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    #[serde(flatten)]
+    pub draft: Draft,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SessionsAnswerParams {
+    pub id: String,
+    pub entry: u64,
+    pub answers: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SessionParams {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SessionsRenameParams {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SessionsUndoParams {
+    pub id: String,
+    pub turn: u64,
+    pub scope: UndoScope,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum UndoScope {
+    Messages,
+    Everything,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SessionsStepParams {
+    pub id: String,
+    pub entry: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SessionsChangesParams {
+    pub id: String,
+    pub turn: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UploadsAddParams {
+    pub name: String,
+    pub media_type: String,
+    pub data: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UploadsReadParams {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FileChange {
+    pub path: String,
+    pub added: u32,
+    pub removed: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FileDiff {
+    #[serde(flatten)]
+    pub change: FileChange,
+    pub diff: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Turn {
+    pub id: u64,
+    pub started_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<TurnEnd>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<FileChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct TurnEnd {
+    pub at_ms: u64,
+    pub outcome: Outcome,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Outcome {
+    Done,
+    Stopped,
+    Failed { message: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Entry {
+    pub id: u64,
+    pub turn: u64,
+    #[serde(flatten)]
+    pub body: EntryBody,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum EntryBody {
+    Message {
+        #[serde(flatten)]
+        draft: Draft,
+        is_read: bool,
+    },
+    Text {
+        text: String,
+    },
+    Step {
+        #[serde(flatten)]
+        step: Step,
+    },
+    Question {
+        questions: Vec<Question>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        answers: Vec<String>,
+        is_open: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Step {
+    pub action: Action,
+    pub target: String,
+    pub status: StepStatus,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub added: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub removed: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum Action {
+    Run,
+    Read,
+    Edit,
+    Search,
+    Browse,
+    Use,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum StepStatus {
+    Running,
+    Done,
+    Failed,
+    Stopped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Question {
+    pub text: String,
+    #[serde(default)]
+    pub options: Vec<QuestionOption>,
+    #[serde(default)]
+    pub is_multiple: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct QuestionOption {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum TranscriptEvent {
+    Snapshot {
+        entries: Vec<Entry>,
+        turns: Vec<Turn>,
+    },
+    Entry {
+        entry: Entry,
+    },
+    Append {
+        id: u64,
+        text: String,
+    },
+    Remove {
+        id: u64,
+    },
+    Turn {
+        turn: Turn,
+    },
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde calls skip_serializing_if with a reference"
+)]
+fn is_zero(count: &u32) -> bool {
+    *count == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn session_lists_its_model_choice_inline() {
+        let session = Session {
+            id: "s1".into(),
+            title: "Fix rounding".into(),
+            choice: ModelChoice {
+                agent: Agent::Claude,
+                model: "opus".into(),
+                effort: Some("high".into()),
+            },
+            project: None,
+            worktree_branch: None,
+            status: SessionStatus::Working,
+            is_unread: false,
+            updated_at_ms: 1,
+            working_since_ms: Some(1),
+        };
+        assert_eq!(
+            serde_json::to_value(&session).unwrap(),
+            json!({
+                "id": "s1",
+                "title": "Fix rounding",
+                "agent": "claude",
+                "model": "opus",
+                "effort": "high",
+                "status": "working",
+                "is_unread": false,
+                "updated_at_ms": 1,
+                "working_since_ms": 1
+            })
+        );
+    }
+
+    #[test]
+    fn entries_round_trip_through_their_flat_form() {
+        let entry = Entry {
+            id: 3,
+            turn: 1,
+            body: EntryBody::Step {
+                step: Step {
+                    action: Action::Edit,
+                    target: "src/total.ts".into(),
+                    status: StepStatus::Done,
+                    added: 3,
+                    removed: 0,
+                },
+            },
+        };
+        let value = serde_json::to_value(&entry).unwrap();
+        assert_eq!(
+            value,
+            json!({"id": 3, "turn": 1, "kind": "step", "action": "edit", "target": "src/total.ts", "status": "done", "added": 3})
+        );
+        assert_eq!(serde_json::from_value::<Entry>(value).unwrap(), entry);
+    }
+}

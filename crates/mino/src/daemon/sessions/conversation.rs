@@ -1,0 +1,751 @@
+use std::collections::{BTreeSet, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+use mino_proto::{
+    Attachment, Draft, Entry, EntryBody, FileChange, Outcome, Question, SessionStatus, Step,
+    StepStatus, TranscriptEvent, Turn, TurnEnd,
+};
+
+use crate::daemon::agent::{Answer, Output};
+use crate::daemon::git::Restore;
+
+#[derive(Debug, Default)]
+pub struct Conversation {
+    entries: Vec<EntryRecord>,
+    turns: Vec<TurnRecord>,
+    unsaved: BTreeSet<u64>,
+    events: Vec<TranscriptEvent>,
+    last_entry: u64,
+    last_turn: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Record {
+    Entry(EntryRecord),
+    Removed(u64),
+    Turn(TurnRecord),
+}
+
+impl Record {
+    pub fn attachments(&self) -> &[Attachment] {
+        match self {
+            Self::Entry(EntryRecord {
+                entry:
+                    Entry {
+                        body: EntryBody::Message { draft, .. },
+                        ..
+                    },
+                ..
+            }) => &draft.attachments,
+            _ => &[],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EntryRecord {
+    #[serde(flatten)]
+    entry: Entry,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    detail: String,
+    #[serde(skip)]
+    item: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TurnRecord {
+    #[serde(flatten)]
+    turn: Turn,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    anchors: Option<Anchors>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    before: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    after: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Anchors {
+    first: String,
+    last: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ended {
+    pub at_ms: u64,
+    pub outcome: Outcome,
+    pub after: Option<String>,
+    pub changes: Vec<FileChange>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Undone {
+    pub draft: Draft,
+    pub last_kept: Option<String>,
+    pub first_removed: Option<String>,
+}
+
+impl Conversation {
+    pub fn load(records: Vec<Record>) -> Self {
+        let mut conversation = Self::default();
+        for record in records {
+            conversation.restore(record);
+        }
+        conversation
+    }
+
+    fn restore(&mut self, record: Record) {
+        match record {
+            Record::Entry(record) => {
+                self.last_entry = self.last_entry.max(record.entry.id);
+                match self.position(record.entry.id) {
+                    Some(position) => self.entries[position] = record,
+                    None => self.entries.push(record),
+                }
+            }
+            Record::Removed(id) => self.entries.retain(|record| record.entry.id != id),
+            Record::Turn(record) => {
+                self.last_turn = self.last_turn.max(record.turn.id);
+                let known = self
+                    .turns
+                    .iter_mut()
+                    .find(|known| known.turn.id == record.turn.id);
+                match known {
+                    Some(known) => *known = record,
+                    None => self.turns.push(record),
+                }
+            }
+        }
+    }
+
+    pub fn take_events(&mut self) -> Vec<TranscriptEvent> {
+        std::mem::take(&mut self.events)
+    }
+
+    pub fn record_of(&self, event: &TranscriptEvent) -> Option<Record> {
+        match event {
+            TranscriptEvent::Entry { entry } => {
+                let position = self.position(entry.id)?;
+                Some(Record::Entry(self.entries[position].clone()))
+            }
+            TranscriptEvent::Remove { id } => Some(Record::Removed(*id)),
+            TranscriptEvent::Turn { turn } => self
+                .turns
+                .iter()
+                .find(|record| record.turn.id == turn.id)
+                .cloned()
+                .map(Record::Turn),
+            TranscriptEvent::Append { .. } | TranscriptEvent::Snapshot { .. } => None,
+        }
+    }
+
+    pub fn records(&self) -> Vec<Record> {
+        let turns = self.turns.iter().cloned().map(Record::Turn);
+        let entries = self.entries.iter().cloned().map(Record::Entry);
+        turns.chain(entries).collect()
+    }
+
+    pub fn snapshot(&self) -> TranscriptEvent {
+        TranscriptEvent::Snapshot {
+            entries: self
+                .entries
+                .iter()
+                .map(|record| record.entry.clone())
+                .collect(),
+            turns: self
+                .turns
+                .iter()
+                .map(|record| record.turn.clone())
+                .collect(),
+        }
+    }
+
+    pub fn status(&self) -> SessionStatus {
+        let Some(last) = self.turns.last() else {
+            return SessionStatus::Idle;
+        };
+        match &last.turn.end {
+            None if self.open_question().is_some() => SessionStatus::Question,
+            None => SessionStatus::Working,
+            Some(TurnEnd {
+                outcome: Outcome::Failed { .. },
+                ..
+            }) => SessionStatus::Failed,
+            Some(_) => SessionStatus::Idle,
+        }
+    }
+
+    pub fn working_since_ms(&self) -> Option<u64> {
+        self.current().map(|record| record.turn.started_at_ms)
+    }
+
+    pub fn tree_before_turn(&self) -> Option<&str> {
+        self.current()?.before.as_deref()
+    }
+
+    pub fn trees(&self, turn: u64) -> Option<(&str, &str)> {
+        let record = self.turns.iter().find(|record| record.turn.id == turn)?;
+        record.before.as_deref().zip(record.after.as_deref())
+    }
+
+    pub fn detail(&self, entry: u64) -> Option<&str> {
+        let position = self.position(entry)?;
+        Some(&self.entries[position].detail)
+    }
+
+    pub fn begin_turn(&mut self, started_at_ms: u64, before: Option<String>, unread: Reading) {
+        self.last_turn += 1;
+        let turn = Turn {
+            id: self.last_turn,
+            started_at_ms,
+            end: None,
+            changes: Vec::new(),
+        };
+        self.events
+            .push(TranscriptEvent::Turn { turn: turn.clone() });
+        self.turns.push(TurnRecord {
+            turn,
+            anchors: None,
+            before,
+            after: None,
+        });
+        for draft in self.remove_unread() {
+            self.push_message(draft, unread);
+        }
+    }
+
+    pub fn say(&mut self, draft: Draft) -> u64 {
+        let is_first = !self
+            .entries
+            .iter()
+            .any(|record| record.entry.turn == self.last_turn);
+        let reading = if is_first {
+            Reading::Done
+        } else {
+            Reading::Waiting
+        };
+        self.push_message(draft, reading)
+    }
+
+    pub fn has_unread(&self) -> bool {
+        self.entries.iter().any(is_unread)
+    }
+
+    pub fn unread(&self) -> Vec<(u64, Draft)> {
+        self.entries
+            .iter()
+            .filter_map(|record| match &record.entry.body {
+                EntryBody::Message {
+                    draft,
+                    is_read: false,
+                } => Some((record.entry.id, draft.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn withdraw_unread(&mut self) -> Draft {
+        let messages = self.remove_unread();
+        let texts: Vec<&str> = messages.iter().map(|draft| draft.text.as_str()).collect();
+        let text = texts.join("\n");
+        let attachments: Vec<Attachment> = messages
+            .into_iter()
+            .flat_map(|draft| draft.attachments)
+            .collect();
+        Draft { text, attachments }
+    }
+
+    pub fn apply(&mut self, output: Output) {
+        match output {
+            Output::Read { message } => self.read(message),
+            Output::Wrote { item, text } => self.write(item, text),
+            Output::Said { item, text } => self.text(item, text),
+            Output::Stepped { item, step, detail } => self.step(item, step, detail),
+            Output::Asked { item, questions } => self.ask(item, questions),
+            Output::Anchored { at } => self.anchor(at),
+            Output::Started { .. }
+            | Output::Titled { .. }
+            | Output::Finished { .. }
+            | Output::Exited { .. } => {}
+        }
+    }
+
+    pub fn answer(&mut self, entry: u64, given: Vec<String>) -> Option<Answer> {
+        let position = self.position(entry)?;
+        let record = &mut self.entries[position];
+        let EntryBody::Question {
+            questions,
+            answers,
+            is_open: is_open @ true,
+        } = &mut record.entry.body
+        else {
+            return None;
+        };
+        *is_open = false;
+        answers.clone_from(&given);
+        let answer = Answer {
+            id: entry,
+            item: record.item.clone(),
+            questions: questions.clone(),
+            answers: given,
+        };
+        self.publish(position);
+        Some(answer)
+    }
+
+    pub fn finish(&mut self, ended: Ended) {
+        let status = match ended.outcome {
+            Outcome::Done => StepStatus::Done,
+            Outcome::Stopped | Outcome::Failed { .. } => StepStatus::Stopped,
+        };
+        let unsaved = std::mem::take(&mut self.unsaved);
+        for position in 0..self.entries.len() {
+            let entry = &mut self.entries[position].entry;
+            if close(entry, status) || unsaved.contains(&entry.id) {
+                self.publish(position);
+            }
+        }
+        let Some(record) = self.turns.last_mut() else {
+            return;
+        };
+        record.turn.end = Some(TurnEnd {
+            at_ms: ended.at_ms,
+            outcome: ended.outcome,
+        });
+        record.turn.changes = ended.changes;
+        record.after = ended.after;
+        let turn = record.turn.clone();
+        self.events.push(TranscriptEvent::Turn { turn });
+    }
+
+    pub fn restores(&self, turn: u64) -> Vec<Restore> {
+        let mut seen = HashSet::new();
+        self.turns
+            .iter()
+            .filter(|record| record.turn.id >= turn)
+            .filter_map(|record| {
+                let paths: Vec<String> = record
+                    .turn
+                    .changes
+                    .iter()
+                    .filter(|change| seen.insert(change.path.clone()))
+                    .map(|change| change.path.clone())
+                    .collect();
+                let tree = record.before.clone()?;
+                (!paths.is_empty()).then_some(Restore { tree, paths })
+            })
+            .collect()
+    }
+
+    pub fn undo(&mut self, turn: u64) -> Option<Undone> {
+        let position = self
+            .turns
+            .iter()
+            .position(|record| record.turn.id == turn)?;
+        let draft = self.entries.iter().find_map(|record| {
+            match (&record.entry.body, record.entry.turn == turn) {
+                (EntryBody::Message { draft, .. }, true) => Some(draft.clone()),
+                _ => None,
+            }
+        })?;
+        let removed = self.turns.split_off(position);
+        self.entries.retain(|record| record.entry.turn < turn);
+        self.events.push(self.snapshot());
+        Some(Undone {
+            draft,
+            last_kept: self
+                .turns
+                .iter()
+                .rev()
+                .find_map(|record| Some(record.anchors.as_ref()?.last.clone())),
+            first_removed: removed
+                .iter()
+                .find_map(|record| Some(record.anchors.as_ref()?.first.clone())),
+        })
+    }
+
+    fn current(&self) -> Option<&TurnRecord> {
+        self.turns.last().filter(|record| record.turn.end.is_none())
+    }
+
+    fn open_question(&self) -> Option<&EntryRecord> {
+        self.entries
+            .iter()
+            .rev()
+            .take_while(|record| record.entry.turn == self.last_turn)
+            .find(|record| matches!(record.entry.body, EntryBody::Question { is_open: true, .. }))
+    }
+
+    fn position(&self, entry: u64) -> Option<usize> {
+        self.entries
+            .iter()
+            .rposition(|record| record.entry.id == entry)
+    }
+
+    fn position_of_item(&self, item: &str) -> Option<usize> {
+        self.entries.iter().rposition(|record| record.item == item)
+    }
+
+    fn push_message(&mut self, draft: Draft, reading: Reading) -> u64 {
+        let is_read = reading == Reading::Done;
+        let body = EntryBody::Message { draft, is_read };
+        self.push(body, String::new(), String::new())
+    }
+
+    fn push(&mut self, body: EntryBody, item: String, detail: String) -> u64 {
+        self.last_entry += 1;
+        self.entries.push(EntryRecord {
+            entry: Entry {
+                id: self.last_entry,
+                turn: self.last_turn,
+                body,
+            },
+            detail,
+            item,
+        });
+        self.publish(self.entries.len() - 1);
+        self.last_entry
+    }
+
+    fn publish(&mut self, position: usize) {
+        let entry = self.entries[position].entry.clone();
+        self.events.push(TranscriptEvent::Entry { entry });
+    }
+
+    fn remove(&mut self, position: usize) -> EntryRecord {
+        let record = self.entries.remove(position);
+        let id = record.entry.id;
+        self.events.push(TranscriptEvent::Remove { id });
+        record
+    }
+
+    fn remove_unread(&mut self) -> Vec<Draft> {
+        let mut drafts = Vec::new();
+        while let Some(position) = self.entries.iter().position(is_unread) {
+            if let EntryBody::Message { draft, .. } = self.remove(position).entry.body {
+                drafts.push(draft);
+            }
+        }
+        drafts
+    }
+
+    fn read(&mut self, message: u64) {
+        let Some(position) = self
+            .position(message)
+            .filter(|position| is_unread(&self.entries[*position]))
+        else {
+            return;
+        };
+        if let EntryBody::Message { draft, .. } = self.remove(position).entry.body {
+            self.push_message(draft, Reading::Done);
+        }
+    }
+
+    fn write(&mut self, item: String, text: String) {
+        let Some(position) = self.position_of_item(&item) else {
+            let id = self.push(EntryBody::Text { text }, item, String::new());
+            self.unsaved.insert(id);
+            return;
+        };
+        let entry = &mut self.entries[position].entry;
+        if let EntryBody::Text { text: written } = &mut entry.body {
+            written.push_str(&text);
+            let id = entry.id;
+            self.events.push(TranscriptEvent::Append { id, text });
+        }
+    }
+
+    fn text(&mut self, item: String, text: String) {
+        let Some(position) = self.position_of_item(&item) else {
+            self.push(EntryBody::Text { text }, item, String::new());
+            return;
+        };
+        let entry = &mut self.entries[position].entry;
+        self.unsaved.remove(&entry.id);
+        entry.body = EntryBody::Text { text };
+        self.publish(position);
+    }
+
+    fn step(&mut self, item: String, step: Step, detail: String) {
+        let body = EntryBody::Step { step };
+        let Some(position) = self.position_of_item(&item) else {
+            self.push(body, item, detail);
+            return;
+        };
+        let record = &mut self.entries[position];
+        record.entry.body = body;
+        record.detail = detail;
+        self.publish(position);
+    }
+
+    fn ask(&mut self, item: String, questions: Vec<Question>) {
+        let body = EntryBody::Question {
+            questions,
+            answers: Vec::new(),
+            is_open: true,
+        };
+        self.push(body, item, String::new());
+    }
+
+    fn anchor(&mut self, at: String) {
+        let Some(record) = self.turns.last_mut() else {
+            return;
+        };
+        let first = record
+            .anchors
+            .take()
+            .map_or_else(|| at.clone(), |anchors| anchors.first);
+        record.anchors = Some(Anchors { first, last: at });
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reading {
+    Waiting,
+    Done,
+}
+
+fn is_unread(record: &EntryRecord) -> bool {
+    matches!(record.entry.body, EntryBody::Message { is_read: false, .. })
+}
+
+fn close(entry: &mut Entry, final_status: StepStatus) -> bool {
+    match &mut entry.body {
+        EntryBody::Step { step } if step.status == StepStatus::Running => {
+            step.status = final_status;
+            true
+        }
+        EntryBody::Question { is_open, .. } => std::mem::take(is_open),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use mino_proto::{Action, QuestionOption};
+
+    use super::*;
+
+    fn draft(text: &str) -> Draft {
+        Draft {
+            text: text.into(),
+            attachments: Vec::new(),
+        }
+    }
+
+    fn ended(outcome: Outcome, paths: &[&str]) -> Ended {
+        Ended {
+            at_ms: 20,
+            outcome,
+            after: Some("after".into()),
+            changes: paths
+                .iter()
+                .map(|path| FileChange {
+                    path: (*path).to_owned(),
+                    added: 1,
+                    removed: 0,
+                })
+                .collect(),
+        }
+    }
+
+    fn turn(conversation: &mut Conversation, text: &str, tree: &str, paths: &[&str]) {
+        conversation.begin_turn(10, Some(tree.into()), Reading::Done);
+        conversation.say(draft(text));
+        conversation.apply(Output::Anchored {
+            at: format!("{text}-first"),
+        });
+        conversation.apply(Output::Anchored {
+            at: format!("{text}-last"),
+        });
+        conversation.finish(ended(Outcome::Done, paths));
+    }
+
+    fn said(text: &str) -> Output {
+        Output::Said {
+            item: text.into(),
+            text: text.into(),
+        }
+    }
+
+    fn texts(conversation: &Conversation) -> Vec<String> {
+        conversation
+            .entries
+            .iter()
+            .map(|record| match &record.entry.body {
+                EntryBody::Message { draft, is_read } => format!("me:{}:{is_read}", draft.text),
+                EntryBody::Text { text } => text.clone(),
+                EntryBody::Step { step } => format!("{:?}", step.status),
+                EntryBody::Question { is_open, .. } => format!("question:{is_open}"),
+            })
+            .collect()
+    }
+
+    fn running_step() -> Output {
+        Output::Stepped {
+            item: "t1".into(),
+            step: Step {
+                action: Action::Run,
+                target: "make".into(),
+                status: StepStatus::Running,
+                added: 0,
+                removed: 0,
+            },
+            detail: "$ make".into(),
+        }
+    }
+
+    #[test]
+    fn read_messages_move_to_where_the_agent_read_them() {
+        let mut conversation = Conversation::default();
+        conversation.begin_turn(10, None, Reading::Done);
+        conversation.say(draft("start"));
+        let waiting = conversation.say(draft("wait"));
+        conversation.apply(said("working"));
+        assert_eq!(
+            texts(&conversation),
+            ["me:start:true", "me:wait:false", "working"]
+        );
+        conversation.apply(Output::Read { message: waiting });
+        conversation.apply(said("done"));
+        assert_eq!(
+            texts(&conversation),
+            ["me:start:true", "working", "me:wait:true", "done"]
+        );
+    }
+
+    #[test]
+    fn unread_messages_come_back_as_one_draft() {
+        let mut conversation = Conversation::default();
+        conversation.begin_turn(10, None, Reading::Done);
+        conversation.say(draft("start"));
+        conversation.say(draft("one"));
+        conversation.say(draft("two"));
+        assert_eq!(conversation.withdraw_unread().text, "one\ntwo");
+        assert_eq!(texts(&conversation), ["me:start:true"]);
+        assert!(!conversation.has_unread());
+    }
+
+    #[test]
+    fn messages_left_unread_begin_the_next_turn() {
+        let mut conversation = Conversation::default();
+        conversation.begin_turn(10, None, Reading::Done);
+        conversation.say(draft("start"));
+        conversation.say(draft("late"));
+        conversation.finish(ended(Outcome::Done, &[]));
+        assert!(conversation.has_unread());
+        conversation.begin_turn(30, None, Reading::Done);
+        assert_eq!(texts(&conversation), ["me:start:true", "me:late:true"]);
+        assert_eq!(conversation.entries[1].entry.turn, 2);
+    }
+
+    #[test]
+    fn streamed_text_is_sent_as_it_grows_and_saved_at_the_end() {
+        let mut conversation = Conversation::default();
+        conversation.begin_turn(10, None, Reading::Done);
+        conversation.take_events();
+        for text in ["He", "llo"] {
+            conversation.apply(Output::Wrote {
+                item: "a".into(),
+                text: text.into(),
+            });
+        }
+        let events = conversation.take_events();
+        assert!(matches!(events[0], TranscriptEvent::Entry { .. }));
+        assert!(matches!(&events[1], TranscriptEvent::Append { text, .. } if text == "llo"));
+        assert_eq!(conversation.record_of(&events[1]), None);
+
+        conversation.finish(ended(Outcome::Stopped, &[]));
+        let events = conversation.take_events();
+        let saved = conversation.record_of(&events[0]);
+        assert!(matches!(
+            saved,
+            Some(Record::Entry(EntryRecord { entry: Entry { body: EntryBody::Text { text }, .. }, .. })) if text == "Hello"
+        ));
+    }
+
+    #[test]
+    fn stopping_closes_steps_and_questions() {
+        let mut conversation = Conversation::default();
+        conversation.begin_turn(10, None, Reading::Done);
+        conversation.apply(running_step());
+        conversation.apply(Output::Asked {
+            item: "q".into(),
+            questions: Vec::new(),
+        });
+        assert_eq!(conversation.status(), SessionStatus::Question);
+        conversation.finish(ended(Outcome::Stopped, &[]));
+        assert_eq!(texts(&conversation), ["Stopped", "question:false"]);
+        assert_eq!(conversation.status(), SessionStatus::Idle);
+    }
+
+    #[test]
+    fn questions_are_answered_once() {
+        let mut conversation = Conversation::default();
+        conversation.begin_turn(10, None, Reading::Done);
+        conversation.apply(Output::Asked {
+            item: "q".into(),
+            questions: vec![Question {
+                text: "Which size?".into(),
+                options: vec![QuestionOption {
+                    label: "Large".into(),
+                    description: String::new(),
+                }],
+                is_multiple: false,
+            }],
+        });
+        let answer = conversation.answer(1, vec!["Large".into()]).unwrap();
+        assert_eq!(answer.item, "q");
+        assert_eq!(conversation.status(), SessionStatus::Working);
+        assert!(conversation.answer(1, vec!["Large".into()]).is_none());
+    }
+
+    #[test]
+    fn undo_restores_each_file_to_before_its_first_change() {
+        let mut conversation = Conversation::default();
+        turn(&mut conversation, "one", "t1", &["a"]);
+        turn(&mut conversation, "two", "t2", &["a", "b"]);
+        turn(&mut conversation, "three", "t3", &["b", "c"]);
+        assert_eq!(
+            conversation.restores(2),
+            [
+                Restore {
+                    tree: "t2".into(),
+                    paths: vec!["a".into(), "b".into()]
+                },
+                Restore {
+                    tree: "t3".into(),
+                    paths: vec!["c".into()]
+                },
+            ]
+        );
+        let undone = conversation.undo(2).unwrap();
+        assert_eq!(undone.draft.text, "two");
+        assert_eq!(undone.last_kept.as_deref(), Some("one-last"));
+        assert_eq!(undone.first_removed.as_deref(), Some("two-first"));
+        assert_eq!(texts(&conversation), ["me:one:true"]);
+    }
+
+    #[test]
+    fn conversations_load_back_from_their_records() {
+        let mut conversation = Conversation::default();
+        turn(&mut conversation, "one", "t1", &["a"]);
+        conversation.begin_turn(30, None, Reading::Done);
+        conversation.say(draft("two"));
+        let waiting = conversation.say(draft("wait"));
+        conversation.apply(running_step());
+        conversation.apply(Output::Read { message: waiting });
+        let events = conversation.take_events();
+        let records: Vec<Record> = events
+            .iter()
+            .filter_map(|event| conversation.record_of(event))
+            .collect();
+        let saved = serde_json::to_string(&records).unwrap();
+        let loaded = Conversation::load(serde_json::from_str(&saved).unwrap());
+        assert_eq!(loaded.snapshot(), conversation.snapshot());
+        assert_eq!(loaded.detail(4), Some("$ make"));
+        assert_eq!(loaded.trees(1), Some(("t1", "after")));
+    }
+}

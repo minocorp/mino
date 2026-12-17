@@ -16,6 +16,7 @@ const OUTGOING_CAPACITY: usize = 64;
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .manage(Links::default())
         .invoke_handler(tauri::generate_handler![link_open, link_send, link_close])
         .run(tauri::generate_context!())

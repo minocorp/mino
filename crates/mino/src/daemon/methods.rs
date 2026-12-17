@@ -1,0 +1,168 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use anyhow::Result;
+use serde_json::Value;
+
+use mino_proto::{
+    AgentsList, DaemonStatus, FilesRoot, FilesSearch, FoldersCreate, FoldersList, HostsList,
+    Method, Ping, ProjectsAdd, ProjectsBranches, RpcError, SessionsAnswer, SessionsChanges,
+    SessionsDelete, SessionsRead, SessionsRename, SessionsSend, SessionsStart, SessionsStep,
+    SessionsStop, SessionsUndo, TailscaleDisable, TailscaleEnable, UploadsAdd, UploadsRead,
+};
+
+use crate::daemon::{Daemon, files, git, projects, tailnet};
+
+pub async fn call(daemon: &Arc<Daemon>, method: &str, params: Value) -> Result<Value, RpcError> {
+    match method {
+        Ping::NAME => reply::<Ping>(Ok("pong".into())),
+        DaemonStatus::NAME => reply::<DaemonStatus>(Ok(daemon.status.borrow().clone())),
+        HostsList::NAME => reply::<HostsList>(Ok(tailnet::hosts(daemon).await?)),
+        TailscaleEnable::NAME => {
+            let params = params_of::<TailscaleEnable>(params)?;
+            reply::<TailscaleEnable>(Ok(tailnet::enable(daemon, params).await?))
+        }
+        TailscaleDisable::NAME => reply::<TailscaleDisable>(Ok(tailnet::disable(daemon).await?)),
+        AgentsList::NAME => {
+            let params = params_of::<AgentsList>(params)?;
+            let folder = project_folder(daemon, params.project.as_deref()).map_err(failure)?;
+            reply::<AgentsList>(Ok(daemon.catalogs.list(folder).await))
+        }
+        _ if method.starts_with("sessions/") => call_session(daemon, method, params).await,
+        _ => call_files(daemon, method, params).await,
+    }
+}
+
+async fn call_session(daemon: &Daemon, method: &str, params: Value) -> Result<Value, RpcError> {
+    let sessions = &daemon.sessions;
+    match method {
+        SessionsStart::NAME => {
+            let params = params_of::<SessionsStart>(params)?;
+            reply::<SessionsStart>(sessions.start(params).await)
+        }
+        SessionsSend::NAME => {
+            let params = params_of::<SessionsSend>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            let sent = session.send(params.draft, params.model, params.effort);
+            reply::<SessionsSend>(sent.await)
+        }
+        SessionsAnswer::NAME => {
+            let params = params_of::<SessionsAnswer>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            reply::<SessionsAnswer>(session.answer(params.entry, params.answers).await)
+        }
+        SessionsStop::NAME => {
+            let params = params_of::<SessionsStop>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            reply::<SessionsStop>(Ok(session.stop().await))
+        }
+        SessionsUndo::NAME => {
+            let params = params_of::<SessionsUndo>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            reply::<SessionsUndo>(session.undo(params.turn, params.scope).await)
+        }
+        SessionsRead::NAME => {
+            let params = params_of::<SessionsRead>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            session.mark_read().await;
+            reply::<SessionsRead>(Ok(()))
+        }
+        SessionsRename::NAME => {
+            let params = params_of::<SessionsRename>(params)?;
+            reply::<SessionsRename>(sessions.rename(&params.id, &params.title).await)
+        }
+        SessionsDelete::NAME => {
+            let params = params_of::<SessionsDelete>(params)?;
+            reply::<SessionsDelete>(sessions.delete(&params.id).await)
+        }
+        SessionsStep::NAME => {
+            let params = params_of::<SessionsStep>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            reply::<SessionsStep>(session.step(params.entry).await)
+        }
+        SessionsChanges::NAME => {
+            let params = params_of::<SessionsChanges>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            reply::<SessionsChanges>(session.changes(params.turn).await)
+        }
+        _ => Err(unknown(method)),
+    }
+}
+
+async fn call_files(daemon: &Daemon, method: &str, params: Value) -> Result<Value, RpcError> {
+    match method {
+        ProjectsAdd::NAME => {
+            let params = params_of::<ProjectsAdd>(params)?;
+            reply::<ProjectsAdd>(daemon.projects.add(&params.path).await)
+        }
+        ProjectsBranches::NAME => {
+            let params = params_of::<ProjectsBranches>(params)?;
+            let folder = daemon.projects.folder(&params.id).map_err(failure)?;
+            reply::<ProjectsBranches>(git::branches(&folder).await)
+        }
+        FoldersList::NAME => {
+            let params = params_of::<FoldersList>(params)?;
+            reply::<FoldersList>(projects::list_folder(params.path).await)
+        }
+        FoldersCreate::NAME => {
+            let params = params_of::<FoldersCreate>(params)?;
+            reply::<FoldersCreate>(projects::create_folder(&params.parent, &params.name).await)
+        }
+        FilesSearch::NAME => {
+            let params = params_of::<FilesSearch>(params)?;
+            let folder = search_root(daemon, &params.root).await.map_err(failure)?;
+            reply::<FilesSearch>(files::search(folder, &params.query).await)
+        }
+        UploadsAdd::NAME => {
+            let params = params_of::<UploadsAdd>(params)?;
+            reply::<UploadsAdd>(daemon.uploads.add(params).await)
+        }
+        UploadsRead::NAME => {
+            let params = params_of::<UploadsRead>(params)?;
+            reply::<UploadsRead>(daemon.uploads.read(&params.id).await)
+        }
+        _ => Err(unknown(method)),
+    }
+}
+
+pub fn params_of<M: Method>(params: Value) -> Result<M::Params, RpcError> {
+    serde_json::from_value(params)
+        .map_err(|err| RpcError::new(RpcError::INVALID_PARAMS, err.to_string()))
+}
+
+pub fn output<M: Method>(value: &M::Output) -> Value {
+    serde_json::to_value(value).expect("method outputs always serialize")
+}
+
+fn project_folder(daemon: &Daemon, project: Option<&str>) -> Result<PathBuf> {
+    match project {
+        Some(project) => daemon.projects.folder(project),
+        None => projects::home(),
+    }
+}
+
+async fn search_root(daemon: &Daemon, root: &FilesRoot) -> Result<PathBuf> {
+    match root {
+        FilesRoot::Project { id } => daemon.projects.folder(id),
+        FilesRoot::Session { id } => Ok(daemon.sessions.get(id).await?.folder().await),
+    }
+}
+
+fn reply<M: Method>(outcome: Result<M::Output>) -> Result<Value, RpcError> {
+    outcome.map(|value| output::<M>(&value)).map_err(failure)
+}
+
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "map_err hands the error over by value"
+)]
+fn failure(err: anyhow::Error) -> RpcError {
+    RpcError::new(RpcError::INTERNAL_ERROR, format!("{err:#}"))
+}
+
+fn unknown(method: &str) -> RpcError {
+    RpcError::new(
+        RpcError::METHOD_NOT_FOUND,
+        format!("unknown method: {method}"),
+    )
+}

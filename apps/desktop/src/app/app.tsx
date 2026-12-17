@@ -1,32 +1,38 @@
 import { useState } from "react";
 
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@mino/ui/components/sidebar";
+import { SidebarInset, SidebarProvider } from "@mino/ui/components/sidebar";
 
-import { SettingsScreen } from "../features/settings";
+import { AddProjectDialog, SessionsProvider } from "../features/sessions";
 
-import { Sidebar, type View } from "./sidebar";
-import { useDaemon } from "./use-daemon";
-
-const SCREENS: Record<View, () => React.ReactElement> = {
-  Settings: SettingsScreen,
-} as const;
+import { hosts } from "./hosts";
+import { Screen } from "./screen";
+import { Sidebar } from "./sidebar";
+import { useWindowLinks } from "./use-window-links";
+import type { View } from "./view";
 
 export function App() {
-  const [view, setView] = useState<keyof typeof SCREENS>("Settings");
-  const daemon = useDaemon();
-  const Screen = SCREENS[view];
+  const [view, setView] = useState<View>({ kind: "new" });
+  const [isAddingProject, setIsAddingProject] = useState(false);
+  useWindowLinks();
+
+  const startInProject = () => {
+    setIsAddingProject(false);
+    setView({ kind: "new" });
+  };
 
   return (
-    <SidebarProvider className="h-svh select-none bg-sidebar">
-      <Sidebar views={Object.keys(SCREENS) as View[]} active={view} onSelect={setView} status={daemon.status} />
-      <SidebarInset className="overflow-hidden">
-        <header data-tauri-drag-region className="flex h-10 shrink-0 items-center px-2">
-          <SidebarTrigger />
-        </header>
-        <div className="flex-1 overflow-auto px-7 pb-7">
-          <Screen />
-        </div>
-      </SidebarInset>
-    </SidebarProvider>
+    <SessionsProvider hosts={hosts}>
+      <SidebarProvider className="h-svh bg-sidebar select-none">
+        <Sidebar view={view} onView={setView} onAddProject={() => setIsAddingProject(true)} />
+        <SidebarInset className="min-w-0 overflow-hidden">
+          <Screen view={view} onView={setView} onAddProject={() => setIsAddingProject(true)} />
+        </SidebarInset>
+      </SidebarProvider>
+      <AddProjectDialog
+        isOpen={isAddingProject}
+        onClose={() => setIsAddingProject(false)}
+        onAdded={startInProject}
+      />
+    </SessionsProvider>
   );
 }

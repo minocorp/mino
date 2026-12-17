@@ -1,0 +1,454 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use anyhow::{Context, Result, bail};
+use tokio::sync::{Mutex, broadcast, mpsc};
+use tokio::task::JoinHandle;
+
+use mino_proto::{
+    Draft, FileChange, FileDiff, Outcome, Session, SessionStatus, TranscriptEvent, UndoScope,
+};
+
+use crate::daemon::agent::{self, AttachedFile, Input, Launch, Message, Output};
+use crate::daemon::git::{Restore, Snapshots};
+use crate::daemon::sessions::Shared;
+use crate::daemon::sessions::conversation::{Conversation, Ended, Reading};
+use crate::daemon::sessions::store::{Store, Summary};
+use crate::daemon::unix_now_ms;
+
+const EVENTS_CAPACITY: usize = 1024;
+
+#[derive(Debug)]
+pub struct LiveSession {
+    shared: Arc<Shared>,
+    store: Store,
+    state: Mutex<State>,
+    events: broadcast::Sender<TranscriptEvent>,
+}
+
+#[derive(Debug)]
+struct State {
+    summary: Summary,
+    saved: Option<Summary>,
+    conversation: Conversation,
+    process: Option<Process>,
+    is_deleted: bool,
+}
+
+#[derive(Debug)]
+struct Process {
+    input: mpsc::UnboundedSender<Input>,
+    task: JoinHandle<()>,
+    receiver: JoinHandle<()>,
+}
+
+impl Process {
+    async fn close(self) {
+        self.receiver.abort();
+        drop(self.input);
+        let _ = self.task.await;
+    }
+}
+
+impl LiveSession {
+    pub fn new(shared: Arc<Shared>, summary: Summary) -> Arc<Self> {
+        Self::with(shared, summary, Conversation::default())
+    }
+
+    pub async fn load(shared: Arc<Shared>, summary: Summary) -> Result<Arc<Self>> {
+        let store = Store::new(&shared.root, &summary.session.id);
+        let conversation = Conversation::load(store.records().await?);
+        let session = Self::with(shared, summary, conversation);
+        let mut state = session.state.lock().await;
+        if state.conversation.status() == SessionStatus::Working {
+            session.finish(&mut state, Outcome::Stopped).await;
+            session.publish(&mut state).await;
+        }
+        drop(state);
+        Ok(session)
+    }
+
+    fn with(shared: Arc<Shared>, summary: Summary, conversation: Conversation) -> Arc<Self> {
+        Arc::new(Self {
+            store: Store::new(&shared.root, &summary.session.id),
+            shared,
+            state: Mutex::new(State {
+                summary,
+                saved: None,
+                conversation,
+                process: None,
+                is_deleted: false,
+            }),
+            events: broadcast::Sender::new(EVENTS_CAPACITY),
+        })
+    }
+
+    pub async fn subscribe(&self) -> (TranscriptEvent, broadcast::Receiver<TranscriptEvent>) {
+        let state = self.state.lock().await;
+        (state.conversation.snapshot(), self.events.subscribe())
+    }
+
+    pub async fn folder(&self) -> PathBuf {
+        self.state.lock().await.summary.folder.clone()
+    }
+
+    pub async fn session(&self) -> Session {
+        self.state.lock().await.summary.session.clone()
+    }
+
+    pub async fn send(
+        self: &Arc<Self>,
+        draft: Draft,
+        model: String,
+        effort: Option<String>,
+    ) -> Result<()> {
+        let files = self.attach(&draft).await?;
+        let mut state = self.state.lock().await;
+        if state.is_deleted {
+            bail!("this session was deleted");
+        }
+        let choice = &mut state.summary.session.choice;
+        choice.model = model;
+        choice.effort = effort;
+        match state.conversation.status() {
+            SessionStatus::Question => bail!("answer the question first"),
+            SessionStatus::Working => {}
+            SessionStatus::Idle | SessionStatus::Failed => self.begin_turn(&mut state).await,
+        }
+        let id = state.conversation.say(draft.clone());
+        self.publish(&mut state).await;
+        let message = message_of(&state, id, draft.text, files);
+        self.deliver(&mut state, Input::Message(message)).await;
+        self.publish(&mut state).await;
+        Ok(())
+    }
+
+    pub async fn answer(self: &Arc<Self>, entry: u64, answers: Vec<String>) -> Result<()> {
+        let mut state = self.state.lock().await;
+        let answer = state
+            .conversation
+            .answer(entry, answers)
+            .context("the question is no longer open")?;
+        self.deliver(&mut state, Input::Answer(answer)).await;
+        self.publish(&mut state).await;
+        Ok(())
+    }
+
+    pub async fn stop(&self) -> Draft {
+        let mut state = self.state.lock().await;
+        let draft = state.conversation.withdraw_unread();
+        if state.conversation.working_since_ms().is_some() {
+            let is_told = state
+                .process
+                .as_ref()
+                .is_some_and(|process| process.input.send(Input::Stop).is_ok());
+            if !is_told {
+                self.finish(&mut state, Outcome::Stopped).await;
+            }
+        }
+        self.publish(&mut state).await;
+        draft
+    }
+
+    pub async fn undo(&self, turn: u64, scope: UndoScope) -> Result<Draft> {
+        let mut state = self.state.lock().await;
+        if state.conversation.working_since_ms().is_some() {
+            bail!("stop the agent first");
+        }
+        if let Some(process) = state.process.take() {
+            process.close().await;
+        }
+        if scope == UndoScope::Everything {
+            let restores = state.conversation.restores(turn);
+            self.restore(&state.summary.folder, &restores).await?;
+        }
+        let undone = state
+            .conversation
+            .undo(turn)
+            .context("there is nothing to undo")?;
+        let agent = state.summary.session.choice.agent;
+        let resume = state.summary.resume.take();
+        state.summary.resume = resume.and_then(|resume| {
+            agent::rewind(agent, resume.id, undone.last_kept, undone.first_removed)
+        });
+        self.publish(&mut state).await;
+        Ok(undone.draft)
+    }
+
+    pub async fn mark_read(&self) {
+        let mut state = self.state.lock().await;
+        state.summary.session.is_unread = false;
+        self.publish(&mut state).await;
+    }
+
+    pub async fn rename(&self, title: String) {
+        let mut state = self.state.lock().await;
+        state.summary.session.title = title;
+        state.summary.is_renamed = true;
+        self.publish(&mut state).await;
+    }
+
+    pub async fn step(&self, entry: u64) -> Result<String> {
+        let state = self.state.lock().await;
+        let detail = state.conversation.detail(entry).context("unknown step")?;
+        Ok(detail.to_owned())
+    }
+
+    pub async fn changes(&self, turn: u64) -> Result<Vec<FileDiff>> {
+        let state = self.state.lock().await;
+        let (before, after) = state
+            .conversation
+            .trees(turn)
+            .context("this turn has no changed files")?;
+        let store = self.store.objects();
+        let snapshots = Snapshots {
+            folder: &state.summary.folder,
+            store: &store,
+        };
+        snapshots.diffs(before, after).await
+    }
+
+    pub async fn close(&self) {
+        let process = self.state.lock().await.process.take();
+        if let Some(process) = process {
+            process.close().await;
+        }
+    }
+
+    pub async fn delete(&self) {
+        let mut state = self.state.lock().await;
+        state.is_deleted = true;
+        state.conversation = Conversation::default();
+        if let Some(process) = state.process.take() {
+            process.close().await;
+        }
+    }
+
+    async fn attach(&self, draft: &Draft) -> Result<Vec<AttachedFile>> {
+        let mut files = Vec::new();
+        for attachment in &draft.attachments {
+            files.push(self.shared.uploads.attach(attachment).await?);
+        }
+        Ok(files)
+    }
+
+    async fn deliver(self: &Arc<Self>, state: &mut State, input: Input) {
+        let is_sent = state
+            .process
+            .as_ref()
+            .is_some_and(|process| process.input.send(input.clone()).is_ok());
+        if is_sent {
+            return;
+        }
+        if let Err(err) = self.launch(state, input).await {
+            let message = format!("{err:#}");
+            self.finish(state, Outcome::Failed { message }).await;
+        }
+    }
+
+    async fn launch(self: &Arc<Self>, state: &mut State, input: Input) -> Result<()> {
+        if let Some(process) = state.process.take() {
+            process.close().await;
+        }
+        let launch = Launch {
+            choice: state.summary.session.choice.clone(),
+            folder: state.summary.folder.clone(),
+            resume: state.summary.resume.clone(),
+        };
+        let inputs = self.with_unread(state, input).await?;
+        let process = self.shared.agents.launch(launch).await?;
+        for input in inputs {
+            process
+                .input
+                .send(input)
+                .context("the agent closed right away")?;
+        }
+        state.process = Some(Process {
+            input: process.input,
+            task: process.task,
+            receiver: tokio::spawn(receive(Arc::clone(self), process.output)),
+        });
+        Ok(())
+    }
+
+    async fn with_unread(&self, state: &State, input: Input) -> Result<Vec<Input>> {
+        let unread = state.conversation.unread();
+        let is_unread = |message: &Message| unread.iter().any(|(id, _)| *id == message.id);
+        let mut inputs = match input {
+            Input::Message(message) if is_unread(&message) => Vec::new(),
+            input => vec![input],
+        };
+        for (id, draft) in unread {
+            let files = self.attach(&draft).await?;
+            inputs.push(Input::Message(message_of(state, id, draft.text, files)));
+        }
+        Ok(inputs)
+    }
+
+    async fn receive(&self, output: Output) {
+        let mut state = self.state.lock().await;
+        let is_working = state.conversation.working_since_ms().is_some();
+        if output.is_last() {
+            state.process = None;
+        }
+        match output {
+            Output::Started { id } => {
+                state.summary.resume = Some(agent::Resume { id, rewind: None });
+            }
+            Output::Titled { title } => {
+                if !state.summary.is_renamed {
+                    state.summary.session.title = title;
+                }
+            }
+            Output::Finished { outcome } if is_working => {
+                self.finish(&mut state, outcome).await;
+            }
+            Output::Exited { error } if is_working => {
+                let message = exit_message(error);
+                self.finish(&mut state, Outcome::Failed { message }).await;
+            }
+            Output::Finished { .. } | Output::Exited { .. } | Output::Read { .. }
+                if !is_working => {}
+            output => {
+                if !is_working {
+                    self.begin_turn(&mut state).await;
+                }
+                state.conversation.apply(output);
+            }
+        }
+        self.publish(&mut state).await;
+    }
+
+    async fn begin_turn(&self, state: &mut State) {
+        let now = unix_now_ms();
+        let before = self.snapshot(&state.summary).await;
+        let unread = if state.process.is_some() {
+            Reading::Done
+        } else {
+            Reading::Waiting
+        };
+        state.conversation.begin_turn(now, before, unread);
+        state.summary.session.updated_at_ms = now;
+    }
+
+    async fn finish(&self, state: &mut State, outcome: Outcome) {
+        state.summary.session.is_unread = outcome != Outcome::Stopped;
+        let after = self.snapshot(&state.summary).await;
+        let changes = self.changes_since(state, after.as_deref()).await;
+        let now = unix_now_ms();
+        state.conversation.finish(Ended {
+            at_ms: now,
+            outcome,
+            after,
+            changes,
+        });
+        state.summary.session.updated_at_ms = now;
+        if state.process.is_some() && state.conversation.has_unread() {
+            self.begin_turn(state).await;
+        }
+        self.shared.projects.refresh().await;
+    }
+
+    async fn restore(&self, folder: &Path, restores: &[Restore]) -> Result<()> {
+        let store = self.store.objects();
+        let snapshots = Snapshots {
+            folder,
+            store: &store,
+        };
+        for restore in restores {
+            snapshots.restore(restore).await?;
+        }
+        Ok(())
+    }
+
+    async fn snapshot(&self, summary: &Summary) -> Option<String> {
+        summary.session.project.as_ref()?;
+        let store = self.store.objects();
+        let snapshots = Snapshots {
+            folder: &summary.folder,
+            store: &store,
+        };
+        snapshots.take().await.ok()
+    }
+
+    async fn changes_since(&self, state: &State, after: Option<&str>) -> Vec<FileChange> {
+        let Some((before, after)) = state.conversation.tree_before_turn().zip(after) else {
+            return Vec::new();
+        };
+        let store = self.store.objects();
+        let snapshots = Snapshots {
+            folder: &state.summary.folder,
+            store: &store,
+        };
+        snapshots.changes(before, after).await.unwrap_or_default()
+    }
+
+    async fn publish(&self, state: &mut State) {
+        if state.is_deleted {
+            return;
+        }
+        let saved = self.save(state).await;
+        let session = &state.summary.session;
+        self.shared.publish(session);
+        if let Err(err) = saved {
+            let id = &session.id;
+            self.shared.log.line(format_args!("session {id}: {err:#}"));
+        }
+    }
+
+    async fn save(&self, state: &mut State) -> Result<()> {
+        let events = state.conversation.take_events();
+        let is_rewritten = events
+            .iter()
+            .any(|event| matches!(event, TranscriptEvent::Snapshot { .. }));
+        let records: Vec<_> = events
+            .iter()
+            .filter_map(|event| state.conversation.record_of(event))
+            .collect();
+        for event in events {
+            let _ = self.events.send(event);
+        }
+        let session = &mut state.summary.session;
+        session.status = state.conversation.status();
+        session.working_since_ms = state.conversation.working_since_ms();
+        if is_rewritten {
+            self.store.rewrite(&state.conversation.records()).await?;
+        } else {
+            self.store.append(&records).await?;
+        }
+        if state.saved.as_ref() != Some(&state.summary) {
+            self.store.save(&state.summary).await?;
+            state.saved = Some(state.summary.clone());
+        }
+        Ok(())
+    }
+}
+
+async fn receive(session: Arc<LiveSession>, mut outputs: mpsc::Receiver<Output>) {
+    while let Some(output) = outputs.recv().await {
+        let is_last = output.is_last();
+        session.receive(output).await;
+        if is_last {
+            break;
+        }
+    }
+}
+
+fn message_of(state: &State, id: u64, text: String, files: Vec<AttachedFile>) -> Message {
+    let choice = &state.summary.session.choice;
+    Message {
+        id,
+        text,
+        files,
+        model: choice.model.clone(),
+        effort: choice.effort.clone(),
+    }
+}
+
+fn exit_message(error: String) -> String {
+    if error.is_empty() {
+        "the agent closed unexpectedly".to_owned()
+    } else {
+        error
+    }
+}

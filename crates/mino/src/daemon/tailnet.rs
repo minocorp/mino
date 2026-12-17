@@ -14,8 +14,9 @@ use mino_proto::{
 };
 
 use crate::daemon::Daemon;
-use crate::daemon::session::{self, Principal};
-use crate::daemon::settings::{self, Serving};
+use crate::daemon::connection::{self, Principal};
+use crate::daemon::settings::Serving;
+use crate::daemon::stored;
 use crate::daemon::tailscale::{Node, Snapshot, Whois};
 
 const RECONCILE_INTERVAL: Duration = Duration::from_secs(30);
@@ -245,7 +246,7 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     match admit(&daemon, peer, &own).await {
-        Ok(principal) => session::serve(stream, principal, daemon).await,
+        Ok(principal) => connection::serve(stream, principal, daemon).await,
         Err(rejection) => {
             daemon
                 .log
@@ -302,7 +303,7 @@ async fn save_serving(daemon: &Daemon, serving: Option<Serving>) -> Result<(), R
     let mut settings = daemon.settings.lock().await;
     let mut next = settings.clone();
     next.tailscale = serving;
-    settings::save(&daemon.paths.settings_file(), &next)
+    stored::save(&daemon.paths.settings_file(), &next)
         .await
         .map_err(|err| internal(&err))?;
     *settings = next;
@@ -395,6 +396,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+    use crate::daemon::settings::Settings;
     use crate::daemon::tests::{FakeTailscale, TestPeer, node, test_daemon, test_options};
 
     const PEER: &str = "100.64.0.2:50000";
@@ -485,12 +487,12 @@ mod tests {
         assert_eq!(status.owners, owners());
         assert_eq!(status.addresses, ["127.0.0.1".parse::<IpAddr>().unwrap()]);
         assert_eq!(daemon.status.borrow().tailscale, status);
-        let saved = settings::load(&daemon.paths.settings_file()).await.unwrap();
+        let saved: Settings = stored::load(&daemon.paths.settings_file()).await.unwrap();
         assert_eq!(saved.tailscale, Some(Serving { owners: owners() }));
 
         let status = disable(&daemon).await.unwrap();
         assert_eq!(status.state, TailscaleState::Off);
-        let saved = settings::load(&daemon.paths.settings_file()).await.unwrap();
+        let saved: Settings = stored::load(&daemon.paths.settings_file()).await.unwrap();
         assert_eq!(saved.tailscale, None);
         std::fs::remove_dir_all(&daemon.paths.data).unwrap();
     }

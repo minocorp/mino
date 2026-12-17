@@ -1,53 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Connection } from "./connection";
+import { FakeDaemon } from "./fake-daemon";
 import { HostLink, type LinkState } from "./host-link";
-import type { LinkHandlers, OpenLink } from "./link";
-
-type Request = { id: number; method: string; params?: unknown };
-type Responder = (request: Request) => unknown[];
-
-class FakeDaemon {
-  readonly requests: Request[] = [];
-  opened = 0;
-  readonly #respond: Responder;
-  #handlers: LinkHandlers | null = null;
-
-  constructor(respond: Responder = () => []) {
-    this.#respond = respond;
-  }
-
-  readonly open: OpenLink = async (_endpoint, handlers) => {
-    this.opened += 1;
-    this.#handlers = handlers;
-    return {
-      send: async (line) => {
-        const request = JSON.parse(line) as Request;
-        this.requests.push(request);
-        const replies = this.#respond(request);
-        queueMicrotask(() => this.emit(...replies));
-      },
-      close: () => undefined,
-    };
-  };
-
-  emit(...messages: unknown[]): void {
-    for (const message of messages) {
-      this.#current().onLine(JSON.stringify(message));
-    }
-  }
-
-  drop(reason: string): void {
-    this.#current().onClosed(reason);
-  }
-
-  #current(): LinkHandlers {
-    if (!this.#handlers) {
-      throw new Error("no link is open");
-    }
-    return this.#handlers;
-  }
-}
 
 const ignoreClose = () => undefined;
 
@@ -55,8 +10,8 @@ describe("Connection", () => {
   it("matches responses by id in any order", async () => {
     const daemon = new FakeDaemon();
     const connection = await Connection.open(daemon.open, "local", ignoreClose);
-    const first = connection.request<string>("ping");
-    const second = connection.request<string>("ping");
+    const first = connection.request("ping");
+    const second = connection.request("ping");
     daemon.emit(
       { jsonrpc: "2.0", id: 2, result: "second" },
       { jsonrpc: "2.0", id: 1, result: "first" },
@@ -81,7 +36,7 @@ describe("Connection", () => {
   it("ignores unknown notifications", async () => {
     const daemon = new FakeDaemon();
     const connection = await Connection.open(daemon.open, "local", ignoreClose);
-    const pong = connection.request<string>("ping");
+    const pong = connection.request("ping");
     daemon.emit(
       { jsonrpc: "2.0", method: "sessions/changed", params: {} },
       { jsonrpc: "2.0", id: 1, result: "pong", later: true },
@@ -104,6 +59,42 @@ describe("Connection", () => {
 });
 
 describe("HostLink", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("attaches a subscription made while it is connecting", async () => {
+    const values: unknown[] = [];
+    const daemon: FakeDaemon = new FakeDaemon((request) => {
+      if (daemon.requests.length === 2) {
+        host.subscribe("projects", (value) => values.push(value));
+      }
+      const result = { subscription: request.id, value: request.params };
+      return [{ jsonrpc: "2.0", id: request.id, result }];
+    });
+    const host = new HostLink("local", daemon.open, { name: "test", version: "0" });
+    host.subscribe("sessions", (value) => values.push(value));
+
+    await vi.waitFor(() => expect(host.state).toBe("connected"));
+    expect(values).toHaveLength(2);
+    expect(values).toEqual(expect.arrayContaining([{ topic: "sessions" }, { topic: "projects" }]));
+    host.dispose();
+  });
+
+  it("tries again when the daemon never answers", async () => {
+    vi.useFakeTimers();
+    const daemon: FakeDaemon = new FakeDaemon((request) =>
+      daemon.opened === 1 ? [] : [{ jsonrpc: "2.0", id: request.id, result: null }],
+    );
+    const host = new HostLink("local", daemon.open, { name: "test", version: "0" });
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(host.state).toBe("offline");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(host.state).toBe("connected");
+    host.dispose();
+  });
+
   it("reconnects and resubscribes after the link drops", async () => {
     const daemon: FakeDaemon = new FakeDaemon((request) => {
       if (request.method === "initialize") {

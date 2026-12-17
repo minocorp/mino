@@ -1,5 +1,5 @@
 import { FileTextIcon, PencilIcon, SearchIcon } from "lucide-react";
-import { fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 
 import preview from "../../.storybook/preview";
 import { useHighlightedCode } from "../hooks/use-highlighted-code";
@@ -21,6 +21,7 @@ import {
   CodeBlockLine,
   CodeBlockTitle,
 } from "./code-block";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./collapsible";
 import { Marker, MarkerContent } from "./marker";
 import {
   Message,
@@ -341,6 +342,40 @@ export const Streaming = meta.story({
       </MessageScrollerItem>
     </ScrollerShell>
   ),
+});
+
+export const OpeningAFold = meta.story({
+  render: (args) => (
+    <ScrollerShell {...args}>
+      {Array.from({ length: 10 }, (_, index) => (
+        <MessageScrollerItem key={index} messageId={`m${index}`}>
+          <UserMessage>{`Question number ${index + 1} about my document.`}</UserMessage>
+        </MessageScrollerItem>
+      ))}
+      <MessageScrollerItem messageId="steps">
+        <Collapsible>
+          <CollapsibleTrigger>Worked for 2m 14s</CollapsibleTrigger>
+          <CollapsibleContent>
+            {Array.from({ length: 30 }, (_, index) => (
+              <p key={index}>{`Step ${index + 1}`}</p>
+            ))}
+          </CollapsibleContent>
+        </Collapsible>
+      </MessageScrollerItem>
+    </ScrollerShell>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const trigger = canvas.getByRole("button", { name: "Worked for 2m 14s" });
+    const viewport = canvas.getByRole("region", { name: "Conversation with assistant" });
+    const viewportEnd = viewport.getBoundingClientRect().bottom;
+    await waitFor(() => expect(trigger.getBoundingClientRect().bottom).toBeCloseTo(viewportEnd, -1));
+    const top = trigger.getBoundingClientRect().top;
+
+    await userEvent.click(trigger);
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Scroll to end" })).toHaveAttribute("data-active", "true"));
+
+    await expect(trigger.getBoundingClientRect().top).toBeCloseTo(top, -1);
+  },
 });
 
 export const PinnedToStart = meta.story({
