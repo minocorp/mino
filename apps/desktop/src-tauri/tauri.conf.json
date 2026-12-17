@@ -16,6 +16,9 @@
         "title": "Mino",
         "width": 1080,
         "height": 720,
+        "minWidth": 880,
+        "minHeight": 560,
+        "dragDropEnabled": false,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "trafficLightPosition": {

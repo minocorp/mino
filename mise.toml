@@ -19,5 +19,5 @@ run = [
 [tasks."check:web"]
 run = [
   "bun run --filter '*' typecheck",
-  "bun run --filter '@mino/*' test",
+  "bun run --filter '*' test",
 ]
