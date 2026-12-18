@@ -1,3 +1,6 @@
+import { memo, useMemo } from "react";
+
+import type { UndoScope } from "@mino/client";
 import { ActionMenu, copyAction } from "@mino/ui/components/action-menu";
 import { Markdown } from "@mino/ui/components/markdown";
 
@@ -8,6 +11,7 @@ import { CopyButton } from "./copy-button";
 import { HoverActions } from "./hover-actions";
 import { LiveRow } from "./live-row";
 import { MyMessage } from "./my-message";
+import type { ReviewTarget } from "./conversation";
 import type { OutlinedTurn, Piece } from "./outline";
 import { StepSummary } from "./step-summary";
 import type { TurnUndo } from "./undo";
@@ -17,12 +21,26 @@ type TurnViewProps = {
   session: SessionRef;
   turn: OutlinedTurn;
   workingSinceMs: number | null;
-  undo: TurnUndo | null;
+  undoFiles: number | null;
+  onUndo: (turn: number, scope: UndoScope) => void;
   isReviewing: boolean;
-  onReview: (path: string | null) => void;
+  onReview: (review: ReviewTarget | null) => void;
 };
 
-export function TurnView({ session, turn, workingSinceMs, undo, isReviewing, onReview }: TurnViewProps) {
+export const TurnView = memo(function TurnView({
+  session,
+  turn,
+  workingSinceMs,
+  undoFiles,
+  onUndo,
+  isReviewing,
+  onReview,
+}: TurnViewProps) {
+  const undo = useMemo<TurnUndo | null>(
+    () => (undoFiles === null ? null : { files: undoFiles, run: (scope) => onUndo(turn.id, scope) }),
+    [undoFiles, onUndo, turn.id],
+  );
+  const review = (path: string | null) => onReview(path === null && isReviewing ? null : { turn: turn.id, path });
   const start = turn.pieces.findLastIndex(isMine) + 1;
   const earlier = turn.pieces.slice(0, start);
   const reply = turn.pieces.slice(start);
@@ -38,7 +56,7 @@ export function TurnView({ session, turn, workingSinceMs, undo, isReviewing, onR
         {reply.map((piece) => renderPiece(piece, session, undo))}
         {turn.failure && <p className="text-sm text-destructive select-text">{turn.failure}</p>}
         {turn.changes.length > 0 && (
-          <ChangesCard changes={turn.changes} isReviewing={isReviewing} onReview={onReview} />
+          <ChangesCard changes={turn.changes} isReviewing={isReviewing} onReview={review} />
         )}
         {answer && (
           <HoverActions align="start">
@@ -52,7 +70,7 @@ export function TurnView({ session, turn, workingSinceMs, undo, isReviewing, onR
       ))}
     </div>
   );
-}
+});
 
 function isMine({ kind }: Piece): boolean {
   return kind === "message" || kind === "answer";

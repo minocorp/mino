@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Action, Entry, Outcome, Turn } from "@mino/client";
 
-import { outline, undoneFiles } from "./outline";
+import { createOutliner, outline, undoCounts } from "./outline";
 
 const mine = (id: number, text: string, is_read = true): Entry => ({ id, turn: 1, kind: "message", text, is_read });
 const said = (id: number, text: string): Entry => ({ id, turn: 1, kind: "text", text });
@@ -104,6 +104,16 @@ describe("outline", () => {
     expect(turn.failure).toBe("limit");
   });
 
+  it("reuses the outline of turns that did not change", () => {
+    const outliner = createOutliner();
+    const first = mine(1, "a");
+    const second = { ...mine(2, "b"), turn: 2 };
+    const before = outliner({ entries: [first, second], turns: [], hasEarlier: false });
+    const after = outliner({ entries: [first, { ...mine(2, "b!"), turn: 2 }], turns: [], hasEarlier: false });
+    expect(after[0]).toBe(before[0]);
+    expect(after[1]).not.toBe(before[1]);
+  });
+
   it("counts each undone file once", () => {
     const changes = (...paths: string[]) => paths.map((path) => ({ path, added: 1, removed: 0 }));
     const turns = outline({
@@ -115,6 +125,7 @@ describe("outline", () => {
       ],
       hasEarlier: false,
     });
-    expect(undoneFiles(turns, 2)).toBe(2);
+    expect(undoCounts(turns).get(2)).toBe(2);
+    expect(undoCounts(turns).get(1)).toBe(3);
   });
 });

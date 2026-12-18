@@ -1,4 +1,4 @@
-import { useId, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import type { AgentCatalog, FilesRoot, ModelChoice } from "@mino/client";
 
@@ -7,11 +7,11 @@ import { isComposing } from "../is-composing";
 import { notifyError } from "../notify-error";
 import { useDraft, useWorkspace } from "../use-workspace";
 
-import { readFiles } from "./draft-files";
 import { ModelMenu } from "./model-menu";
 import { PlusMenu } from "./plus-menu";
 import { SendButton } from "./send-button";
 import { SuggestionList, suggestionId } from "./suggestion-list";
+import { isFreeTarget, startsTyping } from "./type-to-focus";
 import { beginCommand, beginMention } from "./trigger";
 import { useSuggestions } from "./use-suggestions";
 import { useWriting } from "./use-writing";
@@ -58,14 +58,19 @@ export function Composer({
   const hasContent = hasPicks || files.length > 0 || writing.text.trim() !== "";
   const canSend = choice !== null && hasContent && !isBusy;
 
-  const addFiles = (picked: Iterable<File>) => {
-    readFiles(picked)
-      .then((added) => workspace.changeDraft(draftKey, { files: [...workspace.draft(draftKey).files, ...added] }))
-      .catch(notifyError);
-  };
+  useEffect(() => {
+    const focusOnTyping = (event: globalThis.KeyboardEvent) => {
+      if (startsTyping(event, !isMessage) && isFreeTarget(event.target)) {
+        box.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", focusOnTyping);
+    return () => window.removeEventListener("keydown", focusOnTyping);
+  }, [box, isMessage]);
 
-  const removeFile = (key: string) =>
-    workspace.changeDraft(draftKey, { files: files.filter((file) => file.key !== key) });
+  const addFiles = (picked: Iterable<File>) => {
+    workspace.attachFiles(draftKey, host, picked).catch(notifyError);
+  };
 
   const takeTransfer = (event: ClipboardEvent | DragEvent, transfer: DataTransfer) => {
     if (isMessage && transfer.files.length > 0) {
@@ -101,7 +106,7 @@ export function Composer({
         {files.length > 0 && (
           <div className="flex flex-wrap gap-2 px-4 pt-3">
             {files.map((file) => (
-              <AttachmentThumb key={file.key} host={host} file={file} onRemove={() => removeFile(file.key)} />
+              <AttachmentThumb key={file.key} file={file} onRemove={() => workspace.removeFile(draftKey, file.key)} />
             ))}
           </div>
         )}

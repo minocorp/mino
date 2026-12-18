@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from "react";
 
 import type { QuestionEntry } from "@mino/client";
+import { ErrorBoundary } from "@mino/ui/components/error-boundary";
 import { MessageScrollerProvider } from "@mino/ui/components/message-scroller";
 
 import { QuestionComposer } from "../composer/question-composer";
 import { ReplyComposer } from "../composer/reply-composer";
 import { OfflineNote } from "../offline-note";
+import { ReviewFailure } from "../review/review-failure";
 import { ReviewPanel } from "../review/review-panel";
 import { useSession, useTranscript } from "../use-workspace";
 import type { SessionRef } from "../workspace";
@@ -67,7 +69,11 @@ export function SessionScreen({ target, leading, onDeleted }: SessionScreenProps
           </div>
         </div>
       </MessageScrollerProvider>
-      {review && <ReviewPanel key={review.turn} target={target} review={review} onClose={() => setReview(null)} />}
+      {review && (
+        <ErrorBoundary key={review.turn} fallback={() => <ReviewFailure onClose={() => setReview(null)} />}>
+          <ReviewPanel target={target} review={review} onClose={() => setReview(null)} />
+        </ErrorBoundary>
+      )}
     </div>
   );
 }

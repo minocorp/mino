@@ -4,16 +4,15 @@ import { ImageThumb } from "./image-thumb";
 import type { DraftFile } from "./workspace";
 
 type AttachmentThumbProps = {
-  host: string;
   file: DraftFile;
   onRemove?: () => void;
 };
 
-export function AttachmentThumb({ host, file, onRemove }: AttachmentThumbProps) {
+export function AttachmentThumb({ file, onRemove }: AttachmentThumbProps) {
   return (
     <div title={file.name} className="relative">
       {file.mediaType.startsWith("image/") ? (
-        <ImageThumb host={host} file={file} />
+        <ImageThumb file={file} />
       ) : (
         <div className="flex h-14 max-w-48 items-center gap-2 rounded-lg bg-muted px-3 text-sm">
           <FileIcon className="size-4 shrink-0 text-primary" />

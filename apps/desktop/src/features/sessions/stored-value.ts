@@ -1,8 +1,16 @@
 import { Store } from "@mino/client";
 
-export function storedValue<T>(key: string, fallback: T): Store<T> {
-  const saved = localStorage.getItem(key);
-  const store = new Store<T>(saved === null ? fallback : (JSON.parse(saved) as T));
-  store.subscribe(() => localStorage.setItem(key, JSON.stringify(store.get())));
+export function storedValue<T>(key: string, fallback: T, saved: (value: T) => T = (value) => value): Store<T> {
+  const store = new Store<T>(loaded(key) ?? fallback);
+  store.subscribe(() => localStorage.setItem(key, JSON.stringify(saved(store.get()))));
   return store;
+}
+
+function loaded<T>(key: string): T | null {
+  try {
+    const text = localStorage.getItem(key);
+    return text === null ? null : (JSON.parse(text) as T);
+  } catch {
+    return null;
+  }
 }

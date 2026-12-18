@@ -28,7 +28,7 @@ export function MyMessage({ host, text, attachments = [], isWaiting = false, und
       {attachments.length > 0 && (
         <div className="flex flex-wrap justify-end gap-2">
           {attachments.map((attachment) => (
-            <AttachmentThumb key={attachment.id} host={host} file={draftFile(attachment)} />
+            <AttachmentThumb key={attachment.id} file={draftFile(host, attachment)} />
           ))}
         </div>
       )}

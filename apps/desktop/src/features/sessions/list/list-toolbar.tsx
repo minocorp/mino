@@ -1,37 +1,47 @@
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useRef, type KeyboardEvent } from "react";
 import { FolderPlusIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@mino/ui/components/input-group";
 import { Kbd } from "@mino/ui/components/kbd";
+import { useSidebar } from "@mino/ui/components/sidebar";
+import { useHotkey } from "@mino/ui/hooks/use-hotkey";
+import { hotkeyLabel } from "@mino/ui/lib/hotkey";
 
 import { IconButton } from "../icon-button";
+import { isComposing } from "../is-composing";
 
 import { GroupingMenu } from "./grouping-menu";
+
+export type SearchMove = "up" | "down" | "open";
+
+const MOVES: Readonly<Record<string, SearchMove>> = { ArrowUp: "up", ArrowDown: "down", Enter: "open" };
 
 type ListToolbarProps = {
   query: string;
   onQuery: (query: string) => void;
+  onMove: (move: SearchMove) => void;
   onNew: () => void;
   onAddProject: () => void;
 };
 
-export function ListToolbar({ query, onQuery, onNew, onAddProject }: ListToolbarProps) {
+export function ListToolbar({ query, onQuery, onMove, onNew, onAddProject }: ListToolbarProps) {
   const search = useRef<HTMLInputElement>(null);
+  const { open, setOpen } = useSidebar();
 
-  useEffect(() => {
-    const focusSearch = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "k" && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        search.current?.select();
-      }
-    };
-    window.addEventListener("keydown", focusSearch);
-    return () => window.removeEventListener("keydown", focusSearch);
-  }, []);
+  useHotkey("k", () => {
+    if (!open) {
+      setOpen(true);
+    }
+    requestAnimationFrame(() => search.current?.select());
+  });
 
-  const clearOnEscape = (event: KeyboardEvent) => {
+  const takeKey = (event: KeyboardEvent) => {
+    const move = MOVES[event.key];
     if (event.key === "Escape") {
       onQuery("");
+    } else if (move && query && !isComposing(event)) {
+      event.preventDefault();
+      onMove(move);
     }
   };
 
@@ -47,7 +57,7 @@ export function ListToolbar({ query, onQuery, onNew, onAddProject }: ListToolbar
           placeholder="Search"
           value={query}
           onChange={(event) => onQuery(event.target.value)}
-          onKeyDown={clearOnEscape}
+          onKeyDown={takeKey}
         />
         <InputGroupAddon align="inline-end">
           {query ? (
@@ -55,7 +65,7 @@ export function ListToolbar({ query, onQuery, onNew, onAddProject }: ListToolbar
               <XIcon />
             </InputGroupButton>
           ) : (
-            <Kbd>⌘K</Kbd>
+            <Kbd>{hotkeyLabel("k")}</Kbd>
           )}
         </InputGroupAddon>
       </InputGroup>

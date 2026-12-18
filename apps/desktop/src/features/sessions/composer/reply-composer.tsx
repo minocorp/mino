@@ -1,11 +1,11 @@
 import { useMessageScroller } from "@mino/ui/components/message-scroller";
+import { useHotkey } from "@mino/ui/hooks/use-hotkey";
 
 import { notifyError } from "../notify-error";
 import { useWorkspace, type FoundSession } from "../use-workspace";
 import { composerDraft, keyOf, type SessionRef } from "../workspace";
 
 import { Composer } from "./composer";
-import { uploadFiles } from "./draft-files";
 import { useSessionModel } from "./use-session-model";
 
 type ReplyComposerProps = {
@@ -24,7 +24,7 @@ export function ReplyComposer({ target, found }: ReplyComposerProps) {
     const taken = workspace.takeDraft(key);
     const { model: id, effort } = model.choice;
     try {
-      const attachments = await uploadFiles(link, taken.files);
+      const attachments = await Promise.all(taken.files.map((file) => workspace.upload(target.host, file)));
       await link.send({ id: target.id, text: taken.text.trim(), attachments, model: id, effort });
       workspace.changeDraft(key, { choice: null });
       scrollToEnd();
@@ -38,9 +38,12 @@ export function ReplyComposer({ target, found }: ReplyComposerProps) {
     workspace.hosts
       .link(target.host)
       .stopSession(target.id)
-      .then((unread) => workspace.returnDraft(key, composerDraft(unread)))
+      .then((unread) => workspace.returnDraft(key, composerDraft(target.host, unread)))
       .catch(notifyError);
   };
+
+  const isWorking = found.session.status === "working";
+  useHotkey(".", isWorking ? stop : null);
 
   return (
     <Composer
@@ -50,7 +53,7 @@ export function ReplyComposer({ target, found }: ReplyComposerProps) {
       host={target.host}
       filesRoot={found.project && { kind: "session", id: target.id }}
       onSubmit={() => void send()}
-      onStop={found.session.status === "working" ? stop : undefined}
+      onStop={isWorking ? stop : undefined}
       {...model}
     />
   );

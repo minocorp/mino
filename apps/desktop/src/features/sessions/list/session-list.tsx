@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
+
+import { offsetsOf, useVisibleRange } from "@mino/ui/hooks/use-visible-range";
 
 import { notifyError } from "../notify-error";
 import { useNow } from "../use-now";
 import { useKnownHosts, useStore, useWorkspace } from "../use-workspace";
-import { keyOf, type SessionRef } from "../workspace";
+import type { SessionRef } from "../workspace";
 
 import { DeleteSessionDialog } from "./delete-session-dialog";
+import { noteKeptWorktree } from "./kept-worktree";
 import {
   groupSessions,
   isSameSession,
@@ -15,11 +18,13 @@ import {
   type Held,
   type ListItem,
 } from "./list";
-import { ListToolbar } from "./list-toolbar";
+import { ListToolbar, type SearchMove } from "./list-toolbar";
+import { heightOf, highlightAfter, rowsOf } from "./rows";
 import { sessionActions } from "./session-actions";
 import { SessionRow } from "./session-row";
 
 const CLOCK_MS = 15_000;
+const STEPS: Readonly<Record<Exclude<SearchMove, "open">, number>> = { up: -1, down: 1 };
 
 type SessionListProps = {
   current: SessionRef | null;
@@ -37,13 +42,50 @@ export function SessionList({ current, onOpen, onNew, onAddProject }: SessionLis
   const [held, setHeld] = useState<Held | null>(null);
   const [renaming, setRenaming] = useState<SessionRef | null>(null);
   const [deleting, setDeleting] = useState<ListItem | null>(null);
+  const [picked, setPicked] = useState<{ query: string; key: string | null }>({ query: "", key: null });
 
-  const all = listSessions(hosts);
-  const found = searchSessions(all, query);
+  const content = useRef<HTMLUListElement>(null);
+
+  const { all, found, rows, offsets } = useMemo(() => {
+    const listed = listSessions(hosts);
+    const matching = searchSessions(listed, query);
+    const grouped = rowsOf(groupSessions(matching, grouping, held));
+    return { all: listed, found: matching, rows: grouped, offsets: offsetsOf(grouped.map(heightOf)) };
+  }, [hosts, query, grouping, held]);
+  const { start, end } = useVisibleRange(content, offsets);
+  const highlighted = query ? (picked.query === query ? picked.key : highlightAfter(rows, null, 0)) : null;
 
   const open = (item: ListItem) => {
     setHeld({ ref: item.ref, group: statusGroup(item) });
     onOpen(item.ref);
+  };
+
+  const move = (searched: SearchMove) => {
+    if (searched === "open") {
+      const row = rows.find(({ key }) => key === highlighted);
+      if (row?.kind === "item") {
+        setQuery("");
+        open(row.item);
+      }
+      return;
+    }
+    const key = highlightAfter(rows, highlighted, STEPS[searched]);
+    setPicked({ query, key });
+    reveal(rows.findIndex((row) => row.key === key));
+  };
+
+  const reveal = (index: number) => {
+    const scroller = content.current?.parentElement;
+    if (!scroller || index < 0) {
+      return;
+    }
+    const top = offsets[index];
+    const bottom = offsets[index + 1];
+    if (top < scroller.scrollTop) {
+      scroller.scrollTop = top;
+    } else if (bottom > scroller.scrollTop + scroller.clientHeight) {
+      scroller.scrollTop = bottom - scroller.clientHeight;
+    }
   };
 
   const startBeside = ({ ref, session }: ListItem) => {
@@ -63,7 +105,11 @@ export function SessionList({ current, onOpen, onNew, onAddProject }: SessionLis
   };
 
   const remove = ({ ref }: ListItem) => {
-    workspace.hosts.link(ref.host).deleteSession(ref.id).catch(notifyError);
+    workspace.hosts
+      .link(ref.host)
+      .deleteSession(ref.id)
+      .then((deleted) => noteKeptWorktree(workspace, ref.host, deleted))
+      .catch(notifyError);
   };
 
   const commands = {
@@ -75,37 +121,40 @@ export function SessionList({ current, onOpen, onNew, onAddProject }: SessionLis
 
   return (
     <>
-      <ListToolbar query={query} onQuery={setQuery} onNew={onNew} onAddProject={onAddProject} />
+      <ListToolbar query={query} onQuery={setQuery} onMove={move} onNew={onNew} onAddProject={onAddProject} />
       <nav aria-label="Sessions" className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
         {all.length > 0 && found.length === 0 && (
           <p className="p-2 text-sm text-muted-foreground">No sessions found</p>
         )}
-        {groupSessions(found, grouping, held).map((group) => (
-          <section key={group.name} aria-label={group.name || undefined}>
-            {group.name && (
-              <h2 className="mt-2 flex h-7 items-center justify-between px-2 text-xs font-medium text-muted-foreground">
-                {group.name}
-                {group.isOffline && <span className="font-normal">Offline</span>}
-              </h2>
-            )}
-            <ul className="flex flex-col gap-0.5">
-              {group.items.map((item) => (
-                <li key={keyOf(item.ref)}>
-                  <SessionRow
-                    item={item}
-                    grouping={grouping}
-                    isCurrent={isSameSession(item.ref, current)}
-                    now={now}
-                    actions={sessionActions(item, commands)}
-                    isRenaming={renaming !== null && isSameSession(item.ref, renaming)}
-                    onOpen={() => open(item)}
-                    onRenamed={(title) => rename(item, title)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+        <ul
+          ref={content}
+          style={{ paddingTop: offsets[start], paddingBottom: offsets[offsets.length - 1] - offsets[end] }}
+        >
+          {rows.slice(start, end).map((row) =>
+            row.kind === "group" ? (
+              <li key={row.key} className="h-9 pt-2">
+                <h2 className="flex h-7 items-center justify-between px-2 text-xs font-medium text-muted-foreground">
+                  {row.group.name}
+                  {row.group.isOffline && <span className="font-normal">Offline</span>}
+                </h2>
+              </li>
+            ) : (
+              <li key={row.key} className="h-12.5 pb-0.5">
+                <SessionRow
+                  item={row.item}
+                  grouping={grouping}
+                  isCurrent={isSameSession(row.item.ref, current)}
+                  isHighlighted={row.key === highlighted}
+                  now={now}
+                  actions={sessionActions(row.item, commands)}
+                  isRenaming={renaming !== null && isSameSession(row.item.ref, renaming)}
+                  onOpen={() => open(row.item)}
+                  onRenamed={(title) => rename(row.item, title)}
+                />
+              </li>
+            ),
+          )}
+        </ul>
       </nav>
       {deleting && (
         <DeleteSessionDialog item={deleting} onDelete={() => remove(deleting)} onClosed={() => setDeleting(null)} />
