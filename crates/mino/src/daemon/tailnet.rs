@@ -43,7 +43,7 @@ pub async fn supervise(daemon: Arc<Daemon>) {
 }
 
 pub async fn stop(daemon: &Daemon) {
-    daemon.listeners.lock().await.stop();
+    daemon.listeners.lock().await.stop().await;
 }
 
 pub async fn enable(
@@ -102,9 +102,10 @@ pub async fn hosts(daemon: &Daemon) -> Result<Vec<Host>, RpcError> {
 }
 
 impl Listeners {
-    fn stop(&mut self) {
+    async fn stop(&mut self) {
         for task in self.tasks.drain(..) {
             task.abort();
+            let _ = task.await;
         }
         self.own.clear();
         self.owners.clear();
@@ -155,13 +156,13 @@ async fn reconcile(daemon: &Arc<Daemon>) -> TailscaleStatus {
     let serving = daemon.settings.lock().await.tailscale.clone();
     let status = match serving {
         None => {
-            listeners.stop();
+            listeners.stop().await;
             TailscaleStatus::default()
         }
         Some(Serving { owners }) => match daemon.tailscale.status().await {
             Ok(snapshot) => listen(daemon, &mut listeners, snapshot.own.addresses, owners).await,
             Err(err) => {
-                listeners.stop();
+                listeners.stop().await;
                 unavailable(owners, format!("{err:#}"))
             }
         },
@@ -188,7 +189,7 @@ async fn listen(
     if listeners.is_serving(&own, &owners) {
         return listeners.status.clone();
     }
-    listeners.stop();
+    listeners.stop().await;
     if own.is_empty() {
         return unavailable(owners, "tailscale gave this machine no addresses".into());
     }
@@ -396,6 +397,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+    use crate::daemon::Options;
     use crate::daemon::settings::Settings;
     use crate::daemon::tests::{FakeTailscale, TestPeer, node, test_daemon, test_options};
 
@@ -494,6 +496,28 @@ mod tests {
         assert_eq!(status.state, TailscaleState::Off);
         let saved: Settings = stored::load(&daemon.paths.settings_file()).await.unwrap();
         assert_eq!(saved.tailscale, None);
+        std::fs::remove_dir_all(&daemon.paths.data).unwrap();
+    }
+
+    #[tokio::test]
+    async fn changing_owners_keeps_serving_on_the_same_port() {
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = free.local_addr().unwrap().port();
+        drop(free);
+        let options = Options {
+            tailnet_port: port,
+            ..test_options()
+        };
+        let daemon = test_daemon(FakeTailscale::default(), options);
+        enable(&daemon, TailscaleEnableParams::default())
+            .await
+            .unwrap();
+        let params = TailscaleEnableParams {
+            owners: Some(vec!["friend@example.com".into()]),
+        };
+        let status = enable(&daemon, params).await.unwrap();
+        assert_eq!(status.state, TailscaleState::Serving);
+        assert_eq!(status.error, None);
         std::fs::remove_dir_all(&daemon.paths.data).unwrap();
     }
 
