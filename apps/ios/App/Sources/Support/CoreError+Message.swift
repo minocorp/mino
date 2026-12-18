@@ -1,0 +1,22 @@
+import MinoCore
+
+extension CoreError {
+    var message: String {
+        switch self {
+        case .Offline:
+            String(localized: .errorOffline)
+        case .NotOwner:
+            String(localized: .errorNotOwner)
+        case .Outdated:
+            String(localized: .errorOutdated)
+        case .TimedOut:
+            String(localized: .errorTimedOut)
+        case .UnknownComputer:
+            String(localized: .errorUnknownComputer)
+        case .InvalidAddress:
+            String(localized: .errorInvalidAddress)
+        case .Rejected(let message):
+            message
+        }
+    }
+}

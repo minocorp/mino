@@ -2,7 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
-package="$root/apps/ios/Packages/MinoMobile"
+package="$root/apps/ios/Packages/MinoCore"
 work="$root/target/ios-bindings"
 targets=(aarch64-apple-ios aarch64-apple-ios-sim)
 
@@ -17,14 +17,14 @@ rm -rf "$work"
 cargo run --quiet --package mino-mobile --features bindgen --bin uniffi-bindgen -- \
   generate "target/${targets[0]}/mobile/libmino_mobile.a" --language swift --out-dir "$work"
 mkdir -p "$work/headers"
-cp "$work/mino_mobileFFI.h" "$work/headers/"
-cp "$work/mino_mobileFFI.modulemap" "$work/headers/module.modulemap"
+cp "$work/MinoCoreFFI.h" "$work/headers/"
+cp "$work/MinoCoreFFI.modulemap" "$work/headers/module.modulemap"
 
 libraries=()
 for target in "${targets[@]}"; do
   libraries+=(-library "target/$target/mobile/libmino_mobile.a" -headers "$work/headers")
 done
-rm -rf "$package/MinoMobileFFI.xcframework" "$package/Sources/MinoMobile/Generated"
-xcodebuild -create-xcframework "${libraries[@]}" -output "$package/MinoMobileFFI.xcframework" >/dev/null
-mkdir -p "$package/Sources/MinoMobile/Generated"
-cp "$work/mino_mobile.swift" "$package/Sources/MinoMobile/Generated/"
+rm -rf "$package/MinoCoreFFI.xcframework" "$package/Sources/MinoCore/Generated"
+xcodebuild -create-xcframework "${libraries[@]}" -output "$package/MinoCoreFFI.xcframework" >/dev/null
+mkdir -p "$package/Sources/MinoCore/Generated"
+cp "$work"/*.swift "$package/Sources/MinoCore/Generated/"

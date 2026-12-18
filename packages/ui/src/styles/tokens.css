@@ -29,6 +29,15 @@
   --chart-3: oklch(0.72 0.14 75);
   --chart-4: oklch(0.62 0.17 350);
   --chart-5: oklch(0.58 0.13 245);
+  --syntax-keyword: oklch(0.452 0.173 24.3);
+  --syntax-string: oklch(0.288 0.116 261);
+  --syntax-comment: oklch(0.541 0.021 250.7);
+  --syntax-constant: oklch(0.383 0.158 260.5);
+  --syntax-function: oklch(0.456 0.207 293.4);
+  --syntax-type: oklch(0.385 0.108 46.1);
+  --syntax-tag: oklch(0.364 0.104 147.8);
+  --syntax-inserted: var(--success);
+  --syntax-deleted: var(--destructive);
   --sidebar: oklch(0.965 0.004 293);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
@@ -70,6 +79,15 @@
   --chart-3: oklch(0.8 0.14 75);
   --chart-4: oklch(0.7 0.16 350);
   --chart-5: oklch(0.7 0.13 245);
+  --syntax-keyword: oklch(0.779 0.129 21.6);
+  --syntax-string: oklch(0.873 0.069 240.8);
+  --syntax-comment: oklch(0.817 0.014 251.6);
+  --syntax-constant: oklch(0.821 0.095 246.3);
+  --syntax-function: oklch(0.835 0.105 307);
+  --syntax-type: oklch(0.83 0.139 71.5);
+  --syntax-tag: oklch(0.859 0.182 147.5);
+  --syntax-inserted: var(--success);
+  --syntax-deleted: var(--destructive);
   --sidebar: oklch(0.155 0.007 293);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
@@ -93,6 +111,7 @@
     --warning-foreground: oklch(1 0 0);
     --info: oklch(0.46 0.13 245);
     --info-foreground: oklch(1 0 0);
+    --syntax-comment: oklch(0.461 0.021 250.7);
   }
 
   .dark {

@@ -1,0 +1,5 @@
+[bindings.swift]
+module_name = "MinoCore"
+ffi_module_name = "MinoCoreFFI"
+ffi_module_filename = "MinoCoreFFI"
+generate_immutable_records = true
