@@ -82,7 +82,7 @@ Follow the Swift API Design Guidelines. These are the rules that matter most.
 - Name protocols as nouns, or `-able`, `-ible`, `-ing` for capabilities. `[review]`
 - Never use the type suffixes `Manager`, `Helper`, `Util`, `Utils`, `Utility`, `Impl`,
   `ViewModel`, `Handler`, `Wrapper`. `[lint]` (`banned_type_suffix`)
-- Name by layer: `SessionListModel` for an `@Observable` model, `SessionStore` for a `MinoMobile`
+- Name by layer: `SessionListModel` for an `@Observable` model, `SessionStore` for a `MinoCore`
   type that wraps the core, `PromptError` for an error. `[review]`
 - Do not repeat the type in a static member: `Color.accent`, not `Color.accentColor`. `[fmt]`
 - Keep identifiers between 2 and 40 characters. `[lint]` (`identifier_name`)
@@ -169,7 +169,7 @@ Optionals:
 Errors:
 
 - Use typed `throws(SomeError)` when a function has one closed error domain. This is the default
-  in `MinoMobile`. `[review]`
+  in `MinoCore`. `[review]`
 - Use untyped `throws` where a function wraps another framework. `[review]`
 - Define errors as `enum XError: Error, Sendable`, one case per recoverable condition.
   `[review]`
@@ -245,14 +245,14 @@ func send(_ draft: Draft?) {
 ## 9. Concurrency
 
 The apps set `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and `SWIFT_APPROACHABLE_CONCURRENCY = YES`
-in Tuist. `DesignSystem` sets the same default isolation. `MinoMobile` sets none. Both packages
+in Tuist. `DesignSystem` sets the same default isolation. `MinoCore` sets none. Both packages
 enable `NonisolatedNonsendingByDefault` and `InferIsolatedConformances`, which is what Approachable
 Concurrency turns on. Everything uses the Swift 6 language mode.
 
 - Never write `@MainActor` in the apps or `DesignSystem`, where it is the default, or in
-  `MinoMobile`. `[review]`
+  `MinoCore`. `[review]`
 - Mark an app type `nonisolated` when it holds pure data or runs off the main actor: value types
-  that cross into `MinoMobile` or arrive from a core callback. `[review]`
+  that cross into `MinoCore` or arrive from a core callback. `[review]`
 - Make every type that crosses isolation domains `Sendable`. Prefer value types. `[review]`
 - Never write `@unchecked Sendable`, `nonisolated(unsafe)` or `@preconcurrency`. `[lint]`
   (`no_unchecked_sendable`)
@@ -266,7 +266,7 @@ Concurrency turns on. Everything uses the Swift 6 language mode.
 - Start work in a view with `.task` or `.task(id:)`, not `onAppear { Task { } }`. `[review]`
 - Use an `actor` only for mutable state shared across domains. Prefer a `Sendable` struct
   around a core object. Objects from the core are already safe to share. `[review]`
-- Inject time and randomness (`Clock`, `() -> Date`). Never call `Date()` in `MinoMobile`.
+- Inject time and randomness (`Clock`, `() -> Date`). Never call `Date()` in `MinoCore`.
   `[review]`
 
 **Why** (`nonisolated` on data types): under default MainActor isolation, an unmarked struct and
@@ -301,7 +301,7 @@ nonisolated struct SessionSummary: Sendable, Identifiable {
 - Give every control an accessibility label from the String Catalog and an `AccessibilityID`
   identifier. `[review]`
 - Write one `#Preview` per view at the end of the file, with in-memory data. `[review]`
-- Never call `MinoMobile` in `body`. The model subscribes from `.task` and keeps the latest value.
+- Never call `MinoCore` in `body`. The model subscribes from `.task` and keeps the latest value.
   `[review]`
 - Take every color from `.mino` and every font from `Font.mino`:
   `.foregroundStyle(.mino.mutedForeground)`, `.font(.mino.body)`. Never write `Color(red:green:blue:)`, a hex value or a named color like
@@ -361,7 +361,7 @@ from `Localizable.xcstrings` through generated symbols.
   `String(format:)`. `[review]`
 - Add the Korean translation in the same change. An entry in state "new" or "needs review" fails
   review. `[review]`
-- Keep user-visible text out of `MinoMobile` and the Rust core. Return typed values and render
+- Keep user-visible text out of `MinoCore` and the Rust core. Return typed values and render
   them in the app. `[review]`
 
 Example: `Text(.inboxSessionCount(count))`, not `Text("Sessions: " + String(count))`.
@@ -389,14 +389,15 @@ Logger.daemon.error("connect failed: \(String(describing: error), privacy: .priv
 
 ## 13. The Rust core
 
-The protocol, the connection and the synced state live in Rust, in `crates/mino-mobile`. UniFFI
-generates Swift bindings for it into the `MinoMobile` package, beside the Swift code that wraps
-them. Rust code there follows `docs/style/rust.md`.
+The protocol, the connections and the synced state live in Rust. `crates/mino-client` holds them
+for every client, and `crates/mino-mobile` is the thin UniFFI layer over it. UniFFI generates Swift
+bindings into the `MinoCore` package, beside the Swift code that wraps them. Rust code there
+follows `docs/style/rust.md`.
 
 - Run `mise run ios:core` after every Rust change. Xcode does not build Rust. `[review]`
-- Never edit or commit `Generated/` or `MinoMobileFFI.xcframework`. Both are output of
+- Never edit or commit `Generated/` or `MinoCoreFFI.xcframework`. Both are output of
   `mise run ios:core` and ignored by git. `[review]`
-- Screens use the stores and value types `MinoMobile` exposes. Never call a generated function or
+- Screens use the stores and value types `MinoCore` exposes. Never call a generated function or
   object from the apps. `[review]`
 - Turn core callbacks into `AsyncStream`. A store implements the generated listener and yields into
   the continuation, and a model reads it with `for await` in `.task`. `[review]`
@@ -411,13 +412,13 @@ changes with it. A store keeps that churn in one package and gives screens Swift
 Good:
 
 ```swift
-public nonisolated struct SessionStore: Sendable {
-    let client: MobileClient
+public nonisolated struct HomeStore: Sendable {
+    let core: Core
 
-    public func sessions() -> AsyncStream<[SessionSummary]> {
-        AsyncStream { continuation in
-            let subscription = client.subscribeSessions(listener: SessionsListener(continuation))
-            continuation.onTermination = { _ in subscription.cancel() }
+    public func home() -> AsyncStream<Home> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let watch = core.watchHome(listener: HomeFeed(continuation: continuation))
+            continuation.onTermination = { _ in watch.cancel() }
         }
     }
 }
