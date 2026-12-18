@@ -102,6 +102,58 @@ pub async fn add_worktree(folder: &Path, worktrees: &Path, title: &str) -> Resul
     Ok(worktree)
 }
 
+pub async fn remove_worktree(folder: &Path, branch: Option<&str>) -> Result<bool> {
+    let root = PathBuf::from(git(folder, ["rev-parse", "--show-toplevel"]).await?.trim());
+    let branch = match branch {
+        Some(branch) if has_branch(&root, branch).await => Some(branch),
+        _ => None,
+    };
+    if !git(&root, ["status", "--porcelain"])
+        .await?
+        .trim()
+        .is_empty()
+        || has_own_commits(&root, branch).await?
+    {
+        return Ok(false);
+    }
+    let common = git(
+        &root,
+        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )
+    .await?;
+    let common = PathBuf::from(common.trim());
+    let remove = [
+        OsStr::new("worktree"),
+        OsStr::new("remove"),
+        root.as_os_str(),
+    ];
+    git(&common, remove).await?;
+    if let Some(branch) = branch.filter(|branch| branch.starts_with(BRANCH_PREFIX)) {
+        git(&common, ["branch", "-D", branch]).await?;
+    }
+    Ok(true)
+}
+
+async fn has_branch(folder: &Path, branch: &str) -> bool {
+    let reference = format!("refs/heads/{branch}");
+    git(folder, ["rev-parse", "--verify", "--quiet", &reference])
+        .await
+        .is_ok()
+}
+
+async fn has_own_commits(folder: &Path, branch: Option<&str>) -> Result<bool> {
+    let mut args = vec![
+        "rev-list".to_owned(),
+        "--count".to_owned(),
+        "HEAD".to_owned(),
+    ];
+    args.extend(branch.map(str::to_owned));
+    args.push("--not".to_owned());
+    args.extend(branch.map(|branch| format!("--exclude={branch}")));
+    args.extend(["--branches", "--remotes", "--tags"].map(str::to_owned));
+    Ok(git(folder, args).await?.trim() != "0")
+}
+
 #[derive(Debug)]
 pub struct Snapshots<'a> {
     pub folder: &'a Path,
@@ -371,11 +423,11 @@ fn free_slug(slug: &str, is_taken: impl Fn(&str) -> bool) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::daemon::tests::scratch_dir;
 
-    async fn repository() -> PathBuf {
+    pub async fn repository() -> PathBuf {
         let folder = scratch_dir().join("repo");
         std::fs::create_dir_all(&folder).unwrap();
         git(&folder, ["init", "--quiet", "--initial-branch=main"])
@@ -471,6 +523,58 @@ mod tests {
         assert_eq!(branch(&folder).await.as_deref(), Some("main"));
         assert!(first.folder.join("a.txt").is_file());
         assert!(first.folder.join(".env").is_file());
+    }
+
+    #[tokio::test]
+    async fn clean_worktrees_are_removed_with_their_branch() {
+        let folder = repository().await;
+        let worktrees = scratch_dir().join("worktrees");
+        let worktree = add_worktree(&folder, &worktrees, "Tidy up").await.unwrap();
+        let branch = Some(worktree.branch.as_str());
+        assert!(remove_worktree(&worktree.folder, branch).await.unwrap());
+        assert!(!worktree.folder.exists());
+        assert!(!branches(&folder).await.unwrap().contains(&worktree.branch));
+    }
+
+    #[tokio::test]
+    async fn worktrees_with_changes_or_unshared_commits_are_kept() {
+        let folder = repository().await;
+        let worktrees = scratch_dir().join("worktrees");
+        let edited = add_worktree(&folder, &worktrees, "Edit").await.unwrap();
+        std::fs::write(edited.folder.join("a.txt"), "changed\n").unwrap();
+        let committed = add_worktree(&folder, &worktrees, "Commit").await.unwrap();
+        std::fs::write(committed.folder.join("b.txt"), "new\n").unwrap();
+        commit(&committed.folder).await;
+
+        let edited_branch = Some(edited.branch.as_str());
+        let committed_branch = Some(committed.branch.as_str());
+        assert!(
+            !remove_worktree(&edited.folder, edited_branch)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !remove_worktree(&committed.folder, committed_branch)
+                .await
+                .unwrap()
+        );
+        assert!(edited.folder.join("a.txt").is_file());
+        assert!(branches(&folder).await.unwrap().contains(&committed.branch));
+    }
+
+    #[tokio::test]
+    async fn merged_worktrees_are_removed() {
+        let folder = repository().await;
+        let worktrees = scratch_dir().join("worktrees");
+        let worktree = add_worktree(&folder, &worktrees, "Merge me").await.unwrap();
+        std::fs::write(worktree.folder.join("b.txt"), "new\n").unwrap();
+        commit(&worktree.folder).await;
+        git(&folder, ["merge", "--quiet", "--ff-only", &worktree.branch])
+            .await
+            .unwrap();
+        let branch = Some(worktree.branch.as_str());
+        assert!(remove_worktree(&worktree.folder, branch).await.unwrap());
+        assert!(folder.join("b.txt").is_file());
     }
 
     #[tokio::test]

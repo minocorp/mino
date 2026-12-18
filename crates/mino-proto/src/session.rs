@@ -72,7 +72,7 @@ pub struct SessionsDelete;
 impl Method for SessionsDelete {
     const NAME: &'static str = "sessions/delete";
     type Params = SessionParams;
-    type Output = ();
+    type Output = Deleted;
 }
 
 #[derive(Debug)]
@@ -255,6 +255,13 @@ pub struct SessionsStepParams {
 pub struct SessionsChangesParams {
     pub id: String,
     pub turn: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Deleted {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_worktree: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

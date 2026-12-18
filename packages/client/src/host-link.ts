@@ -5,6 +5,7 @@ import {
   REVISION,
   type AgentCatalog,
   type Attachment,
+  type Deleted,
   type Draft,
   type FileDiff,
   type FileMatch,
@@ -179,7 +180,7 @@ export class HostLink {
     return this.request("sessions/rename", { id, title });
   }
 
-  deleteSession(id: string): Promise<null> {
+  deleteSession(id: string): Promise<Deleted> {
     return this.request("sessions/delete", { id });
   }
 

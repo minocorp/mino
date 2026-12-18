@@ -23,7 +23,7 @@ pub use project::{
 };
 pub use rpc::{EVENT, JsonRpc, Method, Notification, Request, Response, RpcError};
 pub use session::{
-    Action, Attachment, Checkout, Draft, Entry, EntryBody, FileChange, FileDiff, History,
+    Action, Attachment, Checkout, Deleted, Draft, Entry, EntryBody, FileChange, FileDiff, History,
     ModelChoice, Outcome, Question, QuestionOption, Session, SessionParams, SessionStatus,
     SessionsAnswer, SessionsAnswerParams, SessionsChanges, SessionsChangesParams, SessionsDelete,
     SessionsHistory, SessionsHistoryParams, SessionsRead, SessionsRename, SessionsRenameParams,

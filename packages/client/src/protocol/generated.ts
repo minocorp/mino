@@ -12,6 +12,8 @@ export type Attachment = { id: string, name: string, media_type: string, };
 
 export type Checkout = { "kind": "current" } | { "kind": "branch", name: string, } | { "kind": "worktree" };
 
+export type Deleted = { kept_worktree?: string | null, };
+
 export type Draft = { text: string, attachments?: Array<Attachment>, };
 
 export type Endpoint = { "kind": "tailnet", address: string, } | { "kind": "unknown" };
@@ -132,7 +134,7 @@ export type Methods = {
   "projects/branches": { params: ProjectParams, output: Array<string>, },
   "sessions/answer": { params: SessionsAnswerParams, output: null, },
   "sessions/changes": { params: SessionsChangesParams, output: Array<FileDiff>, },
-  "sessions/delete": { params: SessionParams, output: null, },
+  "sessions/delete": { params: SessionParams, output: Deleted, },
   "sessions/history": { params: SessionsHistoryParams, output: History, },
   "sessions/read": { params: SessionParams, output: null, },
   "sessions/rename": { params: SessionsRenameParams, output: null, },

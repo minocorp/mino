@@ -42,6 +42,8 @@ use crate::daemon::tailscale::{Tailscale, TailscaleCli};
 use crate::daemon::uploads::Uploads;
 
 const IDLE_TIMEOUT: Duration = Duration::from_secs(45);
+const TIDY_EVERY: Duration = Duration::from_hours(24);
+const UNSENT_UPLOADS_KEPT: Duration = Duration::from_hours(14 * 24);
 
 #[derive(Debug, Clone)]
 pub struct Log(Option<Arc<Mutex<File>>>);
@@ -101,8 +103,10 @@ pub async fn run(paths: &Paths, log: Log) -> Result<()> {
     ));
 
     let supervisor = tokio::spawn(tailnet::supervise(Arc::clone(&daemon)));
+    let tidying = tokio::spawn(tidy(Arc::clone(&daemon)));
     accept_until_shutdown(&listener, &daemon).await;
     supervisor.abort();
+    tidying.abort();
     tailnet::stop(&daemon).await;
     daemon.sessions.close().await;
     daemon.log.line(format_args!("daemon stopped"));
@@ -203,6 +207,18 @@ impl Daemon {
             shutdown: Notify::new(),
             next_connection: AtomicU64::new(1),
         }
+    }
+}
+
+async fn tidy(daemon: Arc<Daemon>) {
+    let mut every_day = tokio::time::interval(TIDY_EVERY);
+    loop {
+        every_day.tick().await;
+        daemon.sessions.sweep_worktrees().await;
+        let sent_before = SystemTime::now()
+            .checked_sub(UNSENT_UPLOADS_KEPT)
+            .unwrap_or(UNIX_EPOCH);
+        daemon.uploads.sweep(sent_before).await;
     }
 }
 
