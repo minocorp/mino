@@ -1,0 +1,214 @@
+strict: true
+
+included:
+  - App
+  - Gallery
+  - Packages
+
+excluded:
+  - "**/.build"
+  - "**/Generated"
+  - "**/Package.swift"
+  - Derived
+  - Project.swift
+  - Tuist.swift
+
+disabled_rules:
+  - line_length
+  - mark
+  - trailing_comma
+  - opening_brace
+  - statement_position
+  - vertical_whitespace
+  - trailing_whitespace
+  - trailing_newline
+  - colon
+  - comma
+  - leading_whitespace
+  - return_arrow_whitespace
+  - closing_brace
+  - void_return
+
+opt_in_rules:
+  - array_init
+  - contains_over_filter_count
+  - contains_over_filter_is_empty
+  - contains_over_first_not_nil
+  - contains_over_range_nil_comparison
+  - discouraged_none_name
+  - discouraged_optional_boolean
+  - discouraged_optional_collection
+  - empty_collection_literal
+  - empty_count
+  - empty_string
+  - explicit_init
+  - fatal_error_message
+  - first_where
+  - flatmap_over_map_reduce
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - joined_default_parameter
+  - last_where
+  - legacy_multiple
+  - lower_acl_than_parent
+  - modifier_order
+  - optional_enum_case_matching
+  - prefer_self_in_static_references
+  - prefer_zero_over_explicit_init
+  - redundant_nil_coalescing
+  - redundant_type_annotation
+  - reduce_into
+  - shorthand_optional_binding
+  - sorted_first_last
+  - static_operator
+  - strict_fileprivate
+  - toggle_bool
+  - trailing_closure
+  - unhandled_throwing_task
+  - unowned_variable_capture
+  - weak_delegate
+
+analyzer_rules:
+  - unused_declaration
+  - unused_import
+
+force_cast: error
+force_try: error
+force_unwrapping: error
+
+file_length:
+  warning: 300
+  error: 500
+  ignore_comment_only_lines: true
+
+function_body_length:
+  warning: 40
+  error: 80
+
+type_body_length:
+  warning: 250
+  error: 400
+
+function_parameter_count:
+  warning: 5
+  error: 7
+
+cyclomatic_complexity:
+  warning: 10
+  error: 20
+  ignores_case_statements: true
+
+large_tuple:
+  warning: 2
+  error: 3
+
+nesting:
+  type_level:
+    warning: 2
+  function_level:
+    warning: 2
+
+identifier_name:
+  min_length:
+    warning: 2
+  max_length:
+    warning: 40
+    error: 60
+  excluded:
+    - id
+    - x
+    - y
+    - to
+    - of
+    - in
+
+type_name:
+  min_length: 3
+  max_length: 50
+
+unused_declaration:
+  include_public_and_open: false
+
+custom_rules:
+  no_print:
+    name: "No print"
+    regex: '\b(print|debugPrint|dump|NSLog)\('
+    match_kinds: identifier
+    message: "Use os.Logger."
+    severity: error
+
+  no_switch_default:
+    name: "No default in switch"
+    regex: '(?<!@unknown )\bdefault\s*:'
+    match_kinds: keyword
+    message: "List every case. Use @unknown default only for external non-frozen enums."
+    severity: error
+
+  no_observable_object:
+    name: "No ObservableObject"
+    regex: '\b(ObservableObject|@Published|@StateObject|@ObservedObject|@EnvironmentObject|\.environmentObject)\b'
+    message: "Use @Observable, @State, @Bindable and @Environment."
+    severity: error
+
+  no_combine:
+    name: "No Combine"
+    regex: '^\s*import\s+Combine\b'
+    message: "Use async sequences and Observation."
+    severity: error
+
+  no_gcd:
+    name: "No GCD"
+    regex: '\b(DispatchQueue|DispatchGroup|DispatchSemaphore|DispatchWorkItem)\b'
+    match_kinds: identifier
+    message: "Use Swift concurrency."
+    severity: error
+
+  no_unchecked_sendable:
+    name: "No unchecked Sendable"
+    regex: '@unchecked\s+Sendable|nonisolated\(unsafe\)|@preconcurrency'
+    message: "Make the type Sendable, or isolate it to an actor."
+    severity: error
+
+  no_task_detached:
+    name: "No Task.detached"
+    regex: 'Task\.detached|Task\.sleep\(nanoseconds'
+    message: "Use Task {} or @concurrent; use Task.sleep(for:)."
+    severity: error
+
+  no_string_literal_in_view:
+    name: "No string literal in SwiftUI text"
+    regex: '\b(Text|Button|Label|Toggle|TextField|SecureField|Section|NavigationLink|Picker|Link|ContentUnavailableView|LabeledContent)\(\s*"'
+    message: "Use a String Catalog symbol, for example Text(.inboxTitle). Use Text(verbatim:) for non-localized text."
+    severity: error
+
+  no_string_literal_in_modifier:
+    name: "No string literal in SwiftUI modifier"
+    regex: '\.(navigationTitle|accessibilityLabel|accessibilityHint|accessibilityValue|confirmationDialog|alert|help|badge|searchable\(text:[^,)]*, *prompt)\(\s*"'
+    message: "Use a String Catalog symbol."
+    severity: error
+
+  no_legacy_localization:
+    name: "No legacy localization"
+    regex: 'NSLocalizedString\(|String\(localized:\s*"|LocalizedStringKey\('
+    message: "Use generated String Catalog symbols."
+    severity: error
+
+  banned_type_suffix:
+    name: "Banned type suffix"
+    regex: '\b(class|struct|enum|actor|protocol|typealias)\s+\w*(Manager|Helper|Utils?|Utility|Impl|ViewModel|Handler|Wrapper)\b'
+    message: "Name the type for what it is. Observable models end in Model."
+    severity: error
+
+  no_xctest_assertions:
+    name: "No XCTest assertions outside UI tests"
+    regex: '\bXCT(Assert\w*|Fail|Unwrap)\('
+    excluded: 'Tests/UITests/.*'
+    message: "Use Swift Testing: #expect and #require."
+    severity: error
+
+
+  no_log_public_privacy:
+    name: "No public privacy on logs"
+    regex: 'privacy:\s*\.public'
+    message: "Log values with the default privacy. Justify .public in review."
+    severity: warning

@@ -1,0 +1,26 @@
+[package]
+name = "mino-mobile"
+description = "The shared core of the mino phone apps, exposed through UniFFI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["lib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli", "uniffi/cargo-metadata"]
+
+[dependencies]
+mino-proto.workspace = true
+
+uniffi.workspace = true
+
+[lints]
+workspace = true

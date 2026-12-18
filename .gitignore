@@ -6,6 +6,14 @@
 node_modules/
 apps/desktop/src-tauri/gen
 apps/desktop/dist
+apps/ios/*.xcodeproj
+apps/ios/*.xcworkspace
+apps/ios/Derived
+apps/ios/Packages/*/.build
+apps/ios/Packages/*/.swiftpm
+apps/ios/Packages/MinoMobile/MinoMobileFFI.xcframework
+apps/ios/Packages/MinoMobile/Sources/MinoMobile/Generated
+xcuserdata/
 
 *storybook.log
 storybook-static/

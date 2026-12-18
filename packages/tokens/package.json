@@ -1,0 +1,15 @@
+{
+  "name": "@mino/tokens",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun src/build.ts",
+    "check": "bun src/build.ts --check",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "colorjs.io": "^0.7.1",
+    "typescript": "catalog:"
+  }
+}

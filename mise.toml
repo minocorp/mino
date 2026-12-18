@@ -1,6 +1,8 @@
 [tools]
-rust = { version = "1.100.0", components = "rustfmt,clippy" }
+rust = { version = "1.100.0", components = "rustfmt,clippy", targets = "aarch64-apple-ios,aarch64-apple-ios-sim" }
 bun = "1.4.5"
+tuist = { version = "4.218.5", os = ["macos"] }
+swiftlint = { version = "0.65.1", os = ["macos"] }
 
 [tasks.check]
 depends = ["check:rust", "check:web"]
@@ -8,6 +10,17 @@ depends = ["check:rust", "check:web"]
 [tasks.types]
 run = "cargo test -p mino-proto typescript"
 env = { UPDATE_TYPES = "1" }
+
+[tasks.tokens]
+run = "bun run --filter @mino/tokens build"
+
+[tasks."ios:core"]
+run = "apps/ios/scripts/build-core.sh"
+
+[tasks."ios:generate"]
+depends = ["ios:core"]
+dir = "{{config_root}}/apps/ios"
+run = "tuist generate --no-open"
 
 [tasks."check:rust"]
 run = [
@@ -20,4 +33,14 @@ run = [
 run = [
   "bun run --filter '*' typecheck",
   "bun run --filter '*' test",
+  "bun run --filter @mino/tokens check",
+]
+
+[tasks."check:ios"]
+dir = "{{config_root}}/apps/ios"
+run = [
+  "swift format lint --strict --parallel $(git ls-files -co --exclude-standard '*.swift')",
+  "swiftlint lint --strict --quiet",
+  "xcodebuild -workspace Mino.xcworkspace -scheme Mino -destination 'generic/platform=iOS Simulator' -quiet build",
+  "xcodebuild -workspace Mino.xcworkspace -scheme MinoGallery -destination 'generic/platform=iOS Simulator' -quiet build",
 ]

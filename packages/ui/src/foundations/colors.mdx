@@ -4,11 +4,13 @@ import { Meta, ColorPalette, ColorItem } from "@storybook/addon-docs/blocks";
 
 # Colors
 
-Every color is a semantic token defined in `globals.css` for both themes. Components use the token, never a raw value. Toggle the theme in the toolbar to compare.
+Every color is a semantic token in `packages/tokens`, written in the DTCG format for the light and dark themes. `mise run tokens` generates `tokens.css` for the web and the color catalog for iOS. Components use the token, never a raw value. Toggle the theme in the toolbar to compare.
 
-The accent hue lives in one variable, `--hue` (293), so the whole purple family can be retuned in one place. Neutrals carry a trace of the same hue so surfaces and the accent feel related.
+The accent hue is 293 across the purple family. Neutrals carry a trace of the same hue so surfaces and the accent feel related.
 
-Text tokens meet WCAG AA (4.5:1) against the surfaces they sit on. `primary` meets 3:1 as a UI color against the dark background and 4.5:1 with `primary-foreground` on top.
+Text tokens meet WCAG AA (4.5:1) against the surfaces they sit on. `primary` counts as text, since links use it. In the dark theme it is lighter and carries dark text, as accent colors do in Material and on Apple platforms. The build checks every pair and fails when one falls short.
+
+When the system asks for more contrast, the build moves the lightness of text and fills until every pair reaches 7:1. Hue and chroma stay the same.
 
 ## Surfaces
 

@@ -24,8 +24,16 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "io-util", "sync", "signal", "time", "net", "process", "fs"] }
 ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
+uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 widestring = "1.2.1"
+
+[profile.mobile]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
