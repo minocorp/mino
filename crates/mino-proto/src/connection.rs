@@ -74,6 +74,7 @@ pub enum Topic {
     Daemon,
     Projects,
     Sessions,
+    Settings,
     Session(String),
 }
 

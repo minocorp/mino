@@ -13,8 +13,9 @@ pub use connection::{
     SubscribeParams, SubscribeResult, Topic, Unsubscribe, UnsubscribeParams,
 };
 pub use host::{
-    DaemonStatus, DaemonStop, Endpoint, Host, HostsList, Status, TailscaleDisable, TailscaleEnable,
-    TailscaleEnableParams, TailscaleState, TailscaleStatus,
+    DaemonStatus, DaemonStop, Endpoint, Host, HostsList, MachineSettings, SettingsChange,
+    SettingsUpdate, Status, TailscaleDisable, TailscaleEnable, TailscaleEnableParams,
+    TailscaleState, TailscaleStatus,
 };
 pub use project::{
     FileMatch, FilesRoot, FilesSearch, FilesSearchParams, Folder, FoldersCreate,

@@ -8,11 +8,11 @@ use mino_proto::{
     AgentsList, DaemonStatus, FilesRoot, FilesSearch, FoldersCreate, FoldersList, HostsList,
     Method, Ping, ProjectsAdd, ProjectsBranches, RpcError, SessionsAnswer, SessionsChanges,
     SessionsDelete, SessionsHistory, SessionsRead, SessionsRename, SessionsSend, SessionsStart,
-    SessionsStep, SessionsStop, SessionsUndo, TailscaleDisable, TailscaleEnable, UploadsAdd,
-    UploadsRead,
+    SessionsStep, SessionsStop, SessionsUndo, SettingsUpdate, TailscaleDisable, TailscaleEnable,
+    UploadsAdd, UploadsRead,
 };
 
-use crate::daemon::{Daemon, files, git, projects, tailnet};
+use crate::daemon::{Daemon, files, git, projects, settings, tailnet};
 
 pub async fn call(daemon: &Arc<Daemon>, method: &str, params: Value) -> Result<Value, RpcError> {
     match method {
@@ -24,6 +24,10 @@ pub async fn call(daemon: &Arc<Daemon>, method: &str, params: Value) -> Result<V
             reply::<TailscaleEnable>(Ok(tailnet::enable(daemon, params).await?))
         }
         TailscaleDisable::NAME => reply::<TailscaleDisable>(Ok(tailnet::disable(daemon).await?)),
+        SettingsUpdate::NAME => {
+            let params = params_of::<SettingsUpdate>(params)?;
+            reply::<SettingsUpdate>(settings::update(daemon, params).await)
+        }
         AgentsList::NAME => {
             let params = params_of::<AgentsList>(params)?;
             let folder = project_folder(daemon, params.project.as_deref()).map_err(failure)?;

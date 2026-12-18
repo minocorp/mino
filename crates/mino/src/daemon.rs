@@ -1,4 +1,5 @@
 mod agent;
+mod awake;
 mod catalogs;
 mod connection;
 mod feed;
@@ -30,7 +31,7 @@ use interprocess::local_socket::tokio::{Listener, Stream as LocalStream, prelude
 use tokio::sync::{Notify, watch};
 
 use mino_client::{Paths, VERSION};
-use mino_proto::{MAX_LINE_BYTES, Status, TAILNET_PORT, TailscaleStatus};
+use mino_proto::{MAX_LINE_BYTES, MachineSettings, Status, TAILNET_PORT, TailscaleStatus};
 
 use crate::daemon::agent::{Agents, InstalledAgents};
 use crate::daemon::catalogs::Catalogs;
@@ -104,9 +105,11 @@ pub async fn run(paths: &Paths, log: Log) -> Result<()> {
     ));
 
     let supervisor = tokio::spawn(tailnet::supervise(Arc::clone(&daemon)));
+    let awake = tokio::spawn(awake::keep_awake_while_working(Arc::clone(&daemon)));
     let tidying = tokio::spawn(tidy(Arc::clone(&daemon)));
     accept_until_shutdown(&listener, &daemon).await;
     supervisor.abort();
+    awake.abort();
     tidying.abort();
     tailnet::stop(&daemon).await;
     daemon.sessions.close().await;
@@ -125,6 +128,7 @@ struct Daemon {
     sessions: Sessions,
     catalogs: Catalogs,
     status: watch::Sender<Status>,
+    machine: watch::Sender<MachineSettings>,
     settings: tokio::sync::Mutex<Settings>,
     listeners: tokio::sync::Mutex<Listeners>,
     whois: WhoisGate,
@@ -193,6 +197,7 @@ impl Daemon {
             tailscale: TailscaleStatus::default(),
             is_isolated: paths.is_isolated,
         };
+        let machine = saved.settings.machine(&paths);
         Self {
             paths,
             options,
@@ -203,6 +208,7 @@ impl Daemon {
             sessions: Sessions::new(shared, worktrees, saved.sessions),
             catalogs: Catalogs::new(programs.agents),
             status: watch::Sender::new(status),
+            machine: watch::Sender::new(machine),
             settings: tokio::sync::Mutex::new(saved.settings),
             listeners: tokio::sync::Mutex::default(),
             whois: WhoisGate::default(),

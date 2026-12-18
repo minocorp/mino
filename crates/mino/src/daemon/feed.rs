@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::{broadcast, watch};
 
-use mino_proto::{Project, Session, Status, Topic, TranscriptEvent};
+use mino_proto::{MachineSettings, Project, Session, Status, Topic, TranscriptEvent};
 
 use crate::daemon::Daemon;
 use crate::daemon::sessions::LiveSession;
@@ -15,6 +15,7 @@ pub enum Feed {
     Daemon(watch::Receiver<Status>),
     Projects(watch::Receiver<Vec<Project>>),
     Sessions(watch::Receiver<Vec<Session>>),
+    Settings(watch::Receiver<MachineSettings>),
     Transcript(Transcript),
 }
 
@@ -34,6 +35,7 @@ impl Feed {
                 Ok(Self::Projects(from_now(daemon.projects.subscribe())))
             }
             Topic::Sessions => Ok(Self::Sessions(from_now(daemon.sessions.subscribe()))),
+            Topic::Settings => Ok(Self::Settings(from_now(daemon.machine.subscribe()))),
             Topic::Session(id) => {
                 let session = daemon.sessions.get(&id).await?;
                 let (snapshot, events) = session.subscribe().await;
@@ -51,6 +53,7 @@ impl Feed {
             Self::Daemon(receiver) => next_of(receiver).await,
             Self::Projects(receiver) => next_of(receiver).await,
             Self::Sessions(receiver) => next_of(receiver).await,
+            Self::Settings(receiver) => next_of(receiver).await,
             Self::Transcript(transcript) => Some(to_value(&transcript.next().await?)),
         }
     }

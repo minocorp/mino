@@ -46,6 +46,8 @@ export type InitializeParams = { client: Peer, revision: number, };
 
 export type InitializeResult = { revision: number, daemon: Peer, };
 
+export type MachineSettings = { keep_awake: boolean, start_at_login: boolean, };
+
 export type Model = { id: string, name: string, efforts: Array<string>, default_effort?: string | null, is_default: boolean, };
 
 export type ModelChoice = { agent: Agent, model: string, effort?: string | null, };
@@ -86,6 +88,8 @@ export type SessionsStepParams = { id: string, entry: number, };
 
 export type SessionsUndoParams = { id: string, turn: number, scope: UndoScope, };
 
+export type SettingsChange = { keep_awake?: boolean | null, start_at_login?: boolean | null, };
+
 export type SlashCommand = { name: string, description: string, };
 
 export type Status = { version: string, pid: number, started_at_secs: number, clients: number, tailscale: TailscaleStatus, is_isolated: boolean, };
@@ -104,7 +108,7 @@ export type TailscaleState = "off" | "serving" | "unavailable" | "unknown";
 
 export type TailscaleStatus = { state: TailscaleState, owners: Array<string>, addresses?: Array<string>, error?: string | null, };
 
-export type Topic = "daemon" | "projects" | "sessions" | { "session": string };
+export type Topic = "daemon" | "projects" | "sessions" | "settings" | { "session": string };
 
 export type TranscriptEvent = { "kind": "snapshot", entries: Array<Entry>, turns: Array<Turn>, has_earlier?: boolean, } | { "kind": "entry", entry: Entry, } | { "kind": "append", id: number, text: string, } | { "kind": "remove", id: number, } | { "kind": "turn", turn: Turn, };
 
@@ -143,6 +147,7 @@ export type Methods = {
   "sessions/step": { params: SessionsStepParams, output: string, },
   "sessions/stop": { params: SessionParams, output: Draft, },
   "sessions/undo": { params: SessionsUndoParams, output: Draft, },
+  "settings/update": { params: SettingsChange, output: MachineSettings, },
   "subscribe": { params: SubscribeParams, output: SubscribeResult, },
   "tailscale/disable": { params: null, output: TailscaleStatus, },
   "tailscale/enable": { params: TailscaleEnableParams, output: TailscaleStatus, },

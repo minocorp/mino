@@ -8,8 +8,9 @@ use crate::{
     AgentsList, DaemonStatus, DaemonStop, Event, FilesSearch, FoldersCreate, FoldersList,
     HostsList, Initialize, Method, ModelChoice, Ping, ProjectsAdd, ProjectsBranches, REVISION,
     SessionsAnswer, SessionsChanges, SessionsDelete, SessionsHistory, SessionsRead, SessionsRename,
-    SessionsSend, SessionsStart, SessionsStep, SessionsStop, SessionsUndo, Subscribe,
-    TailscaleDisable, TailscaleEnable, TranscriptEvent, Unsubscribe, UploadsAdd, UploadsRead,
+    SessionsSend, SessionsStart, SessionsStep, SessionsStop, SessionsUndo, SettingsUpdate,
+    Subscribe, TailscaleDisable, TailscaleEnable, TranscriptEvent, Unsubscribe, UploadsAdd,
+    UploadsRead,
 };
 
 const GENERATED: &str = concat!(
@@ -106,6 +107,7 @@ fn typescript_types_match_the_protocol() {
         .method::<SessionsStep>()
         .method::<SessionsChanges>()
         .method::<SessionsHistory>()
+        .method::<SettingsUpdate>()
         .method::<UploadsAdd>()
         .method::<UploadsRead>()
         .with::<Event>()

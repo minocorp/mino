@@ -10,9 +10,8 @@ use crate::autostart::{Start, remove_file, run, write_file};
 const UNIT: &str = "mino.service";
 
 pub fn install(paths: &Paths, start: Start) -> Result<()> {
-    write_file(&unit_file()?, &unit(&mino_client::daemon_executable()?))?;
-    systemctl(&["daemon-reload"])?;
-    systemctl(&["enable", "--now", UNIT])?;
+    enable()?;
+    systemctl(&["start", UNIT])?;
     if start == Start::AtBoot {
         enable_linger(paths)?;
     }
@@ -20,10 +19,25 @@ pub fn install(paths: &Paths, start: Start) -> Result<()> {
 }
 
 pub fn uninstall(paths: &Paths) -> Result<()> {
-    let _ = systemctl(&["disable", "--now", UNIT]);
-    remove_file(&unit_file()?)?;
-    systemctl(&["daemon-reload"])?;
+    let _ = systemctl(&["stop", UNIT]);
+    disable()?;
     disable_linger(paths)
+}
+
+pub fn enable() -> Result<()> {
+    write_file(&unit_file()?, &unit(&mino_client::daemon_executable()?))?;
+    systemctl(&["daemon-reload"])?;
+    systemctl(&["enable", UNIT])
+}
+
+pub fn disable() -> Result<()> {
+    let _ = systemctl(&["disable", UNIT]);
+    remove_file(&unit_file()?)?;
+    systemctl(&["daemon-reload"])
+}
+
+pub fn is_enabled() -> bool {
+    unit_file().is_ok_and(|file| file.is_file())
 }
 
 fn unit_file() -> Result<PathBuf> {
