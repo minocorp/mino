@@ -32,13 +32,4 @@ impl fmt::Display for Error {
     }
 }
 
-impl std::error::Error for Error {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Unreachable(err) | Self::Io(err) => Some(err),
-            Self::Rpc(err) => Some(err),
-            Self::InvalidOutput(err) => Some(err),
-            Self::UntrustedServer | Self::InvalidEndpoint(_) | Self::Closed => None,
-        }
-    }
-}
+impl std::error::Error for Error {}
