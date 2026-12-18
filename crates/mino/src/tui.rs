@@ -155,6 +155,7 @@ mod tests {
                 state: TailscaleState::Serving,
                 ..TailscaleStatus::default()
             },
+            is_isolated: false,
         }
     }
 

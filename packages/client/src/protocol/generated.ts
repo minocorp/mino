@@ -12,6 +12,8 @@ export type Attachment = { id: string, name: string, media_type: string, };
 
 export type Checkout = { "kind": "current" } | { "kind": "branch", name: string, } | { "kind": "worktree" };
 
+export type Deleted = { kept_worktree?: string | null, };
+
 export type Draft = { text: string, attachments?: Array<Attachment>, };
 
 export type Endpoint = { "kind": "tailnet", address: string, } | { "kind": "unknown" };
@@ -36,11 +38,15 @@ export type FoldersCreateParams = { parent: string, name: string, };
 
 export type FoldersListParams = { path?: string | null, };
 
+export type History = { entries: Array<Entry>, turns: Array<Turn>, has_earlier?: boolean, };
+
 export type Host = { node: string, name: string, os: string, self: boolean, endpoints: Array<Endpoint>, };
 
 export type InitializeParams = { client: Peer, revision: number, };
 
 export type InitializeResult = { revision: number, daemon: Peer, };
+
+export type MachineSettings = { keep_awake: boolean, start_at_login: boolean, };
 
 export type Model = { id: string, name: string, efforts: Array<string>, default_effort?: string | null, is_default: boolean, };
 
@@ -70,6 +76,8 @@ export type SessionsAnswerParams = { id: string, entry: number, answers: Array<s
 
 export type SessionsChangesParams = { id: string, turn: number, };
 
+export type SessionsHistoryParams = { id: string, before: number, };
+
 export type SessionsRenameParams = { id: string, title: string, };
 
 export type SessionsSendParams = { id: string, model: string, effort?: string | null, text: string, attachments?: Array<Attachment>, };
@@ -80,9 +88,11 @@ export type SessionsStepParams = { id: string, entry: number, };
 
 export type SessionsUndoParams = { id: string, turn: number, scope: UndoScope, };
 
+export type SettingsChange = { keep_awake?: boolean | null, start_at_login?: boolean | null, };
+
 export type SlashCommand = { name: string, description: string, };
 
-export type Status = { version: string, pid: number, started_at_secs: number, clients: number, tailscale: TailscaleStatus, };
+export type Status = { version: string, pid: number, started_at_secs: number, clients: number, tailscale: TailscaleStatus, is_isolated: boolean, };
 
 export type StepStatus = "running" | "done" | "failed" | "stopped";
 
@@ -98,9 +108,9 @@ export type TailscaleState = "off" | "serving" | "unavailable" | "unknown";
 
 export type TailscaleStatus = { state: TailscaleState, owners: Array<string>, addresses?: Array<string>, error?: string | null, };
 
-export type Topic = "daemon" | "projects" | "sessions" | { "session": string };
+export type Topic = "daemon" | "projects" | "sessions" | "settings" | { "session": string };
 
-export type TranscriptEvent = { "kind": "snapshot", entries: Array<Entry>, turns: Array<Turn>, } | { "kind": "entry", entry: Entry, } | { "kind": "append", id: number, text: string, } | { "kind": "remove", id: number, } | { "kind": "turn", turn: Turn, };
+export type TranscriptEvent = { "kind": "snapshot", entries: Array<Entry>, turns: Array<Turn>, has_earlier?: boolean, } | { "kind": "entry", entry: Entry, } | { "kind": "append", id: number, text: string, } | { "kind": "remove", id: number, } | { "kind": "turn", turn: Turn, };
 
 export type Turn = { id: number, started_at_ms: number, end?: TurnEnd | null, changes?: Array<FileChange>, };
 
@@ -128,7 +138,8 @@ export type Methods = {
   "projects/branches": { params: ProjectParams, output: Array<string>, },
   "sessions/answer": { params: SessionsAnswerParams, output: null, },
   "sessions/changes": { params: SessionsChangesParams, output: Array<FileDiff>, },
-  "sessions/delete": { params: SessionParams, output: null, },
+  "sessions/delete": { params: SessionParams, output: Deleted, },
+  "sessions/history": { params: SessionsHistoryParams, output: History, },
   "sessions/read": { params: SessionParams, output: null, },
   "sessions/rename": { params: SessionsRenameParams, output: null, },
   "sessions/send": { params: SessionsSendParams, output: null, },
@@ -136,6 +147,7 @@ export type Methods = {
   "sessions/step": { params: SessionsStepParams, output: string, },
   "sessions/stop": { params: SessionParams, output: Draft, },
   "sessions/undo": { params: SessionsUndoParams, output: Draft, },
+  "settings/update": { params: SettingsChange, output: MachineSettings, },
   "subscribe": { params: SubscribeParams, output: SubscribeResult, },
   "tailscale/disable": { params: null, output: TailscaleStatus, },
   "tailscale/enable": { params: TailscaleEnableParams, output: TailscaleStatus, },

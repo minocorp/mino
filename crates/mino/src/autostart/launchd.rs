@@ -6,7 +6,6 @@ use anyhow::{Context, Result, bail};
 use mino_client::Paths;
 
 use crate::autostart::{Start, remove_file, run, write_file};
-use crate::daemon;
 
 const LABEL: &str = "ai.minocorp.mino.daemon";
 
@@ -14,18 +13,32 @@ pub fn install(_paths: &Paths, start: Start) -> Result<()> {
     if start == Start::AtBoot {
         bail!("--at-boot is only supported on linux");
     }
-    let plist = launch_agent_file()?;
-    write_file(&plist, &launch_agent(&daemon::executable()?))?;
+    enable()?;
     let _ = run(Command::new("launchctl").args(["bootout", &service_target()]));
     run(Command::new("launchctl")
         .arg("bootstrap")
         .arg(gui_domain())
-        .arg(&plist))
+        .arg(launch_agent_file()?))
 }
 
 pub fn uninstall(_paths: &Paths) -> Result<()> {
     let _ = run(Command::new("launchctl").args(["bootout", &service_target()]));
+    disable()
+}
+
+pub fn enable() -> Result<()> {
+    write_file(
+        &launch_agent_file()?,
+        &launch_agent(&mino_client::daemon_executable()?),
+    )
+}
+
+pub fn disable() -> Result<()> {
     remove_file(&launch_agent_file()?)
+}
+
+pub fn is_enabled() -> bool {
+    launch_agent_file().is_ok_and(|file| file.is_file())
 }
 
 fn launch_agent_file() -> Result<PathBuf> {

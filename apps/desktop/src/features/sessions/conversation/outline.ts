@@ -26,6 +26,7 @@ export type Piece =
 
 export type OutlinedTurn = {
   id: number;
+  size: number;
   pieces: Piece[];
   waiting: MessageEntry[];
   running: StepEntry | null;
@@ -40,25 +41,61 @@ type Section = {
   work: (TextEntry | StepEntry)[];
 };
 
+type Outlined = {
+  entries: Entry[];
+  turn: Turn | undefined;
+  outlined: OutlinedTurn;
+};
+
+export type Outliner = (transcript: Transcript) => OutlinedTurn[];
+
+export function createOutliner(): Outliner {
+  let known = new Map<number, Outlined>();
+  return (transcript) => {
+    const turns = new Map(transcript.turns.map((turn) => [turn.id, turn]));
+    const next = new Map<number, Outlined>();
+    for (const [id, entries] of groupedByTurn(transcript.entries)) {
+      const turn = turns.get(id);
+      const cached = known.get(id);
+      const isSame = cached !== undefined && cached.turn === turn && isSameList(cached.entries, entries);
+      next.set(id, { entries, turn, outlined: isSame ? cached.outlined : outlineTurn(id, entries, turn) });
+    }
+    known = next;
+    return [...next.values()].map(({ outlined }) => outlined);
+  };
+}
+
 export function outline(transcript: Transcript): OutlinedTurn[] {
-  const entries = new Map<number, Entry[]>();
-  for (const entry of transcript.entries) {
-    const known = entries.get(entry.turn);
+  return createOutliner()(transcript);
+}
+
+export function undoCounts(turns: readonly OutlinedTurn[]): ReadonlyMap<number, number> {
+  const paths = new Set<string>();
+  const counts = new Map<number, number>();
+  for (const turn of turns.toReversed()) {
+    for (const change of turn.changes) {
+      paths.add(change.path);
+    }
+    counts.set(turn.id, paths.size);
+  }
+  return counts;
+}
+
+function groupedByTurn(entries: readonly Entry[]): Map<number, Entry[]> {
+  const grouped = new Map<number, Entry[]>();
+  for (const entry of entries) {
+    const known = grouped.get(entry.turn);
     if (known) {
       known.push(entry);
     } else {
-      entries.set(entry.turn, [entry]);
+      grouped.set(entry.turn, [entry]);
     }
   }
-  const turns = new Map(transcript.turns.map((turn) => [turn.id, turn]));
-  return [...entries].map(([id, own]) => outlineTurn(id, own, turns.get(id)));
+  return grouped;
 }
 
-export function undoneFiles(turns: readonly OutlinedTurn[], from: number): number {
-  const paths = turns
-    .filter((turn) => turn.id >= from)
-    .flatMap((turn) => turn.changes.map((change) => change.path));
-  return new Set(paths).size;
+function isSameList(before: readonly Entry[], after: readonly Entry[]): boolean {
+  return before.length === after.length && before.every((entry, index) => entry === after[index]);
 }
 
 function outlineTurn(id: number, entries: Entry[], turn: Turn | undefined): OutlinedTurn {
@@ -68,6 +105,7 @@ function outlineTurn(id: number, entries: Entry[], turn: Turn | undefined): Outl
   const outcome = turn?.end?.outcome;
   return {
     id,
+    size: entries.length,
     waiting,
     pieces: sections.flatMap((section, index) => [
       ...openingPieces(section.opening, index === 0),

@@ -5,12 +5,15 @@ import {
   REVISION,
   type AgentCatalog,
   type Attachment,
+  type Deleted,
   type Draft,
   type FileDiff,
   type FileMatch,
   type FilesRoot,
   type Folder,
+  type History,
   type Host,
+  type MachineSettings,
   type MethodName,
   type Output,
   type Params,
@@ -19,6 +22,7 @@ import {
   type Session,
   type SessionsSendParams,
   type SessionsStartParams,
+  type SettingsChange,
   type Status,
   type TailscaleStatus,
   type Topic,
@@ -127,6 +131,10 @@ export class HostLink {
     return this.request("tailscale/disable");
   }
 
+  updateSettings(change: SettingsChange): Promise<MachineSettings> {
+    return this.request("settings/update", change);
+  }
+
   agents(project?: string): Promise<AgentCatalog[]> {
     return this.request("agents/list", { project });
   }
@@ -179,7 +187,7 @@ export class HostLink {
     return this.request("sessions/rename", { id, title });
   }
 
-  deleteSession(id: string): Promise<null> {
+  deleteSession(id: string): Promise<Deleted> {
     return this.request("sessions/delete", { id });
   }
 
@@ -189,6 +197,10 @@ export class HostLink {
 
   changes(id: string, turn: number): Promise<FileDiff[]> {
     return this.request("sessions/changes", { id, turn });
+  }
+
+  history(id: string, before: number): Promise<History> {
+    return this.request("sessions/history", { id, before });
   }
 
   upload(upload: UploadsAddParams): Promise<Attachment> {

@@ -8,6 +8,13 @@ export default defineConfig({
   test: {
     projects: [
       {
+        test: {
+          name: "unit",
+          include: ["src/**/*.test.ts"],
+          environment: "node",
+        },
+      },
+      {
         extends: true,
         plugins: [storybookTest({ configDir: path.join(import.meta.dirname, ".storybook") })],
         test: {

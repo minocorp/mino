@@ -19,7 +19,9 @@ use mino_proto::{
 
 use crate::daemon::feed::Feed;
 use crate::daemon::methods::{self, output, params_of};
-use crate::daemon::{DAEMON_NAME, Daemon};
+use mino_client::DAEMON_NAME;
+
+use crate::daemon::Daemon;
 
 const OUTGOING_CAPACITY: usize = 64;
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);

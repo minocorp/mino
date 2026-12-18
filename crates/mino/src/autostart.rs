@@ -32,6 +32,18 @@ pub fn uninstall(paths: &Paths) -> Result<()> {
     platform::uninstall(paths)
 }
 
+pub fn enable() -> Result<()> {
+    platform::enable()
+}
+
+pub fn disable() -> Result<()> {
+    platform::disable()
+}
+
+pub fn is_enabled() -> bool {
+    platform::is_enabled()
+}
+
 fn run(cmd: &mut Command) -> Result<()> {
     let program = cmd.get_program().to_string_lossy().into_owned();
     let output = cmd

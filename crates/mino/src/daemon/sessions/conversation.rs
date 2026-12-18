@@ -1,14 +1,16 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
 use mino_proto::{
-    Attachment, Draft, Entry, EntryBody, FileChange, Outcome, Question, SessionStatus, Step,
-    StepStatus, TranscriptEvent, Turn, TurnEnd,
+    Attachment, Draft, Entry, EntryBody, FileChange, History, Outcome, Question, SessionStatus,
+    Step, StepStatus, TranscriptEvent, Turn, TurnEnd,
 };
 
 use crate::daemon::agent::{Answer, Output};
 use crate::daemon::git::Restore;
+
+const WINDOW_ENTRIES: usize = 200;
 
 #[derive(Debug, Default)]
 pub struct Conversation {
@@ -148,17 +150,38 @@ impl Conversation {
     }
 
     pub fn snapshot(&self) -> TranscriptEvent {
+        let History {
+            entries,
+            turns,
+            has_earlier,
+        } = self.history(u64::MAX);
         TranscriptEvent::Snapshot {
+            entries,
+            turns,
+            has_earlier,
+        }
+    }
+
+    pub fn history(&self, before: u64) -> History {
+        let turns: Vec<&TurnRecord> = self
+            .turns
+            .iter()
+            .filter(|record| record.turn.id < before)
+            .collect();
+        let first = self.window_start(&turns);
+        let from = if first == 0 { 0 } else { turns[first].turn.id };
+        History {
             entries: self
                 .entries
                 .iter()
+                .filter(|record| from <= record.entry.turn && record.entry.turn < before)
                 .map(|record| record.entry.clone())
                 .collect(),
-            turns: self
-                .turns
+            turns: turns[first..]
                 .iter()
                 .map(|record| record.turn.clone())
                 .collect(),
+            has_earlier: first > 0,
         }
     }
 
@@ -364,6 +387,23 @@ impl Conversation {
                 .iter()
                 .find_map(|record| Some(record.anchors.as_ref()?.first.clone())),
         })
+    }
+
+    fn window_start(&self, turns: &[&TurnRecord]) -> usize {
+        let mut counts: HashMap<u64, usize> = HashMap::new();
+        for record in &self.entries {
+            *counts.entry(record.entry.turn).or_default() += 1;
+        }
+        let mut first = turns.len();
+        let mut kept = 0;
+        while first > 0 && (first == turns.len() || kept < WINDOW_ENTRIES) {
+            first -= 1;
+            kept += counts
+                .get(&turns[first].turn.id)
+                .copied()
+                .unwrap_or_default();
+        }
+        first
     }
 
     fn current(&self) -> Option<&TurnRecord> {
@@ -726,6 +766,68 @@ mod tests {
         assert_eq!(undone.last_kept.as_deref(), Some("one-last"));
         assert_eq!(undone.first_removed.as_deref(), Some("two-first"));
         assert_eq!(texts(&conversation), ["me:one:true"]);
+    }
+
+    fn long_turn(conversation: &mut Conversation, entries: usize) {
+        conversation.begin_turn(10, None, Reading::Done);
+        conversation.say(draft("go"));
+        for index in 1..entries {
+            conversation.apply(Output::Said {
+                item: format!("{}-{index}", conversation.last_turn),
+                text: "line".into(),
+            });
+        }
+        conversation.finish(ended(Outcome::Done, &[]));
+    }
+
+    fn turn_ids(history: &History) -> Vec<u64> {
+        history.turns.iter().map(|turn| turn.id).collect()
+    }
+
+    #[test]
+    fn snapshots_hold_whole_recent_turns_within_the_budget() {
+        let mut conversation = Conversation::default();
+        for _ in 0..5 {
+            long_turn(&mut conversation, 100);
+        }
+        let TranscriptEvent::Snapshot {
+            entries,
+            turns,
+            has_earlier,
+        } = conversation.snapshot()
+        else {
+            panic!("expected a snapshot");
+        };
+        assert_eq!(turns.iter().map(|turn| turn.id).collect::<Vec<_>>(), [4, 5]);
+        assert_eq!(entries.len(), 200);
+        assert!(entries.iter().all(|entry| entry.turn >= 4));
+        assert!(has_earlier);
+    }
+
+    #[test]
+    fn history_pages_back_until_the_first_turn() {
+        let mut conversation = Conversation::default();
+        for _ in 0..5 {
+            long_turn(&mut conversation, 100);
+        }
+        let page = conversation.history(4);
+        assert_eq!(turn_ids(&page), [2, 3]);
+        assert!(page.has_earlier);
+        let last = conversation.history(2);
+        assert_eq!(turn_ids(&last), [1]);
+        assert_eq!(last.entries.len(), 100);
+        assert!(!last.has_earlier);
+    }
+
+    #[test]
+    fn a_turn_larger_than_the_budget_is_kept_whole() {
+        let mut conversation = Conversation::default();
+        long_turn(&mut conversation, 10);
+        long_turn(&mut conversation, 300);
+        let history = conversation.history(u64::MAX);
+        assert_eq!(turn_ids(&history), [2]);
+        assert_eq!(history.entries.len(), 300);
+        assert!(history.has_earlier);
     }
 
     #[test]

@@ -6,7 +6,8 @@ use tokio::sync::{Mutex, broadcast, mpsc};
 use tokio::task::JoinHandle;
 
 use mino_proto::{
-    Draft, FileChange, FileDiff, Outcome, Session, SessionStatus, TranscriptEvent, UndoScope,
+    Draft, FileChange, FileDiff, History, Outcome, Session, SessionStatus, TranscriptEvent,
+    UndoScope,
 };
 
 use crate::daemon::agent::{self, AttachedFile, Input, Launch, Message, Output};
@@ -86,6 +87,10 @@ impl LiveSession {
     pub async fn subscribe(&self) -> (TranscriptEvent, broadcast::Receiver<TranscriptEvent>) {
         let state = self.state.lock().await;
         (state.conversation.snapshot(), self.events.subscribe())
+    }
+
+    pub async fn history(&self, before: u64) -> History {
+        self.state.lock().await.conversation.history(before)
     }
 
     pub async fn folder(&self) -> PathBuf {

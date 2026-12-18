@@ -78,7 +78,7 @@ When a feature itself is shared by two apps, it becomes a package with its own b
 - The desktop webview reaches a daemon through a line pipe in Tauri: `link_open`, `link_send`, `link_close`, with incoming lines on a channel. Adding a daemon method requires no change in the Tauri crate.
 - `@mino/client` speaks JSON-RPC over a link. `HostLink` keeps one daemon connected: it reconnects with backoff, initializes again, resubscribes, and pings every 15 seconds. It has one wrapper per daemon method, and `ClientError` carries the RPC code.
 - `Hosts` keeps every machine: one `HostLink` each, with its projects and sessions. It finds the others through `hosts/list` on the local daemon and remembers them while they are offline.
-- State that changes on its own is a topic, not a method to poll: `daemon`, `projects`, `sessions`, and one per open session. `subscribe` returns the current value, then sends the next ones as events.
+- State that changes on its own is a topic, not a method to poll: `daemon`, `projects`, `sessions`, `settings`, and one per open session. `subscribe` returns the current value, then sends the next ones as events.
 - A session transcript arrives as one snapshot followed by small changes. `applyEvent` folds them into a `Transcript`.
 - Links are pluggable (`OpenLink`): `tauriLink` today, another link for a web client later.
 - Peers ignore unknown fields, notifications, and enum values, so adding any of them never breaks a client. Only a breaking change raises the protocol revision.

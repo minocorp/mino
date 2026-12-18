@@ -14,6 +14,8 @@ import { useHighlightedCode } from "@mino/ui/hooks/use-highlighted-code"
 
 const plugins = [remarkGfm]
 const WEB_ADDRESS = /^(https?|mailto):/i
+const FENCE = /^ {0,3}(`{3,}|~{3,})/
+const INDENTED = /^[ \t]/
 
 const components: Components = {
   a: ({ href = "", children }) =>
@@ -48,6 +50,19 @@ const components: Components = {
   h5: ({ children }) => <h6 className="font-medium">{children}</h6>,
   h6: ({ children }) => <h6 className="font-medium">{children}</h6>,
   hr: () => <hr className="border-border" />,
+  img: ({ src, alt }) =>
+    typeof src === "string" && WEB_ADDRESS.test(src) ? (
+      <a
+        href={src}
+        target="_blank"
+        rel="noreferrer"
+        className="underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-foreground"
+      >
+        {alt || src}
+      </a>
+    ) : (
+      <span className="font-medium">{alt}</span>
+    ),
   li: ({ children }) => <li className="space-y-1 pl-1">{children}</li>,
   ol: ({ children, start }) => (
     <ol start={start} className="list-decimal space-y-1 pl-5">
@@ -78,17 +93,64 @@ const Markdown = React.memo(function Markdown({
   className?: string
   children: string
 }) {
+  const blocks = React.useMemo(() => blocksOf(children), [children])
+
   return (
     <div
       data-slot="markdown"
       className={cn("space-y-3 text-sm leading-relaxed break-keep wrap-anywhere", className)}
     >
-      <ReactMarkdown remarkPlugins={plugins} components={components}>
-        {children}
-      </ReactMarkdown>
+      {blocks.map((block, index) => (
+        <MarkdownBlock key={index}>{block}</MarkdownBlock>
+      ))}
     </div>
   )
 })
+
+const MarkdownBlock = React.memo(function MarkdownBlock({
+  children,
+}: {
+  children: string
+}) {
+  return (
+    <ReactMarkdown remarkPlugins={plugins} components={components}>
+      {children}
+    </ReactMarkdown>
+  )
+})
+
+function blocksOf(text: string) {
+  const blocks: string[] = []
+  let current: string[] = []
+  let fence: string | null = null
+  let isAfterBlank = false
+
+  for (const line of text.split("\n")) {
+    const marker = FENCE.exec(line)?.[1]
+    if (fence === null && line.trim() === "") {
+      isAfterBlank = current.length > 0
+      continue
+    }
+    if (fence === null && isAfterBlank && !INDENTED.test(line)) {
+      blocks.push(current.join("\n"))
+      current = []
+    } else if (isAfterBlank) {
+      current.push("")
+    }
+    isAfterBlank = false
+    current.push(line)
+    if (marker && fence === null) {
+      fence = marker[0]
+    } else if (marker && marker[0] === fence) {
+      fence = null
+    }
+  }
+
+  if (current.length > 0) {
+    blocks.push(current.join("\n"))
+  }
+  return blocks
+}
 
 function MarkdownCodeBlock({ children }: { children?: React.ReactNode }) {
   const { code, language } = readCode(children)

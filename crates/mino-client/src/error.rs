@@ -11,6 +11,9 @@ pub enum Error {
     Rpc(RpcError),
     InvalidOutput(serde_json::Error),
     Closed,
+    Spawn(io::Error),
+    StartTimeout,
+    StopTimeout,
 }
 
 impl fmt::Display for Error {
@@ -28,17 +31,11 @@ impl fmt::Display for Error {
             Self::Rpc(err) => write!(f, "daemon error: {err}"),
             Self::InvalidOutput(err) => write!(f, "unexpected daemon response: {err}"),
             Self::Closed => f.write_str("daemon closed the connection"),
+            Self::Spawn(err) => write!(f, "failed to start mino-daemon: {err}"),
+            Self::StartTimeout => f.write_str("daemon did not start in time"),
+            Self::StopTimeout => f.write_str("daemon did not stop in time"),
         }
     }
 }
 
-impl std::error::Error for Error {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Unreachable(err) | Self::Io(err) => Some(err),
-            Self::Rpc(err) => Some(err),
-            Self::InvalidOutput(err) => Some(err),
-            Self::UntrustedServer | Self::InvalidEndpoint(_) | Self::Closed => None,
-        }
-    }
-}
+impl std::error::Error for Error {}

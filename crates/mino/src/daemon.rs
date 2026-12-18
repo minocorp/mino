@@ -1,10 +1,12 @@
 mod agent;
+mod awake;
 mod catalogs;
 mod connection;
 mod feed;
 mod files;
 mod git;
 mod methods;
+mod ports;
 mod projects;
 mod sessions;
 mod settings;
@@ -29,7 +31,7 @@ use interprocess::local_socket::tokio::{Listener, Stream as LocalStream, prelude
 use tokio::sync::{Notify, watch};
 
 use mino_client::{Paths, VERSION};
-use mino_proto::{MAX_LINE_BYTES, Status, TAILNET_PORT, TailscaleStatus};
+use mino_proto::{MAX_LINE_BYTES, MachineSettings, Status, TAILNET_PORT, TailscaleStatus};
 
 use crate::daemon::agent::{Agents, InstalledAgents};
 use crate::daemon::catalogs::Catalogs;
@@ -41,8 +43,9 @@ use crate::daemon::tailnet::{Listeners, WhoisGate};
 use crate::daemon::tailscale::{Tailscale, TailscaleCli};
 use crate::daemon::uploads::Uploads;
 
-const DAEMON_NAME: &str = "mino-daemon";
 const IDLE_TIMEOUT: Duration = Duration::from_secs(45);
+const TIDY_EVERY: Duration = Duration::from_hours(24);
+const UNSENT_UPLOADS_KEPT: Duration = Duration::from_hours(14 * 24);
 
 #[derive(Debug, Clone)]
 pub struct Log(Option<Arc<Mutex<File>>>);
@@ -69,12 +72,6 @@ impl Log {
         let mut file = file.lock().unwrap_or_else(PoisonError::into_inner);
         let _ = writeln!(file, "{message}");
     }
-}
-
-pub fn executable() -> io::Result<PathBuf> {
-    let current = std::env::current_exe()?;
-    let name = format!("{DAEMON_NAME}{}", std::env::consts::EXE_SUFFIX);
-    Ok(current.with_file_name(name))
 }
 
 pub async fn run(paths: &Paths, log: Log) -> Result<()> {
@@ -108,8 +105,12 @@ pub async fn run(paths: &Paths, log: Log) -> Result<()> {
     ));
 
     let supervisor = tokio::spawn(tailnet::supervise(Arc::clone(&daemon)));
+    let awake = tokio::spawn(awake::keep_awake_while_working(Arc::clone(&daemon)));
+    let tidying = tokio::spawn(tidy(Arc::clone(&daemon)));
     accept_until_shutdown(&listener, &daemon).await;
     supervisor.abort();
+    awake.abort();
+    tidying.abort();
     tailnet::stop(&daemon).await;
     daemon.sessions.close().await;
     daemon.log.line(format_args!("daemon stopped"));
@@ -127,6 +128,7 @@ struct Daemon {
     sessions: Sessions,
     catalogs: Catalogs,
     status: watch::Sender<Status>,
+    machine: watch::Sender<MachineSettings>,
     settings: tokio::sync::Mutex<Settings>,
     listeners: tokio::sync::Mutex<Listeners>,
     whois: WhoisGate,
@@ -193,7 +195,9 @@ impl Daemon {
             started_at_secs: unix_now_secs(),
             clients: 0,
             tailscale: TailscaleStatus::default(),
+            is_isolated: paths.is_isolated,
         };
+        let machine = saved.settings.machine(&paths);
         Self {
             paths,
             options,
@@ -204,12 +208,25 @@ impl Daemon {
             sessions: Sessions::new(shared, worktrees, saved.sessions),
             catalogs: Catalogs::new(programs.agents),
             status: watch::Sender::new(status),
+            machine: watch::Sender::new(machine),
             settings: tokio::sync::Mutex::new(saved.settings),
             listeners: tokio::sync::Mutex::default(),
             whois: WhoisGate::default(),
             shutdown: Notify::new(),
             next_connection: AtomicU64::new(1),
         }
+    }
+}
+
+async fn tidy(daemon: Arc<Daemon>) {
+    let mut every_day = tokio::time::interval(TIDY_EVERY);
+    loop {
+        every_day.tick().await;
+        daemon.sessions.sweep_worktrees().await;
+        let sent_before = SystemTime::now()
+            .checked_sub(UNSENT_UPLOADS_KEPT)
+            .unwrap_or(UNIX_EPOCH);
+        daemon.uploads.sweep(sent_before).await;
     }
 }
 
@@ -348,6 +365,22 @@ fn command(program: impl AsRef<OsStr>) -> std::process::Command {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut cmd = std::process::Command::new(program);
     cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd
+}
+
+#[cfg(windows)]
+fn powershell(script: &str) -> tokio::process::Command {
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+
+    let utf16: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut cmd = tokio::process::Command::from(command("powershell"));
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-EncodedCommand",
+        &STANDARD.encode(utf16),
+    ]);
     cmd
 }
 

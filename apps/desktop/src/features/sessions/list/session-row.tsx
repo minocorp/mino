@@ -13,6 +13,7 @@ type SessionRowProps = {
   item: ListItem;
   grouping: Grouping;
   isCurrent: boolean;
+  isHighlighted: boolean;
   now: number;
   actions: readonly (readonly MenuAction[])[];
   isRenaming: boolean;
@@ -24,6 +25,7 @@ export function SessionRow({
   item,
   grouping,
   isCurrent,
+  isHighlighted,
   now,
   actions,
   isRenaming,
@@ -46,8 +48,9 @@ export function SessionRow({
         )
       }
       className={cn(
-        "flex w-full flex-col rounded-md px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
+        "flex h-full w-full flex-col justify-center rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
         isCurrent ? "bg-sidebar-accent" : "hover:bg-sidebar-accent/60 data-popup-open:bg-sidebar-accent/60",
+        isHighlighted && !isCurrent && "bg-sidebar-accent/60",
         host.isOffline && "opacity-75",
       )}
     >

@@ -1,20 +1,22 @@
 use std::collections::HashMap;
-use std::fmt;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+use std::{fmt, io};
 
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::OwnedMutexGuard;
 use tokio::task::{JoinHandle, JoinSet};
 
+use mino_client::DAEMON_NAME;
 use mino_proto::{
     Endpoint, Host, Response, RpcError, TailscaleEnableParams, TailscaleState, TailscaleStatus,
 };
 
 use crate::daemon::Daemon;
 use crate::daemon::connection::{self, Principal};
+use crate::daemon::ports::{self, Process};
 use crate::daemon::settings::Serving;
 use crate::daemon::stored;
 use crate::daemon::tailscale::{Node, Snapshot, Whois};
@@ -43,7 +45,7 @@ pub async fn supervise(daemon: Arc<Daemon>) {
 }
 
 pub async fn stop(daemon: &Daemon) {
-    daemon.listeners.lock().await.stop();
+    daemon.listeners.lock().await.stop().await;
 }
 
 pub async fn enable(
@@ -102,9 +104,10 @@ pub async fn hosts(daemon: &Daemon) -> Result<Vec<Host>, RpcError> {
 }
 
 impl Listeners {
-    fn stop(&mut self) {
+    async fn stop(&mut self) {
         for task in self.tasks.drain(..) {
             task.abort();
+            let _ = task.await;
         }
         self.own.clear();
         self.owners.clear();
@@ -155,13 +158,13 @@ async fn reconcile(daemon: &Arc<Daemon>) -> TailscaleStatus {
     let serving = daemon.settings.lock().await.tailscale.clone();
     let status = match serving {
         None => {
-            listeners.stop();
+            listeners.stop().await;
             TailscaleStatus::default()
         }
         Some(Serving { owners }) => match daemon.tailscale.status().await {
             Ok(snapshot) => listen(daemon, &mut listeners, snapshot.own.addresses, owners).await,
             Err(err) => {
-                listeners.stop();
+                listeners.stop().await;
                 unavailable(owners, format!("{err:#}"))
             }
         },
@@ -188,24 +191,25 @@ async fn listen(
     if listeners.is_serving(&own, &owners) {
         return listeners.status.clone();
     }
-    listeners.stop();
+    listeners.stop().await;
     if own.is_empty() {
         return unavailable(owners, "tailscale gave this machine no addresses".into());
     }
     let shared_own: Arc<[IpAddr]> = own.clone().into();
+    let port = daemon.options.tailnet_port;
     let mut addresses = Vec::new();
-    let mut errors = Vec::new();
+    let mut failures = Vec::new();
     for &address in &own {
-        match TcpListener::bind((address, daemon.options.tailnet_port)).await {
+        match TcpListener::bind((address, port)).await {
             Ok(listener) => {
                 addresses.push(address);
                 let task = accept(listener, Arc::clone(&shared_own), Arc::clone(daemon));
                 listeners.tasks.push(tokio::spawn(task));
             }
-            Err(err) => errors.push(format!("failed to listen on {address}: {err}")),
+            Err(err) => failures.push((address, err)),
         }
     }
-    let error = (!errors.is_empty()).then(|| errors.join("; "));
+    let error = bind_failure(&failures, port).await;
     let status = if addresses.is_empty() {
         unavailable(owners.clone(), error.unwrap_or_default())
     } else {
@@ -361,6 +365,33 @@ fn host(node: Node, addresses: Vec<IpAddr>) -> Host {
     }
 }
 
+async fn bind_failure(failures: &[(IpAddr, io::Error)], port: u16) -> Option<String> {
+    if failures
+        .iter()
+        .any(|(_, err)| err.kind() == io::ErrorKind::AddrInUse)
+    {
+        return Some(port_in_use(port, ports::listener(port).await.as_ref()));
+    }
+    let messages: Vec<String> = failures
+        .iter()
+        .map(|(address, err)| format!("failed to listen on {address}: {err}"))
+        .collect();
+    (!messages.is_empty()).then(|| messages.join("; "))
+}
+
+fn port_in_use(port: u16, holder: Option<&Process>) -> String {
+    match holder {
+        Some(process) if matches!(process.name.as_str(), DAEMON_NAME | "mino") => {
+            "another copy of Mino on this computer is already using remote access".to_owned()
+        }
+        Some(process) => format!(
+            "{} is using port {port}, which remote access needs",
+            process.name
+        ),
+        None => format!("another program is using port {port}, which remote access needs"),
+    }
+}
+
 fn unavailable(owners: Vec<String>, error: String) -> TailscaleStatus {
     TailscaleStatus {
         state: TailscaleState::Unavailable,
@@ -396,7 +427,9 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+    use crate::daemon::Options;
     use crate::daemon::settings::Settings;
+
     use crate::daemon::tests::{FakeTailscale, TestPeer, node, test_daemon, test_options};
 
     const PEER: &str = "100.64.0.2:50000";
@@ -495,6 +528,74 @@ mod tests {
         let saved: Settings = stored::load(&daemon.paths.settings_file()).await.unwrap();
         assert_eq!(saved.tailscale, None);
         std::fs::remove_dir_all(&daemon.paths.data).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_port_held_by_another_program_is_reported() {
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = taken.local_addr().unwrap().port();
+        let options = Options {
+            tailnet_port: port,
+            ..test_options()
+        };
+        let daemon = test_daemon(FakeTailscale::default(), options);
+        let status = enable(&daemon, TailscaleEnableParams::default())
+            .await
+            .unwrap();
+        assert_eq!(status.state, TailscaleState::Unavailable);
+        assert_eq!(
+            status.error,
+            Some(format!(
+                "another program is using port {port}, which remote access needs"
+            ))
+        );
+        std::fs::remove_dir_all(&daemon.paths.data).unwrap();
+    }
+
+    #[tokio::test]
+    async fn changing_owners_keeps_serving_on_the_same_port() {
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = free.local_addr().unwrap().port();
+        drop(free);
+        let options = Options {
+            tailnet_port: port,
+            ..test_options()
+        };
+        let daemon = test_daemon(FakeTailscale::default(), options);
+        enable(&daemon, TailscaleEnableParams::default())
+            .await
+            .unwrap();
+        let params = TailscaleEnableParams {
+            owners: Some(vec!["friend@example.com".into()]),
+        };
+        let status = enable(&daemon, params).await.unwrap();
+        assert_eq!(status.state, TailscaleState::Serving);
+        assert_eq!(status.error, None);
+        std::fs::remove_dir_all(&daemon.paths.data).unwrap();
+    }
+
+    #[test]
+    fn a_port_in_use_names_who_holds_it() {
+        let mino = Process {
+            name: "mino-daemon".into(),
+            pid: 1,
+        };
+        let other = Process {
+            name: "OrbStack".into(),
+            pid: 2,
+        };
+        assert_eq!(
+            port_in_use(6466, Some(&mino)),
+            "another copy of Mino on this computer is already using remote access"
+        );
+        assert_eq!(
+            port_in_use(6466, Some(&other)),
+            "OrbStack is using port 6466, which remote access needs"
+        );
+        assert_eq!(
+            port_in_use(6466, None),
+            "another program is using port 6466, which remote access needs"
+        );
     }
 
     #[tokio::test]

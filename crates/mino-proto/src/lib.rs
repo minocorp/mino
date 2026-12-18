@@ -13,8 +13,9 @@ pub use connection::{
     SubscribeParams, SubscribeResult, Topic, Unsubscribe, UnsubscribeParams,
 };
 pub use host::{
-    DaemonStatus, DaemonStop, Endpoint, Host, HostsList, Status, TailscaleDisable, TailscaleEnable,
-    TailscaleEnableParams, TailscaleState, TailscaleStatus,
+    DaemonStatus, DaemonStop, Endpoint, Host, HostsList, MachineSettings, SettingsChange,
+    SettingsUpdate, Status, TailscaleDisable, TailscaleEnable, TailscaleEnableParams,
+    TailscaleState, TailscaleStatus,
 };
 pub use project::{
     FileMatch, FilesRoot, FilesSearch, FilesSearchParams, Folder, FoldersCreate,
@@ -23,13 +24,14 @@ pub use project::{
 };
 pub use rpc::{EVENT, JsonRpc, Method, Notification, Request, Response, RpcError};
 pub use session::{
-    Action, Attachment, Checkout, Draft, Entry, EntryBody, FileChange, FileDiff, ModelChoice,
-    Outcome, Question, QuestionOption, Session, SessionParams, SessionStatus, SessionsAnswer,
-    SessionsAnswerParams, SessionsChanges, SessionsChangesParams, SessionsDelete, SessionsRead,
-    SessionsRename, SessionsRenameParams, SessionsSend, SessionsSendParams, SessionsStart,
-    SessionsStartParams, SessionsStep, SessionsStepParams, SessionsStop, SessionsUndo,
-    SessionsUndoParams, Step, StepStatus, TranscriptEvent, Turn, TurnEnd, UndoScope, UploadsAdd,
-    UploadsAddParams, UploadsRead, UploadsReadParams,
+    Action, Attachment, Checkout, Deleted, Draft, Entry, EntryBody, FileChange, FileDiff, History,
+    ModelChoice, Outcome, Question, QuestionOption, Session, SessionParams, SessionStatus,
+    SessionsAnswer, SessionsAnswerParams, SessionsChanges, SessionsChangesParams, SessionsDelete,
+    SessionsHistory, SessionsHistoryParams, SessionsRead, SessionsRename, SessionsRenameParams,
+    SessionsSend, SessionsSendParams, SessionsStart, SessionsStartParams, SessionsStep,
+    SessionsStepParams, SessionsStop, SessionsUndo, SessionsUndoParams, Step, StepStatus,
+    TranscriptEvent, Turn, TurnEnd, UndoScope, UploadsAdd, UploadsAddParams, UploadsRead,
+    UploadsReadParams,
 };
 
 pub const REVISION: u32 = 1;

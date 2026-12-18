@@ -5,12 +5,13 @@ mod store;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use tokio::sync::{Mutex, watch};
 use uuid::Uuid;
 
-use mino_proto::{Checkout, Draft, Session, SessionStatus, SessionsStartParams};
+use mino_proto::{Checkout, Deleted, Draft, Session, SessionStatus, SessionsStartParams};
 
 use crate::daemon::agent::Agents;
 use crate::daemon::projects::{self, Projects};
@@ -22,6 +23,7 @@ pub use live::LiveSession;
 pub use store::{Summary, load_all};
 
 const TITLE_MAX_CHARS: usize = 80;
+const SETTLED_AFTER: Duration = Duration::from_hours(1);
 
 #[derive(Debug)]
 pub struct Sessions {
@@ -145,11 +147,18 @@ impl Sessions {
         Ok(())
     }
 
-    pub async fn delete(&self, id: &str) -> Result<()> {
+    pub async fn delete(&self, id: &str) -> Result<Deleted> {
         let known = self.known.lock().await.remove(id);
-        if let Known::Live(session) = known.context("unknown session")? {
-            session.delete().await;
-        }
+        let (folder, branch) = match known.context("unknown session")? {
+            Known::Live(session) => {
+                session.delete().await;
+                (
+                    session.folder().await,
+                    session.session().await.worktree_branch,
+                )
+            }
+            Known::Saved(summary) => (summary.folder, summary.session.worktree_branch),
+        };
         self.shared.forget(id);
         let store = Store::new(&self.shared.root, id);
         let attachments = store.attachments().await.unwrap_or_default();
@@ -157,7 +166,58 @@ impl Sessions {
         for attachment in attachments {
             self.shared.uploads.remove(&attachment.id).await?;
         }
-        Ok(())
+        let kept_worktree = match branch {
+            Some(branch) => self.clear_worktree(&folder, &branch).await,
+            None => None,
+        };
+        Ok(Deleted { kept_worktree })
+    }
+
+    pub async fn sweep_worktrees(&self) {
+        let used = self.folders().await;
+        for worktree in subfolders(&self.worktrees, 2).await {
+            if used.iter().any(|folder| folder.starts_with(&worktree))
+                || !is_settled(&worktree).await
+            {
+                continue;
+            }
+            let branch = git::branch(&worktree).await;
+            let _ = git::remove_worktree(&worktree, branch.as_deref()).await;
+        }
+    }
+
+    async fn clear_worktree(&self, folder: &Path, branch: &str) -> Option<String> {
+        if !folder.starts_with(&self.worktrees) || !folder.exists() {
+            return None;
+        }
+        match git::remove_worktree(folder, Some(branch)).await {
+            Ok(true) => None,
+            Ok(false) => Some(folder.display().to_string()),
+            Err(err) => {
+                self.shared.log.line(format_args!(
+                    "failed to remove the worktree {}: {err:#}",
+                    folder.display()
+                ));
+                Some(folder.display().to_string())
+            }
+        }
+    }
+
+    async fn folders(&self) -> Vec<PathBuf> {
+        let mut folders = Vec::new();
+        let mut live = Vec::new();
+        let known = self.known.lock().await;
+        for entry in known.values() {
+            match entry {
+                Known::Saved(summary) => folders.push(summary.folder.clone()),
+                Known::Live(session) => live.push(Arc::clone(session)),
+            }
+        }
+        drop(known);
+        for session in live {
+            folders.push(session.folder().await);
+        }
+        folders
     }
 
     pub async fn close(&self) {
@@ -202,6 +262,32 @@ impl Sessions {
             worktree_branch: None,
         })
     }
+}
+
+async fn subfolders(root: &Path, depth: usize) -> Vec<PathBuf> {
+    let mut level = vec![root.to_path_buf()];
+    for _ in 0..depth {
+        let mut next = Vec::new();
+        for folder in level {
+            let Ok(mut entries) = tokio::fs::read_dir(&folder).await else {
+                continue;
+            };
+            while let Ok(Some(entry)) = entries.next_entry().await {
+                if entry.file_type().await.is_ok_and(|kind| kind.is_dir()) {
+                    next.push(entry.path());
+                }
+            }
+        }
+        level = next;
+    }
+    level
+}
+
+async fn is_settled(folder: &Path) -> bool {
+    let modified = tokio::fs::metadata(folder)
+        .await
+        .and_then(|metadata| metadata.modified());
+    modified.is_ok_and(|modified| modified.elapsed().is_ok_and(|age| age > SETTLED_AFTER))
 }
 
 fn title_of(draft: &Draft) -> String {
@@ -350,6 +436,23 @@ mod tests {
             let params = SessionsStartParams {
                 project: None,
                 checkout: Checkout::Current,
+                choice: ModelChoice {
+                    agent: Agent::Claude,
+                    model: "opus".into(),
+                    effort: None,
+                },
+                draft: draft(text),
+            };
+            let session = self.sessions.start(params).await.unwrap();
+            let mut agent = self.agent().await;
+            agent.message().await;
+            (session, agent)
+        }
+
+        async fn start_worktree(&mut self, project: &str, text: &str) -> (Session, FakeAgent) {
+            let params = SessionsStartParams {
+                project: Some(project.into()),
+                checkout: Checkout::Worktree,
                 choice: ModelChoice {
                     agent: Agent::Claude,
                     model: "opus".into(),
@@ -637,6 +740,44 @@ mod tests {
         assert!(!harness.root.join("sessions").join(&started.id).exists());
         let reopened = Harness::new(harness.root.clone()).await;
         assert!(reopened.sessions.subscribe().borrow().is_empty());
+    }
+
+    #[tokio::test]
+    async fn deleting_a_session_clears_its_worktree_unless_work_would_be_lost() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let repository = git::tests::repository().await;
+        let projects = Arc::clone(&harness.sessions.shared.projects);
+        let project = projects
+            .add(&repository.display().to_string())
+            .await
+            .unwrap();
+        let (clean, _clean_agent) = harness.start_worktree(&project.id, "Tidy up").await;
+        let (edited, _edited_agent) = harness.start_worktree(&project.id, "Edit").await;
+        let clean_folder = harness
+            .sessions
+            .get(&clean.id)
+            .await
+            .unwrap()
+            .folder()
+            .await;
+        let edited_folder = harness
+            .sessions
+            .get(&edited.id)
+            .await
+            .unwrap()
+            .folder()
+            .await;
+        std::fs::write(edited_folder.join("a.txt"), "changed\n").unwrap();
+
+        let cleared = harness.sessions.delete(&clean.id).await.unwrap();
+        let kept = harness.sessions.delete(&edited.id).await.unwrap();
+        assert_eq!(cleared.kept_worktree, None);
+        assert!(!clean_folder.exists());
+        assert_eq!(
+            kept.kept_worktree,
+            Some(edited_folder.display().to_string())
+        );
+        assert!(edited_folder.join("a.txt").is_file());
     }
 
     #[tokio::test]

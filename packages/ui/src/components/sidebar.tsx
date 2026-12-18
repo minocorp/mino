@@ -5,6 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
 import { useIsMobile } from "@mino/ui/hooks/use-mobile"
+import { isHotkey } from "@mino/ui/lib/hotkey"
 import { Button } from "@mino/ui/components/button"
 import { Input } from "@mino/ui/components/input"
 import { Separator } from "@mino/ui/components/separator"
@@ -89,10 +90,7 @@ function SidebarProvider({
 
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
-        (event.metaKey || event.ctrlKey)
-      ) {
+      if (isHotkey(event, SIDEBAR_KEYBOARD_SHORTCUT)) {
         event.preventDefault()
         toggleSidebar()
       }

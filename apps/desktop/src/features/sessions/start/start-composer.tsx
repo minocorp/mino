@@ -3,7 +3,6 @@ import { useState } from "react";
 import type { Checkout } from "@mino/client";
 
 import { Composer } from "../composer/composer";
-import { uploadFiles } from "../composer/draft-files";
 import { startingChoice } from "../composer/model-choice";
 import { useCatalogs } from "../composer/use-catalogs";
 import { notifyError } from "../notify-error";
@@ -32,7 +31,7 @@ export function StartComposer({ place: { host, project }, checkout, onStart }: S
     const link = workspace.hosts.link(host.id);
     const taken = workspace.takeDraft(NEW_SESSION);
     try {
-      const attachments = await uploadFiles(link, taken.files);
+      const attachments = await Promise.all(taken.files.map((file) => workspace.upload(host.id, file)));
       const params = { ...choice, text: taken.text.trim(), attachments, project: project?.id, checkout };
       const session = await link.startSession(params);
       onStart({ host: host.id, id: session.id });

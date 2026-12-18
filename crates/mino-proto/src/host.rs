@@ -23,6 +23,15 @@ impl Method for DaemonStop {
 }
 
 #[derive(Debug)]
+pub struct SettingsUpdate;
+
+impl Method for SettingsUpdate {
+    const NAME: &'static str = "settings/update";
+    type Params = SettingsChange;
+    type Output = MachineSettings;
+}
+
+#[derive(Debug)]
 pub struct HostsList;
 
 impl Method for HostsList {
@@ -57,6 +66,24 @@ pub struct Status {
     pub started_at_secs: u64,
     pub clients: usize,
     pub tailscale: TailscaleStatus,
+    #[serde(default)]
+    pub is_isolated: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct MachineSettings {
+    pub keep_awake: bool,
+    pub start_at_login: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SettingsChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_awake: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_at_login: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

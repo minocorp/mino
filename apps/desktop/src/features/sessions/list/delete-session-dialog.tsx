@@ -37,8 +37,10 @@ export function DeleteSessionDialog({ item: { session }, onDelete, onClosed }: D
         <AlertDialogHeader>
           <AlertDialogTitle className="text-base">Delete this session?</AlertDialogTitle>
           <AlertDialogDescription className="wrap-anywhere">
-            “{session.title}” will be deleted{session.status === "working" && " and its agent will stop"}. Your files
-            and branches stay as they are.
+            “{session.title}” will be deleted{session.status === "working" && " and its agent will stop"}.{" "}
+            {session.worktree_branch
+              ? "Its worktree goes too, unless it holds work that is not on another branch."
+              : "Your files and branches stay as they are."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

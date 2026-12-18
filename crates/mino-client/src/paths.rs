@@ -12,12 +12,16 @@ pub struct Paths {
     pub data: PathBuf,
     pub logs: PathBuf,
     pub runtime: PathBuf,
+    pub is_isolated: bool,
 }
 
 impl Paths {
     pub fn resolve() -> io::Result<Self> {
         match std::env::var_os(HOME_OVERRIDE_VAR) {
-            Some(home) => Ok(Self::at(PathBuf::from(home))),
+            Some(home) => Ok(Self {
+                is_isolated: true,
+                ..Self::at(PathBuf::from(home))
+            }),
             None => Self::platform_default(),
         }
     }
@@ -27,6 +31,7 @@ impl Paths {
             logs: home.join("logs"),
             runtime: home.clone(),
             data: home,
+            is_isolated: false,
         }
     }
 
@@ -38,6 +43,7 @@ impl Paths {
             runtime: runtime_dir(&data),
             logs: home.join("Library/Logs/mino"),
             data,
+            is_isolated: false,
         })
     }
 
@@ -51,6 +57,7 @@ impl Paths {
             runtime: runtime_dir(&data),
             logs,
             data,
+            is_isolated: false,
         })
     }
 
@@ -63,6 +70,7 @@ impl Paths {
             logs: data.join("logs"),
             runtime: data.clone(),
             data,
+            is_isolated: false,
         })
     }
 
