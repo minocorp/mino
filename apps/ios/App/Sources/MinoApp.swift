@@ -1,16 +1,23 @@
-import MinoMobile
-import OSLog
 import SwiftUI
 
 @main
 struct MinoApp: App {
-    init() {
-        Logger.app.info("core protocol revision \(protocolRevision())")
-    }
+    @State private var home = HomeModel()
+    @State private var navigation = NavigationModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView()
+                .environment(home)
+                .environment(navigation)
+                .tint(.mino.primary)
+                .task {
+                    await home.follow()
+                }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            home.follow(phase)
         }
     }
 }

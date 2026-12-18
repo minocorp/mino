@@ -8,7 +8,8 @@ let project = Project(
     ),
     packages: [
         .local(path: "Packages/DesignSystem"),
-        .local(path: "Packages/MinoMobile"),
+        .local(path: "Packages/MinoCore"),
+        .local(path: "Packages/TranscriptUI"),
     ],
     settings: .settings(
         base: [
@@ -42,6 +43,7 @@ let project = Project(
                     "UILaunchScreen": [:],
                     "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"],
                     "CADisableMinimumFrameDurationOnPhone": true,
+                    "NSCameraUsageDescription": "Scan the code mino shows on your computer.",
                 ]
             ),
             buildableFolders: [
@@ -50,8 +52,10 @@ let project = Project(
             ],
             dependencies: [
                 .package(product: "DesignSystem"),
-                .package(product: "MinoMobile"),
+                .package(product: "MinoCore"),
+                .package(product: "TranscriptUI"),
             ],
+            settings: .settings(base: ["ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": ""]),
         ),
         .target(
             name: "MinoGallery",
@@ -66,7 +70,11 @@ let project = Project(
                 ]
             ),
             buildableFolders: ["Gallery/Sources"],
-            dependencies: [.package(product: "DesignSystem")],
+            dependencies: [
+                .package(product: "DesignSystem"),
+                .package(product: "MinoCore"),
+                .package(product: "TranscriptUI"),
+            ],
         ),
     ],
 )
