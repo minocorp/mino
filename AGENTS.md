@@ -4,5 +4,6 @@
 - Rust code follows docs/style/rust.md. Read it before writing Rust. No comments in code.
 - Frontend code follows docs/style/frontend.md. Read it before writing TypeScript or React.
 - Colors live in packages/tokens/tokens/*.json. Edit them there and run `mise run tokens`. Never edit the generated tokens.css or Colors.xcassets.
+- The iOS app reaches Rust through crates/mino-mobile. Run `mise run ios:core` after Rust changes and gate iOS work with `mise run check:ios`.
 - Gate before finishing: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
 - Use `MINO_HOME=$(mktemp -d)` when running the daemon locally so real user data is untouched.
