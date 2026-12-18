@@ -94,6 +94,15 @@ impl Method for SessionsChanges {
 }
 
 #[derive(Debug)]
+pub struct SessionsHistory;
+
+impl Method for SessionsHistory {
+    const NAME: &'static str = "sessions/history";
+    type Params = SessionsHistoryParams;
+    type Output = History;
+}
+
+#[derive(Debug)]
 pub struct UploadsAdd;
 
 impl Method for UploadsAdd {
@@ -250,6 +259,22 @@ pub struct SessionsChangesParams {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SessionsHistoryParams {
+    pub id: String,
+    pub before: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct History {
+    pub entries: Vec<Entry>,
+    pub turns: Vec<Turn>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub has_earlier: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct UploadsAddParams {
     pub name: String,
     pub media_type: String,
@@ -397,6 +422,8 @@ pub enum TranscriptEvent {
     Snapshot {
         entries: Vec<Entry>,
         turns: Vec<Turn>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        has_earlier: bool,
     },
     Entry {
         entry: Entry,
@@ -419,6 +446,14 @@ pub enum TranscriptEvent {
 )]
 fn is_zero(count: &u32) -> bool {
     *count == 0
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde calls skip_serializing_if with a reference"
+)]
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[cfg(test)]

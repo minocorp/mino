@@ -7,9 +7,9 @@ use ts_rs::{Config, TS, TypeVisitor};
 use crate::{
     AgentsList, DaemonStatus, DaemonStop, Event, FilesSearch, FoldersCreate, FoldersList,
     HostsList, Initialize, Method, ModelChoice, Ping, ProjectsAdd, ProjectsBranches, REVISION,
-    SessionsAnswer, SessionsChanges, SessionsDelete, SessionsRead, SessionsRename, SessionsSend,
-    SessionsStart, SessionsStep, SessionsStop, SessionsUndo, Subscribe, TailscaleDisable,
-    TailscaleEnable, TranscriptEvent, Unsubscribe, UploadsAdd, UploadsRead,
+    SessionsAnswer, SessionsChanges, SessionsDelete, SessionsHistory, SessionsRead, SessionsRename,
+    SessionsSend, SessionsStart, SessionsStep, SessionsStop, SessionsUndo, Subscribe,
+    TailscaleDisable, TailscaleEnable, TranscriptEvent, Unsubscribe, UploadsAdd, UploadsRead,
 };
 
 const GENERATED: &str = concat!(
@@ -105,6 +105,7 @@ fn typescript_types_match_the_protocol() {
         .method::<SessionsDelete>()
         .method::<SessionsStep>()
         .method::<SessionsChanges>()
+        .method::<SessionsHistory>()
         .method::<UploadsAdd>()
         .method::<UploadsRead>()
         .with::<Event>()

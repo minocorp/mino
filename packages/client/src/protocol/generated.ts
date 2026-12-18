@@ -36,6 +36,8 @@ export type FoldersCreateParams = { parent: string, name: string, };
 
 export type FoldersListParams = { path?: string | null, };
 
+export type History = { entries: Array<Entry>, turns: Array<Turn>, has_earlier?: boolean, };
+
 export type Host = { node: string, name: string, os: string, self: boolean, endpoints: Array<Endpoint>, };
 
 export type InitializeParams = { client: Peer, revision: number, };
@@ -70,6 +72,8 @@ export type SessionsAnswerParams = { id: string, entry: number, answers: Array<s
 
 export type SessionsChangesParams = { id: string, turn: number, };
 
+export type SessionsHistoryParams = { id: string, before: number, };
+
 export type SessionsRenameParams = { id: string, title: string, };
 
 export type SessionsSendParams = { id: string, model: string, effort?: string | null, text: string, attachments?: Array<Attachment>, };
@@ -100,7 +104,7 @@ export type TailscaleStatus = { state: TailscaleState, owners: Array<string>, ad
 
 export type Topic = "daemon" | "projects" | "sessions" | { "session": string };
 
-export type TranscriptEvent = { "kind": "snapshot", entries: Array<Entry>, turns: Array<Turn>, } | { "kind": "entry", entry: Entry, } | { "kind": "append", id: number, text: string, } | { "kind": "remove", id: number, } | { "kind": "turn", turn: Turn, };
+export type TranscriptEvent = { "kind": "snapshot", entries: Array<Entry>, turns: Array<Turn>, has_earlier?: boolean, } | { "kind": "entry", entry: Entry, } | { "kind": "append", id: number, text: string, } | { "kind": "remove", id: number, } | { "kind": "turn", turn: Turn, };
 
 export type Turn = { id: number, started_at_ms: number, end?: TurnEnd | null, changes?: Array<FileChange>, };
 
@@ -129,6 +133,7 @@ export type Methods = {
   "sessions/answer": { params: SessionsAnswerParams, output: null, },
   "sessions/changes": { params: SessionsChangesParams, output: Array<FileDiff>, },
   "sessions/delete": { params: SessionParams, output: null, },
+  "sessions/history": { params: SessionsHistoryParams, output: History, },
   "sessions/read": { params: SessionParams, output: null, },
   "sessions/rename": { params: SessionsRenameParams, output: null, },
   "sessions/send": { params: SessionsSendParams, output: null, },

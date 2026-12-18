@@ -7,8 +7,9 @@ use serde_json::Value;
 use mino_proto::{
     AgentsList, DaemonStatus, FilesRoot, FilesSearch, FoldersCreate, FoldersList, HostsList,
     Method, Ping, ProjectsAdd, ProjectsBranches, RpcError, SessionsAnswer, SessionsChanges,
-    SessionsDelete, SessionsRead, SessionsRename, SessionsSend, SessionsStart, SessionsStep,
-    SessionsStop, SessionsUndo, TailscaleDisable, TailscaleEnable, UploadsAdd, UploadsRead,
+    SessionsDelete, SessionsHistory, SessionsRead, SessionsRename, SessionsSend, SessionsStart,
+    SessionsStep, SessionsStop, SessionsUndo, TailscaleDisable, TailscaleEnable, UploadsAdd,
+    UploadsRead,
 };
 
 use crate::daemon::{Daemon, files, git, projects, tailnet};
@@ -79,6 +80,11 @@ async fn call_session(daemon: &Daemon, method: &str, params: Value) -> Result<Va
             let params = params_of::<SessionsStep>(params)?;
             let session = sessions.get(&params.id).await.map_err(failure)?;
             reply::<SessionsStep>(session.step(params.entry).await)
+        }
+        SessionsHistory::NAME => {
+            let params = params_of::<SessionsHistory>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            reply::<SessionsHistory>(Ok(session.history(params.before).await))
         }
         SessionsChanges::NAME => {
             let params = params_of::<SessionsChanges>(params)?;
