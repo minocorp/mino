@@ -190,6 +190,7 @@ impl Daemon {
             started_at_secs: unix_now_secs(),
             clients: 0,
             tailscale: TailscaleStatus::default(),
+            is_isolated: paths.is_isolated,
         };
         Self {
             paths,

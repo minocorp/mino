@@ -57,6 +57,8 @@ pub struct Status {
     pub started_at_secs: u64,
     pub clients: usize,
     pub tailscale: TailscaleStatus,
+    #[serde(default)]
+    pub is_isolated: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

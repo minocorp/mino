@@ -205,7 +205,7 @@ async fn daemon_command(paths: &Paths, command: DaemonCommand) -> Result<ExitCod
 }
 
 async fn install(paths: &Paths, start: Start) -> Result<()> {
-    if std::env::var_os(HOME_OVERRIDE_VAR).is_some() {
+    if paths.is_isolated {
         bail!("unset {HOME_OVERRIDE_VAR} to install the daemon");
     }
     stop_if_running(paths).await?;

@@ -88,7 +88,7 @@ export type SessionsUndoParams = { id: string, turn: number, scope: UndoScope, }
 
 export type SlashCommand = { name: string, description: string, };
 
-export type Status = { version: string, pid: number, started_at_secs: number, clients: number, tailscale: TailscaleStatus, };
+export type Status = { version: string, pid: number, started_at_secs: number, clients: number, tailscale: TailscaleStatus, is_isolated: boolean, };
 
 export type StepStatus = "running" | "done" | "failed" | "stopped";
 
