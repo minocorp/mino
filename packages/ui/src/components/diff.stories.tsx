@@ -1,3 +1,5 @@
+import { expect } from "storybook/test";
+
 import preview from "../../.storybook/preview";
 import { Diff, type DiffLine } from "./diff";
 
@@ -16,6 +18,12 @@ const lines: DiffLine[] = [
   },
   { kind: "context", number: 26, text: "}" },
 ];
+
+const manyLines: DiffLine[] = Array.from({ length: 3000 }, (_, index) => ({
+  kind: index % 7 === 0 ? "added" : "context",
+  number: index + 1,
+  text: `const value${index} = compute(${index})`,
+}));
 
 const meta = preview.meta({
   title: "Chat/Diff",
@@ -42,4 +50,20 @@ export const Narrow = meta.story({
       </div>
     ),
   ],
+});
+
+export const Large = meta.story({
+  args: { lines: manyLines },
+  decorators: [
+    (Story) => (
+      <div tabIndex={0} className="h-96 w-lg overflow-y-auto">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const rendered = canvasElement.querySelectorAll("[data-slot=diff-line]").length;
+    await expect(rendered).toBeGreaterThan(0);
+    await expect(rendered).toBeLessThan(manyLines.length / 4);
+  },
 });

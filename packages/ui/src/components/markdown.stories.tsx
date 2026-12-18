@@ -55,3 +55,21 @@ export const FilePath = meta.story({
 export const UnknownLanguage = meta.story({
   args: { children: "```nonsense\nkeep this as it is\n```" },
 });
+
+export const ListAcrossBlankLines = meta.story({
+  args: { children: "1. Read the cart\n\n2. Round once\n\n   Only at the end.\n\n```ts\nconst a = 1\n\nconst b = 2\n```" },
+  play: async ({ canvas, canvasElement }) => {
+    const second = canvas.getByText("Round once").closest("ol");
+    await expect(second?.getAttribute("start")).toBe("2");
+    await expect(canvas.getByText("Only at the end.").closest("pre")).toBeNull();
+    await expect(canvasElement.querySelectorAll("pre")).toHaveLength(1);
+  },
+});
+
+export const RemoteImage = meta.story({
+  args: { children: "![the chart](https://example.com/chart.png)" },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByRole("link", { name: "the chart" })).toBeVisible();
+    await expect(canvasElement.querySelector("img")).toBeNull();
+  },
+});
