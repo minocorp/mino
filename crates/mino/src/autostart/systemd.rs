@@ -6,12 +6,11 @@ use anyhow::{Context, Result};
 use mino_client::Paths;
 
 use crate::autostart::{Start, remove_file, run, write_file};
-use crate::daemon;
 
 const UNIT: &str = "mino.service";
 
 pub fn install(paths: &Paths, start: Start) -> Result<()> {
-    write_file(&unit_file()?, &unit(&daemon::executable()?))?;
+    write_file(&unit_file()?, &unit(&mino_client::daemon_executable()?))?;
     systemctl(&["daemon-reload"])?;
     systemctl(&["enable", "--now", UNIT])?;
     if start == Start::AtBoot {

@@ -26,6 +26,7 @@ pub type Notifications = mpsc::UnboundedReceiver<Notification>;
 #[derive(Debug)]
 pub struct Connection {
     shared: Arc<Shared>,
+    daemon: Peer,
     _tasks: JoinSet<()>,
 }
 
@@ -36,13 +37,17 @@ impl Connection {
         client: Peer,
     ) -> Result<(Self, Notifications), Error> {
         let stream = endpoint.connect(paths).await?;
-        let (connection, notifications) = Self::start(stream);
+        let (mut connection, notifications) = Self::start(stream);
         let params = InitializeParams {
             client,
             revision: REVISION,
         };
-        connection.request::<Initialize>(&params).await?;
+        connection.daemon = connection.request::<Initialize>(&params).await?.daemon;
         Ok((connection, notifications))
+    }
+
+    pub fn daemon(&self) -> &Peer {
+        &self.daemon
     }
 
     pub async fn request<M: Method>(&self, params: &M::Params) -> Result<M::Output, Error> {
@@ -71,6 +76,10 @@ impl Connection {
         tasks.spawn(keep_alive(Arc::clone(&shared)));
         let connection = Self {
             shared,
+            daemon: Peer {
+                name: String::new(),
+                version: String::new(),
+            },
             _tasks: tasks,
         };
         (connection, notifications)

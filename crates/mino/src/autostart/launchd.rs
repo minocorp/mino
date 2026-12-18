@@ -6,7 +6,6 @@ use anyhow::{Context, Result, bail};
 use mino_client::Paths;
 
 use crate::autostart::{Start, remove_file, run, write_file};
-use crate::daemon;
 
 const LABEL: &str = "ai.minocorp.mino.daemon";
 
@@ -15,7 +14,7 @@ pub fn install(_paths: &Paths, start: Start) -> Result<()> {
         bail!("--at-boot is only supported on linux");
     }
     let plist = launch_agent_file()?;
-    write_file(&plist, &launch_agent(&daemon::executable()?))?;
+    write_file(&plist, &launch_agent(&mino_client::daemon_executable()?))?;
     let _ = run(Command::new("launchctl").args(["bootout", &service_target()]));
     run(Command::new("launchctl")
         .arg("bootstrap")

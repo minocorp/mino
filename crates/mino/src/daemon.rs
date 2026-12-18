@@ -41,7 +41,6 @@ use crate::daemon::tailnet::{Listeners, WhoisGate};
 use crate::daemon::tailscale::{Tailscale, TailscaleCli};
 use crate::daemon::uploads::Uploads;
 
-const DAEMON_NAME: &str = "mino-daemon";
 const IDLE_TIMEOUT: Duration = Duration::from_secs(45);
 
 #[derive(Debug, Clone)]
@@ -69,12 +68,6 @@ impl Log {
         let mut file = file.lock().unwrap_or_else(PoisonError::into_inner);
         let _ = writeln!(file, "{message}");
     }
-}
-
-pub fn executable() -> io::Result<PathBuf> {
-    let current = std::env::current_exe()?;
-    let name = format!("{DAEMON_NAME}{}", std::env::consts::EXE_SUFFIX);
-    Ok(current.with_file_name(name))
 }
 
 pub async fn run(paths: &Paths, log: Log) -> Result<()> {
