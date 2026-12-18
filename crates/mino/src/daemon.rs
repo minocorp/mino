@@ -5,6 +5,7 @@ mod feed;
 mod files;
 mod git;
 mod methods;
+mod ports;
 mod projects;
 mod sessions;
 mod settings;
@@ -358,6 +359,22 @@ fn command(program: impl AsRef<OsStr>) -> std::process::Command {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut cmd = std::process::Command::new(program);
     cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd
+}
+
+#[cfg(windows)]
+fn powershell(script: &str) -> tokio::process::Command {
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+
+    let utf16: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut cmd = tokio::process::Command::from(command("powershell"));
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-EncodedCommand",
+        &STANDARD.encode(utf16),
+    ]);
     cmd
 }
 
