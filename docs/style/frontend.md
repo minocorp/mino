@@ -34,11 +34,13 @@ When a feature itself is shared by two apps, it becomes a package with its own b
 
 ### Tokens
 
-- All tokens live in `packages/ui/src/styles/globals.css`: raw values in `:root` and `.dark`, mapped to utilities through `@theme inline`.
+- Colors live in `packages/tokens` as DTCG JSON, one file per theme. `mise run tokens` writes `packages/ui/src/styles/tokens.css` and the iOS color catalog from them. Never edit the generated files.
+- `globals.css` imports `tokens.css` and maps every variable to a utility through `@theme inline`. Radius and fonts stay in `globals.css`.
 - Components use semantic tokens only (`bg-background`, `text-muted-foreground`, `border-border`, `bg-primary`). No hex, no Tailwind palette colors like `bg-zinc-800`, no arbitrary values like `text-[15px]`.
-- Accent is purple, one variable: `--hue: 293`. Neutrals carry a trace of the same hue.
+- Accent is purple, hue 293. Neutrals carry a trace of the same hue.
 - Status colors: `destructive`, `success`, `warning`, `info`, each with a `-foreground`. Tinted fills use opacity: `bg-success/10 text-success`.
-- Text tokens meet WCAG AA 4.5:1 on their surface in both themes. Check new colors before adding them.
+- Text tokens meet WCAG AA 4.5:1 on their surface in both themes. `primary` counts as text because links use it, so in the dark theme it is light with dark text on top. The token build checks every pair listed in `packages/tokens/src/contrast.ts` and fails when one falls short. List the pair when you add a token.
+- When the system asks for more contrast, `@media (prefers-contrast: more)` swaps in values the build derives by moving lightness only, until every pair reaches 7:1.
 - Radius derives from `--radius` (8px). Font is Pretendard Variable, bundled. Body is `text-sm` (14px), controls are 36px by default.
 
 ### Themes

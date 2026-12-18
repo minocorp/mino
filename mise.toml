@@ -9,6 +9,9 @@ depends = ["check:rust", "check:web"]
 run = "cargo test -p mino-proto typescript"
 env = { UPDATE_TYPES = "1" }
 
+[tasks.tokens]
+run = "bun run --filter @mino/tokens build"
+
 [tasks."check:rust"]
 run = [
   "cargo fmt --check",
@@ -20,4 +23,5 @@ run = [
 run = [
   "bun run --filter '*' typecheck",
   "bun run --filter '*' test",
+  "bun run --filter @mino/tokens check",
 ]
