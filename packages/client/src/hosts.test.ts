@@ -154,4 +154,33 @@ describe("Hosts", () => {
     await vi.waitFor(() => expect(topics()).toContainEqual({ topic: { session: "there" } }));
     stop();
   });
+
+  it("forgets transcripts nobody looked at recently", async () => {
+    const local = machine([session("here")]);
+    const hosts = connect({ local });
+    await vi.waitFor(() => expect(hosts.link(LOCAL_HOST).state).toBe("connected"));
+
+    const first = hosts.transcript(LOCAL_HOST, "s0");
+    for (let index = 0; index < 7; index += 1) {
+      hosts.watchTranscript(LOCAL_HOST, `s${index}`)();
+    }
+
+    expect(hosts.transcript(LOCAL_HOST, "s0")).not.toBe(first);
+    expect(hosts.transcript(LOCAL_HOST, "s6")).toBe(hosts.transcript(LOCAL_HOST, "s6"));
+  });
+
+  it("never forgets a transcript while it is watched", async () => {
+    const local = machine([session("here")]);
+    const hosts = connect({ local });
+    await vi.waitFor(() => expect(hosts.link(LOCAL_HOST).state).toBe("connected"));
+
+    const stop = hosts.watchTranscript(LOCAL_HOST, "open");
+    const open = hosts.transcript(LOCAL_HOST, "open");
+    for (let index = 0; index < 10; index += 1) {
+      hosts.watchTranscript(LOCAL_HOST, `s${index}`)();
+    }
+
+    expect(hosts.transcript(LOCAL_HOST, "open")).toBe(open);
+    stop();
+  });
 });

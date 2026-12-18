@@ -21,7 +21,7 @@ const ended = (outcome: Outcome = { kind: "done" }): Turn => ({
 });
 
 const kinds = (entries: Entry[], turns: Turn[] = []) =>
-  outline({ entries, turns })[0].pieces.map((piece) => piece.kind);
+  outline({ entries, turns, hasEarlier: false })[0].pieces.map((piece) => piece.kind);
 
 describe("outline", () => {
   it("folds finished work and leaves the answer open", () => {
@@ -34,6 +34,7 @@ describe("outline", () => {
         said(5, "Fixed."),
       ],
       turns: [ended()],
+      hasEarlier: false,
     });
     expect(turn.pieces).toMatchObject([
       { kind: "message", opensTurn: true },
@@ -49,21 +50,21 @@ describe("outline", () => {
 
   it("keeps running work open and names the current step", () => {
     const entries = [mine(1, "Go"), said(2, "Looking."), did(3, "run", "ls"), did(4, "edit", "b.ts", "running")];
-    const [turn] = outline({ entries, turns: [{ id: 1, started_at_ms: 0 }] });
+    const [turn] = outline({ entries, turns: [{ id: 1, started_at_ms: 0 }], hasEarlier: false });
     expect(turn.pieces.map((piece) => piece.kind)).toEqual(["message", "text", "steps"]);
     expect(turn.running).toMatchObject({ target: "b.ts" });
     expect(turn.isOver).toBe(false);
   });
 
   it("keeps messages the agent has not read apart", () => {
-    const [turn] = outline({ entries: [mine(1, "Go"), mine(2, "Also this", false)], turns: [] });
+    const [turn] = outline({ entries: [mine(1, "Go"), mine(2, "Also this", false)], turns: [], hasEarlier: false });
     expect(turn.pieces).toHaveLength(1);
     expect(turn.waiting).toMatchObject([{ text: "Also this" }]);
   });
 
   it("folds work before a later message under its own summary", () => {
     const entries = [mine(1, "Go"), did(2, "run", "ls"), mine(3, "Wait"), did(4, "edit", "a.ts"), said(5, "Ok")];
-    const [turn] = outline({ entries, turns: [ended()] });
+    const [turn] = outline({ entries, turns: [ended()], hasEarlier: false });
     expect(turn.pieces).toMatchObject([
       { kind: "message", opensTurn: true },
       { kind: "work", label: "Ran 1 command" },
@@ -85,7 +86,7 @@ describe("outline", () => {
       answers: ["Blue", "Large"],
       is_open: false,
     };
-    const [turn] = outline({ entries: [mine(1, "Ask"), question], turns: [] });
+    const [turn] = outline({ entries: [mine(1, "Ask"), question], turns: [], hasEarlier: false });
     expect(turn.pieces.slice(1)).toMatchObject([
       { kind: "text", text: "Color?" },
       { kind: "answer", text: "Blue" },
@@ -99,7 +100,7 @@ describe("outline", () => {
   });
 
   it("carries the failure message", () => {
-    const [turn] = outline({ entries: [mine(1, "Go")], turns: [ended({ kind: "failed", message: "limit" })] });
+    const [turn] = outline({ entries: [mine(1, "Go")], turns: [ended({ kind: "failed", message: "limit" })], hasEarlier: false });
     expect(turn.failure).toBe("limit");
   });
 
@@ -112,6 +113,7 @@ describe("outline", () => {
         { ...ended(), id: 2, changes: changes("y") },
         { ...ended(), id: 3, changes: changes("y", "z") },
       ],
+      hasEarlier: false,
     });
     expect(undoneFiles(turns, 2)).toBe(2);
   });
