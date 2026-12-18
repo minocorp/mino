@@ -2510,6 +2510,7 @@ dependencies = [
  "interprocess",
  "mino-proto",
  "rustix",
+ "serde",
  "serde_json",
  "tokio",
 ]
