@@ -4,8 +4,6 @@
 /docs/*
 !/docs/style/
 node_modules/
-apps/desktop/src-tauri/gen
-apps/desktop/dist
 apps/ios/*.xcodeproj
 apps/ios/*.xcworkspace
 apps/ios/Derived
@@ -17,6 +15,3 @@ apps/macos/*.xcodeproj
 apps/macos/*.xcworkspace
 apps/macos/Derived
 xcuserdata/
-
-*storybook.log
-storybook-static/

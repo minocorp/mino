@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 
 import { readSource, resolve } from "./color";
 import { checkContrast, MINIMUM } from "./contrast";
-import { CSS_PATH, css } from "./css";
 import { increaseContrast } from "./high-contrast";
 import { CATALOG_PATH, ios } from "./ios";
 import { mapModes } from "./modes";
@@ -21,7 +20,7 @@ const sources = {
   "dark-hc": increaseContrast(dark, MINIMUM["dark-hc"]),
 };
 const palettes = mapModes(sources, resolve);
-const outputs = new Map([[CSS_PATH, css(sources)], ...ios(palettes)]);
+const outputs = ios(palettes);
 
 const problems = checkContrast(palettes);
 if (process.argv.includes("--check")) {
