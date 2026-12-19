@@ -7,9 +7,10 @@ import type { FoundSession } from "../use-workspace";
 type SessionHeaderProps = {
   found: FoundSession;
   leading: ReactNode;
+  trailing: ReactNode;
 };
 
-export function SessionHeader({ found: { session, host, project }, leading }: SessionHeaderProps) {
+export function SessionHeader({ found: { session, host, project }, leading, trailing }: SessionHeaderProps) {
   const branch = session.worktree_branch ?? project?.branch;
   const name = project?.name ?? NO_PROJECT;
 
@@ -20,12 +21,14 @@ export function SessionHeader({ found: { session, host, project }, leading }: Se
       <span className="pointer-events-none max-w-1/4 shrink-0 truncate text-muted-foreground">
         {host.isLocal ? name : `${name} on ${host.name}`}
       </span>
+      <span aria-hidden className="pointer-events-none flex-1" />
       {branch && (
-        <span className="pointer-events-none ml-auto flex max-w-1/3 shrink-0 items-center gap-1.5 pl-4 text-muted-foreground">
+        <span className="pointer-events-none flex max-w-1/3 shrink-0 items-center gap-1.5 pl-4 text-muted-foreground">
           <GitBranchIcon className="size-4 shrink-0" />
           <span className="truncate">{branch}</span>
         </span>
       )}
+      {trailing}
     </header>
   );
 }

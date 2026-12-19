@@ -7,7 +7,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@mino/ui/co
 import { Diff } from "@mino/ui/components/diff";
 import { languageOf } from "@mino/ui/lib/highlighter";
 
-import type { ReviewTarget } from "../conversation/conversation";
 import { LineCounts } from "../conversation/line-counts";
 import { FileName } from "../file-name";
 
@@ -15,21 +14,21 @@ import { parseDiff } from "./parse-diff";
 
 type ReviewFileProps = {
   file: FileDiff;
-  review: ReviewTarget;
+  path: string | null;
   isFirst: boolean;
 };
 
-export function ReviewFile({ file, review, isFirst }: ReviewFileProps) {
+export function ReviewFile({ file, path, isFirst }: ReviewFileProps) {
   const section = useRef<HTMLDivElement>(null);
-  const [isOpen, setIsOpen] = useState(isFirst && review.path === null);
+  const [isOpen, setIsOpen] = useState(isFirst && path === null);
   const lines = useMemo(() => parseDiff(file.diff), [file.diff]);
 
   useEffect(() => {
-    if (review.path === file.path) {
+    if (path === file.path) {
       setIsOpen(true);
       section.current?.scrollIntoView({ block: "start" });
     }
-  }, [review, file.path]);
+  }, [path, file.path]);
 
   return (
     <ActionMenu

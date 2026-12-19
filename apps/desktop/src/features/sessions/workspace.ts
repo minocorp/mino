@@ -9,6 +9,7 @@ import {
 
 import { base64Of, pickedFile } from "./composer/draft-files";
 import type { Grouping } from "./list/list";
+import { CLOSED_PANEL, PANEL_WIDTH, remember, type Panels, type SessionPanel } from "./panel/panel-state";
 import { savedDrafts } from "./saved-drafts";
 import { storedValue } from "./stored-value";
 import { Thumbnails } from "./thumbnails";
@@ -53,6 +54,7 @@ export class Workspace {
   readonly place = storedValue<Place>("mino-place", { host: LOCAL_HOST, project: null });
   readonly choice = storedValue<ModelChoice | null>("mino-model", null);
   readonly grouping = storedValue<Grouping>("mino-grouping", "none");
+  readonly panels = storedValue<Panels>("mino-panels", { width: PANEL_WIDTH, sessions: {} });
   readonly system: System;
   readonly #uploads = new Map<string, Promise<Attachment>>();
 
@@ -60,6 +62,18 @@ export class Workspace {
     this.hosts = hosts;
     this.system = system;
     this.thumbnails = new Thumbnails(hosts);
+  }
+
+  changePanel(key: string, change: (panel: SessionPanel) => SessionPanel): void {
+    this.panels.update((panels) => {
+      const current = panels.sessions[key] ?? CLOSED_PANEL;
+      const next = change(current);
+      return next === current ? panels : { ...panels, sessions: remember(panels.sessions, key, next) };
+    });
+  }
+
+  resizePanel(width: number): void {
+    this.panels.update((panels) => (panels.width === width ? panels : { ...panels, width }));
   }
 
   draft(key: string): ComposerDraft {
