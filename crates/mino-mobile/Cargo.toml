@@ -1,6 +1,6 @@
 [package]
 name = "mino-mobile"
-description = "The shared core of the mino phone apps, exposed through UniFFI"
+description = "The shared core of the native mino apps, exposed through UniFFI"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -40,6 +40,7 @@ tree-sitter-swift.workspace = true
 tree-sitter-toml-ng.workspace = true
 tree-sitter-typescript.workspace = true
 tree-sitter-yaml.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 uniffi.workspace = true

@@ -1,0 +1,10 @@
+parent_config: ../ios/.swiftlint.yml
+
+included:
+  - App
+
+excluded:
+  - "**/Generated"
+  - Derived
+  - Project.swift
+  - Tuist.swift

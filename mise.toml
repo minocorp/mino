@@ -1,5 +1,5 @@
 [tools]
-rust = { version = "1.100.0", components = "rustfmt,clippy", targets = "aarch64-apple-ios,aarch64-apple-ios-sim" }
+rust = { version = "1.100.0", components = "rustfmt,clippy", targets = "aarch64-apple-ios,aarch64-apple-ios-sim,aarch64-apple-darwin" }
 bun = "1.4.5"
 tuist = { version = "4.218.5", os = ["macos"] }
 swiftlint = { version = "0.65.1", os = ["macos"] }
@@ -14,12 +14,20 @@ env = { UPDATE_TYPES = "1" }
 [tasks.tokens]
 run = "bun run --filter @mino/tokens build"
 
-[tasks."ios:core"]
+[tasks."apple:core"]
 run = "apps/ios/scripts/build-core.sh"
 
 [tasks."ios:generate"]
-depends = ["ios:core"]
+depends = ["apple:core"]
 dir = "{{config_root}}/apps/ios"
+run = "tuist generate --no-open"
+
+[tasks."macos:daemon"]
+run = "cargo build --package mino --bin mino-daemon --release"
+
+[tasks."macos:generate"]
+depends = ["apple:core", "macos:daemon"]
+dir = "{{config_root}}/apps/macos"
 run = "tuist generate --no-open"
 
 [tasks."check:rust"]
@@ -43,4 +51,12 @@ run = [
   "swiftlint lint --strict --quiet",
   "xcodebuild -workspace Mino.xcworkspace -scheme Mino -destination 'generic/platform=iOS Simulator' -quiet build",
   "xcodebuild -workspace Mino.xcworkspace -scheme MinoGallery -destination 'generic/platform=iOS Simulator' -quiet build",
+]
+
+[tasks."check:macos"]
+dir = "{{config_root}}/apps/macos"
+run = [
+  "swift format lint --strict --parallel $(git ls-files -co --exclude-standard '*.swift')",
+  "swiftlint lint --strict --quiet",
+  "xcodebuild -workspace Mino.xcworkspace -scheme Mino -destination 'platform=macOS,arch=arm64' -skipPackagePluginValidation -quiet build",
 ]

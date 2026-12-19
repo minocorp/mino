@@ -4,9 +4,10 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
 package="$root/apps/ios/Packages/MinoCore"
 work="$root/target/ios-bindings"
-targets=(aarch64-apple-ios aarch64-apple-ios-sim)
+targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin)
 
 export IPHONEOS_DEPLOYMENT_TARGET=26.0
+export MACOSX_DEPLOYMENT_TARGET=26.0
 
 cd "$root"
 for target in "${targets[@]}"; do

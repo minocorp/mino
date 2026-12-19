@@ -1,6 +1,6 @@
 use std::future::Future;
 use std::net::IpAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,13 +10,22 @@ use tokio::runtime::{Handle, Runtime};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use mino_client::{Hosts, HostsConfig, KnownHost, LOCAL_HOST, Link, Paths, inbox};
+use mino_client::{
+    Connection, Endpoint, Error, Hosts, HostsConfig, KnownHost, LOCAL_HOST, Link, Paths, VERSION,
+    inbox, open_or_spawn, wait_until_stopped,
+};
 use mino_proto::{
-    Attachment, Peer, ProjectParams, ProjectsBranches, Session, SessionStatus, SessionsStart,
-    SessionsStartParams, UploadsAdd, UploadsAddParams,
+    AgentCatalog, AgentsList, AgentsListParams, Attachment, DaemonStop, Deleted, FileMatch,
+    FilesRoot, FilesSearch, FilesSearchParams, Folder, FoldersCreate, FoldersCreateParams,
+    FoldersList, FoldersListParams, MachineSettings, Method, Peer, Project, ProjectParams,
+    ProjectsAdd, ProjectsAddParams, ProjectsBranches, Session, SessionParams, SessionStatus,
+    SessionsDelete, SessionsRead, SessionsRename, SessionsRenameParams, SessionsStart,
+    SessionsStartParams, SettingsChange, SettingsUpdate, TailscaleDisable, TailscaleEnable,
+    TailscaleEnableParams, UploadsAdd, UploadsAddParams, UploadsRead, UploadsReadParams,
 };
 
 use crate::error::CoreError;
+use crate::machine::{MachineListener, Tailnet, follow_machine};
 use crate::records::{Computer, Home, StartRequest};
 use crate::session::{SessionLink, SessionListener};
 
@@ -29,7 +38,14 @@ pub struct CoreConfig {
     pub data_dir: String,
     pub client_name: String,
     pub client_version: String,
-    pub local_home: Option<String>,
+    pub local: LocalDaemon,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum LocalDaemon {
+    Absent,
+    Standard,
+    At { home: String },
 }
 
 #[uniffi::export(with_foreign)]
@@ -40,6 +56,8 @@ pub trait HomeListener: Send + Sync {
 #[derive(Debug, uniffi::Object)]
 pub struct Core {
     hosts: Arc<Hosts>,
+    paths: Paths,
+    client: Peer,
     runtime: Runtime,
 }
 
@@ -62,24 +80,24 @@ impl Core {
             })?;
         let data = PathBuf::from(&config.data_dir);
         let _ = std::fs::create_dir_all(&data);
-        let home = config
-            .local_home
-            .as_ref()
-            .map_or(data.clone(), PathBuf::from);
+        let paths = local_paths(&config.local, &data)?;
+        let client = Peer {
+            name: config.client_name,
+            version: config.client_version,
+        };
         let hosts = {
             let _entered = runtime.enter();
             Hosts::open(HostsConfig {
-                paths: Paths::at(home),
-                client: Peer {
-                    name: config.client_name,
-                    version: config.client_version,
-                },
+                paths: paths.clone(),
+                client: client.clone(),
                 cache: Some(data.join(HOSTS_FILE)),
-                has_local: config.local_home.is_some(),
+                has_local: config.local != LocalDaemon::Absent,
             })
         };
         Ok(Self {
             hosts: Arc::new(hosts),
+            paths,
+            client,
             runtime,
         })
     }
@@ -110,6 +128,18 @@ impl Core {
         let hosts = Arc::clone(&self.hosts);
         run(self.runtime.handle(), async move {
             Ok(hosts.add(address).await?.id)
+        })
+        .await
+    }
+
+    pub async fn start_local(&self) -> Result<(), CoreError> {
+        let paths = self.paths.clone();
+        let client = self.client.clone();
+        let hosts = Arc::clone(&self.hosts);
+        run(self.runtime.handle(), async move {
+            open_or_spawn(&paths, &client).await?;
+            hosts.nudge();
+            Ok(())
         })
         .await
     }
@@ -178,10 +208,175 @@ impl Core {
     }
 }
 
+#[uniffi::export]
 impl Core {
-    fn link(&self, host: &str) -> Result<Arc<Link>, CoreError> {
+    pub fn watch_machine(
+        &self,
+        host: &str,
+        listener: Arc<dyn MachineListener>,
+    ) -> Result<Arc<Watch>, CoreError> {
+        let link = self.link(host)?;
+        let task = self.runtime.spawn(follow_machine(link, listener));
+        Ok(Arc::new(Watch { task }))
+    }
+
+    pub async fn restart_local(&self) -> Result<(), CoreError> {
+        let paths = self.paths.clone();
+        let client = self.client.clone();
+        let hosts = Arc::clone(&self.hosts);
+        run(self.runtime.handle(), async move {
+            stop_local(&paths, &client).await?;
+            open_or_spawn(&paths, &client).await?;
+            hosts.nudge();
+            Ok(())
+        })
+        .await
+    }
+
+    pub fn log_file(&self) -> String {
+        self.paths.log_file().display().to_string()
+    }
+
+    pub async fn add_project(&self, host: String, path: String) -> Result<Project, CoreError> {
+        self.request::<ProjectsAdd>(&host, ProjectsAddParams { path })
+            .await
+    }
+
+    pub async fn home_folder(&self, host: String) -> Result<Folder, CoreError> {
+        self.request::<FoldersList>(&host, FoldersListParams { path: None })
+            .await
+    }
+
+    pub async fn folder(&self, host: String, path: String) -> Result<Folder, CoreError> {
+        let params = FoldersListParams { path: Some(path) };
+        self.request::<FoldersList>(&host, params).await
+    }
+
+    pub async fn create_folder(
+        &self,
+        host: String,
+        parent: String,
+        name: String,
+    ) -> Result<Folder, CoreError> {
+        let params = FoldersCreateParams { parent, name };
+        self.request::<FoldersCreate>(&host, params).await
+    }
+
+    pub async fn agents(
+        &self,
+        host: String,
+        project: Option<String>,
+    ) -> Result<Vec<AgentCatalog>, CoreError> {
+        let params = AgentsListParams { project };
+        self.request::<AgentsList>(&host, params).await
+    }
+
+    pub async fn search_files(
+        &self,
+        host: String,
+        root: FilesRoot,
+        query: String,
+    ) -> Result<Vec<FileMatch>, CoreError> {
+        let params = FilesSearchParams { root, query };
+        self.request::<FilesSearch>(&host, params).await
+    }
+
+    pub async fn read_upload(&self, host: String, id: String) -> Result<Vec<u8>, CoreError> {
+        let encoded = self
+            .request::<UploadsRead>(&host, UploadsReadParams { id })
+            .await?;
+        STANDARD.decode(encoded).map_err(|err| CoreError::Rejected {
+            message: err.to_string(),
+        })
+    }
+
+    pub async fn rename_session(
+        &self,
+        host: String,
+        session: String,
+        title: String,
+    ) -> Result<(), CoreError> {
+        let params = SessionsRenameParams { id: session, title };
+        self.request::<SessionsRename>(&host, params).await
+    }
+
+    pub async fn delete_session(
+        &self,
+        host: String,
+        session: String,
+    ) -> Result<Deleted, CoreError> {
+        self.request::<SessionsDelete>(&host, SessionParams { id: session })
+            .await
+    }
+
+    pub async fn mark_read(&self, host: String, session: String) -> Result<(), CoreError> {
+        self.request::<SessionsRead>(&host, SessionParams { id: session })
+            .await
+    }
+
+    pub async fn update_settings(
+        &self,
+        host: String,
+        change: SettingsChange,
+    ) -> Result<MachineSettings, CoreError> {
+        self.request::<SettingsUpdate>(&host, change).await
+    }
+
+    pub async fn enable_tailscale(&self, host: String) -> Result<Tailnet, CoreError> {
+        let params = TailscaleEnableParams { owners: None };
+        let status = self.request::<TailscaleEnable>(&host, params).await?;
+        Ok(status.into())
+    }
+
+    pub async fn disable_tailscale(&self, host: String) -> Result<Tailnet, CoreError> {
+        let status = self.request::<TailscaleDisable>(&host, ()).await?;
+        Ok(status.into())
+    }
+}
+
+#[uniffi::export]
+pub fn core_version() -> String {
+    VERSION.to_owned()
+}
+
+impl Core {
+    pub(crate) fn link(&self, host: &str) -> Result<Arc<Link>, CoreError> {
         self.hosts.link(host).ok_or(CoreError::UnknownComputer)
     }
+
+    pub(crate) fn handle(&self) -> &Handle {
+        self.runtime.handle()
+    }
+
+    pub(crate) async fn request<M>(
+        &self,
+        host: &str,
+        params: M::Params,
+    ) -> Result<M::Output, CoreError>
+    where
+        M: Method + 'static,
+        M::Params: Send + Sync + 'static,
+        M::Output: Send + 'static,
+    {
+        let link = self.link(host)?;
+        run(self.runtime.handle(), async move {
+            Ok(link.request::<M>(&params).await?)
+        })
+        .await
+    }
+}
+
+async fn stop_local(paths: &Paths, client: &Peer) -> Result<(), CoreError> {
+    let Ok((connection, _notifications)) =
+        Connection::open(Endpoint::Local, paths, client.clone()).await
+    else {
+        return Ok(());
+    };
+    match connection.request::<DaemonStop>(&()).await {
+        Ok(()) | Err(Error::Closed) => {}
+        Err(err) => return Err(err.into()),
+    }
+    Ok(wait_until_stopped(paths, client).await?)
 }
 
 #[uniffi::export]
@@ -213,6 +408,16 @@ async fn follow_home(mut hosts: watch::Receiver<Vec<KnownHost>>, listener: Arc<d
             return;
         }
         tokio::time::sleep(HOME_SETTLE).await;
+    }
+}
+
+fn local_paths(local: &LocalDaemon, data: &Path) -> Result<Paths, CoreError> {
+    match local {
+        LocalDaemon::Absent => Ok(Paths::at(data.to_path_buf())),
+        LocalDaemon::At { home } => Ok(Paths::at(PathBuf::from(home))),
+        LocalDaemon::Standard => Paths::resolve().map_err(|err| CoreError::Rejected {
+            message: err.to_string(),
+        }),
     }
 }
 
