@@ -374,9 +374,9 @@ mod tests {
 
     use super::*;
     use crate::daemon::Options;
-    use crate::daemon::tests::{
-        FakeTailscale, connect_local, scratch_dir, test_daemon, test_options,
-    };
+    #[cfg(unix)]
+    use crate::daemon::tests::scratch_dir;
+    use crate::daemon::tests::{FakeTailscale, connect_local, test_daemon, test_options};
 
     fn error_code(message: &Value) -> Option<i64> {
         message["error"]["code"].as_i64()

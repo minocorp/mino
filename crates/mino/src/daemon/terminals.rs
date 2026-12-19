@@ -24,10 +24,10 @@ const EVENTS_CAPACITY: usize = 256;
 pub enum Shell {
     Login,
     #[cfg_attr(
-        not(test),
+        not(all(test, unix)),
         expect(
             dead_code,
-            reason = "tests start a plain shell instead of the login shell"
+            reason = "unix tests start a plain shell instead of the login shell"
         )
     )]
     Program(PathBuf),
@@ -366,18 +366,24 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use std::time::Duration;
 
     use super::*;
+    #[cfg(unix)]
     use crate::daemon::tests::scratch_dir;
 
+    #[cfg(unix)]
     const SIZE: TerminalSize = TerminalSize { cols: 80, rows: 24 };
+    #[cfg(unix)]
     const WAIT: Duration = Duration::from_secs(10);
 
+    #[cfg(unix)]
     fn terminals() -> Terminals {
         Terminals::new(Shell::Program("/bin/sh".into()))
     }
 
+    #[cfg(unix)]
     async fn output_until(events: &mut broadcast::Receiver<TerminalEvent>, wanted: &str) {
         let mut seen = Vec::new();
         let reading = async {
