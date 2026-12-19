@@ -216,6 +216,12 @@ impl Snapshots<'_> {
         Ok(diffs)
     }
 
+    pub async fn uncommitted(&self) -> Result<Vec<FileDiff>> {
+        let head = self.head().await?;
+        let now = self.take().await?;
+        self.diffs(&head, &now).await
+    }
+
     pub async fn restore(&self, restore: &Restore) -> Result<()> {
         let index = Index::new(self.store).await?;
         self.run(Some(&index), &["read-tree", &restore.tree])
@@ -238,6 +244,25 @@ impl Snapshots<'_> {
             let _ = tokio::fs::remove_file(self.folder.join(path)).await;
         }
         Ok(())
+    }
+
+    async fn head(&self) -> Result<String> {
+        if git(self.folder, ["rev-parse", "--is-inside-work-tree"])
+            .await
+            .is_err()
+        {
+            bail!("this folder is not a git repository");
+        }
+        let head = ["rev-parse", "--verify", "--quiet", "HEAD^{tree}"];
+        match git(self.folder, head).await {
+            Ok(tree) => Ok(tree.trim().to_owned()),
+            Err(_) => self.empty_tree().await,
+        }
+    }
+
+    async fn empty_tree(&self) -> Result<String> {
+        let tree = self.run(None, &["hash-object", "-t", "tree", "--stdin"]);
+        Ok(tree.await?.trim().to_owned())
     }
 
     async fn run(&self, index: Option<&Index>, args: &[&str]) -> Result<String> {
@@ -478,6 +503,67 @@ pub mod tests {
         assert_eq!(diffs[0].diff, "@@ -1,2 +1,2 @@\n one\n-two\n+TWO\n");
         assert!(git(&folder, ["diff", "--cached", "--quiet"]).await.is_ok());
         assert!(git(&folder, ["cat-file", "-e", &after]).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn uncommitted_changes_cover_edited_new_and_deleted_files() {
+        let folder = repository().await;
+        std::fs::write(folder.join("gone.txt"), "bye\n").unwrap();
+        commit(&folder).await;
+        std::fs::write(folder.join("a.txt"), "one\nTWO\n").unwrap();
+        std::fs::write(folder.join("new.txt"), "hi\n").unwrap();
+        std::fs::remove_file(folder.join("gone.txt")).unwrap();
+        let store = scratch_dir().join("objects");
+        let snapshots = Snapshots {
+            folder: &folder,
+            store: &store,
+        };
+
+        let diffs = snapshots.uncommitted().await.unwrap();
+        let summary: Vec<(&str, u32, u32)> = diffs
+            .iter()
+            .map(|diff| {
+                (
+                    diff.change.path.as_str(),
+                    diff.change.added,
+                    diff.change.removed,
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [("a.txt", 1, 1), ("gone.txt", 0, 1), ("new.txt", 1, 0)]
+        );
+    }
+
+    #[tokio::test]
+    async fn uncommitted_changes_need_no_commits() {
+        let folder = scratch_dir().join("fresh");
+        std::fs::create_dir_all(&folder).unwrap();
+        git(&folder, ["init", "--quiet"]).await.unwrap();
+        std::fs::write(folder.join("a.txt"), "one\n").unwrap();
+        let store = scratch_dir().join("objects");
+        let snapshots = Snapshots {
+            folder: &folder,
+            store: &store,
+        };
+
+        let diffs = snapshots.uncommitted().await.unwrap();
+        assert_eq!(diffs.len(), 1);
+        assert_eq!(diffs[0].change.path, "a.txt");
+    }
+
+    #[tokio::test]
+    async fn uncommitted_changes_need_a_repository() {
+        let folder = scratch_dir();
+        let store = scratch_dir().join("objects");
+        let snapshots = Snapshots {
+            folder: &folder,
+            store: &store,
+        };
+
+        let err = snapshots.uncommitted().await.unwrap_err();
+        assert_eq!(err.to_string(), "this folder is not a git repository");
     }
 
     #[tokio::test]

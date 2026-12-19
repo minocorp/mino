@@ -146,6 +146,7 @@ export type Methods = {
   "sessions/start": { params: SessionsStartParams, output: Session, },
   "sessions/step": { params: SessionsStepParams, output: string, },
   "sessions/stop": { params: SessionParams, output: Draft, },
+  "sessions/uncommitted": { params: SessionParams, output: Array<FileDiff>, },
   "sessions/undo": { params: SessionsUndoParams, output: Draft, },
   "settings/update": { params: SettingsChange, output: MachineSettings, },
   "subscribe": { params: SubscribeParams, output: SubscribeResult, },

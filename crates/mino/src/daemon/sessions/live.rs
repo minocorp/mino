@@ -213,6 +213,16 @@ impl LiveSession {
         snapshots.diffs(before, after).await
     }
 
+    pub async fn uncommitted(&self) -> Result<Vec<FileDiff>> {
+        let folder = self.folder().await;
+        let store = self.store.objects();
+        let snapshots = Snapshots {
+            folder: &folder,
+            store: &store,
+        };
+        snapshots.uncommitted().await
+    }
+
     pub async fn close(&self) {
         let process = self.state.lock().await.process.take();
         if let Some(process) = process {

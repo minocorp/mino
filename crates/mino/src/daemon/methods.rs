@@ -8,8 +8,8 @@ use mino_proto::{
     AgentsList, DaemonStatus, FilesRoot, FilesSearch, FoldersCreate, FoldersList, HostsList,
     Method, Ping, ProjectsAdd, ProjectsBranches, RpcError, SessionsAnswer, SessionsChanges,
     SessionsDelete, SessionsHistory, SessionsRead, SessionsRename, SessionsSend, SessionsStart,
-    SessionsStep, SessionsStop, SessionsUndo, SettingsUpdate, TailscaleDisable, TailscaleEnable,
-    UploadsAdd, UploadsRead,
+    SessionsStep, SessionsStop, SessionsUncommitted, SessionsUndo, SettingsUpdate,
+    TailscaleDisable, TailscaleEnable, UploadsAdd, UploadsRead,
 };
 
 use crate::daemon::{Daemon, files, git, projects, settings, tailnet};
@@ -94,6 +94,11 @@ async fn call_session(daemon: &Daemon, method: &str, params: Value) -> Result<Va
             let params = params_of::<SessionsChanges>(params)?;
             let session = sessions.get(&params.id).await.map_err(failure)?;
             reply::<SessionsChanges>(session.changes(params.turn).await)
+        }
+        SessionsUncommitted::NAME => {
+            let params = params_of::<SessionsUncommitted>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            reply::<SessionsUncommitted>(session.uncommitted().await)
         }
         _ => Err(unknown(method)),
     }
