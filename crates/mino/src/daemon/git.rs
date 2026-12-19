@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::ffi::OsStr;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -170,7 +171,7 @@ impl Snapshots<'_> {
     pub async fn take(&self) -> Result<String> {
         let current = git(self.folder, ["rev-parse", "--git-path", "index"]).await?;
         let index = Index::new(self.store).await?;
-        let _ = tokio::fs::copy(self.folder.join(current.trim()), &index.0).await;
+        index.copy_from(self.folder.join(current.trim())).await;
         self.run(Some(&index), &["add", "--all", "--", "."]).await?;
         let tree = self.run(Some(&index), &["write-tree"]).await?;
         Ok(tree.trim().to_owned())
@@ -301,12 +302,29 @@ impl Index {
             .context("failed to create the snapshot folder")?;
         Ok(Self(store.join(format!("index-{}", Uuid::new_v4()))))
     }
+
+    async fn copy_from(&self, source: PathBuf) {
+        let target = self.0.clone();
+        let copied = tokio::task::spawn_blocking(move || copy_keeping_time(&source, &target)).await;
+        if !matches!(copied, Ok(Ok(()))) {
+            let _ = tokio::fs::remove_file(&self.0).await;
+        }
+    }
 }
 
 impl Drop for Index {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
     }
+}
+
+fn copy_keeping_time(source: &Path, target: &Path) -> io::Result<()> {
+    let modified = std::fs::metadata(source)?.modified()?;
+    std::fs::copy(source, target)?;
+    std::fs::File::options()
+        .write(true)
+        .open(target)?
+        .set_modified(modified)
 }
 
 async fn base_commit(folder: &Path) -> String {
@@ -449,8 +467,12 @@ fn free_slug(slug: &str, is_taken: impl Fn(&str) -> bool) -> String {
 
 #[cfg(test)]
 pub mod tests {
+    use std::time::SystemTime;
+
     use super::*;
     use crate::daemon::tests::scratch_dir;
+
+    const PAST_SECOND: Duration = Duration::from_secs(1_600_000_000);
 
     pub async fn repository() -> PathBuf {
         let folder = scratch_dir().join("repo");
@@ -503,6 +525,45 @@ pub mod tests {
         assert_eq!(diffs[0].diff, "@@ -1,2 +1,2 @@\n one\n-two\n+TWO\n");
         assert!(git(&folder, ["diff", "--cached", "--quiet"]).await.is_ok());
         assert!(git(&folder, ["cat-file", "-e", &after]).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn snapshots_see_same_size_edits_in_the_second_the_index_was_written() {
+        let folder = repository().await;
+        git(&folder, ["config", "core.trustctime", "false"])
+            .await
+            .unwrap();
+        let file = folder.join("a.txt");
+        let second = SystemTime::UNIX_EPOCH + PAST_SECOND;
+        set_modified(&file, second + Duration::from_millis(100));
+        git(&folder, ["add", "a.txt"]).await.unwrap();
+        set_modified(
+            &folder.join(".git").join("index"),
+            second + Duration::from_millis(200),
+        );
+        let store = scratch_dir().join("objects");
+        let snapshots = Snapshots {
+            folder: &folder,
+            store: &store,
+        };
+
+        let before = snapshots.take().await.unwrap();
+        std::fs::write(&file, "one\nTWO\n").unwrap();
+        set_modified(&file, second + Duration::from_millis(500));
+        let after = snapshots.take().await.unwrap();
+
+        let changes = snapshots.changes(&before, &after).await.unwrap();
+        let paths: Vec<&str> = changes.iter().map(|change| change.path.as_str()).collect();
+        assert_eq!(paths, ["a.txt"]);
+    }
+
+    fn set_modified(path: &Path, time: SystemTime) {
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
     }
 
     #[tokio::test]
