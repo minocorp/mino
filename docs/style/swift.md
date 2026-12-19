@@ -1,6 +1,7 @@
 # Swift Style Guide
 
-Rules for the mino iPhone app in `apps/ios`. Swift 6 language mode, Xcode 27, iOS 26+.
+Rules for the mino Apple apps in `apps/ios` and `apps/macos`. Swift 6 language mode, Xcode 27,
+iOS 26+ and macOS 26+.
 
 Based on the Swift API Design Guidelines, the Google Swift Style Guide and the Airbnb Swift Style
 Guide. Where they disagree, this guide picks one and gives the reason in a line marked **Why**.
@@ -15,14 +16,15 @@ Every rule ends with the tool that enforces it.
 | `[lint]` | `swiftlint lint --strict`, config `.swiftlint.yml` |
 | `[review]` | Review only. No tool checks it. |
 
-Run from `apps/ios`:
+Run from `apps/ios` or `apps/macos`:
 
 ```sh
 swift format format --in-place --parallel $(git ls-files -co --exclude-standard '*.swift')
 mise run check:ios
+mise run check:macos
 ```
 
-`check:ios` runs both linters and builds both apps. Generated code is ignored by git and by the
+`check:ios` runs both linters and builds both iOS apps. `check:macos` does the same for the Mac app. Generated code is ignored by git and by the
 linters.
 
 - A change is done when all lint commands report nothing. `[lint]`
@@ -394,9 +396,11 @@ for every client, and `crates/mino-mobile` is the thin UniFFI layer over it. Uni
 bindings into the `MinoCore` package, beside the Swift code that wraps them. Rust code there
 follows `docs/style/rust.md`.
 
-- Run `mise run ios:core` after every Rust change. Xcode does not build Rust. `[review]`
+- Run `mise run apple:core` after every Rust change. Xcode does not build Rust. `[review]`
 - Never edit or commit `Generated/` or `MinoCoreFFI.xcframework`. Both are output of
-  `mise run ios:core` and ignored by git. `[review]`
+  `mise run apple:core` and ignored by git. `[review]`
+- The Mac app ships `mino-daemon` inside its bundle. `mise run macos:generate` builds it before
+  the project. `[review]`
 - Screens use the stores and value types `MinoCore` exposes. Never call a generated function or
   object from the apps. `[review]`
 - Turn core callbacks into `AsyncStream`. A store implements the generated listener and yields into

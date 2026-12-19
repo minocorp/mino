@@ -13,6 +13,9 @@ apps/ios/Packages/*/.build
 apps/ios/Packages/*/.swiftpm
 apps/ios/Packages/MinoCore/MinoCoreFFI.xcframework
 apps/ios/Packages/MinoCore/Sources/MinoCore/Generated
+apps/macos/*.xcodeproj
+apps/macos/*.xcworkspace
+apps/macos/Derived
 xcuserdata/
 
 *storybook.log
