@@ -1,14 +1,19 @@
 import Foundation
 
 public struct HomeStore: Sendable {
-    private let core: Core
+    let core: Core
 
-    public init(directory: URL, clientVersion: String, localHome: String?) throws(CoreError) {
+    public init(
+        directory: URL,
+        clientName: String,
+        clientVersion: String,
+        local: LocalDaemon,
+    ) throws(CoreError) {
         let config = CoreConfig(
             dataDir: directory.path(percentEncoded: false),
-            clientName: Self.clientName,
+            clientName: clientName,
             clientVersion: clientVersion,
-            localHome: localHome,
+            local: local,
         )
         core = try CoreCall.make { try Core(config: config) }
     }
@@ -35,6 +40,10 @@ public struct HomeStore: Sendable {
     public func addComputer(address: String) async throws(CoreError) -> ComputerID {
         let id = try await CoreCall.run { try await core.addComputer(address: address) }
         return ComputerID(rawValue: id)
+    }
+
+    public func startLocal() async throws(CoreError) {
+        try await CoreCall.run { try await core.startLocal() }
     }
 
     public func removeComputer(_ computer: ComputerID) {
@@ -87,8 +96,6 @@ public struct HomeStore: Sendable {
             )
         }
     }
-
-    private static let clientName = "mino-ios"
 }
 
 public struct Upload: Sendable {

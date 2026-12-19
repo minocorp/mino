@@ -32,6 +32,10 @@ public struct SessionStore: Sendable {
         try await CoreCall.run { try await link.stop() }
     }
 
+    public func undo(_ turn: UInt64, scope: UndoScope) async throws(CoreError) -> Draft {
+        try await CoreCall.run { try await link.undo(turn: turn, scope: scope) }
+    }
+
     public func markRead() async throws(CoreError) {
         try await CoreCall.run { try await link.markRead() }
     }

@@ -3,8 +3,10 @@ use mino_client::{
     StepGroup, StepRow, StepSummary, TurnOutline, WorkBlock, WorkLabel,
 };
 use mino_proto::{
-    Action, Agent, AgentCatalog, Attachment, Checkout, Draft, FileChange, Model, ModelChoice,
-    Project, Question, QuestionOption, Session, SessionStatus, SlashCommand, Step, StepStatus,
+    Action, Agent, AgentCatalog, Attachment, Checkout, Deleted, Draft, FileChange, FileMatch,
+    FilesRoot, Folder, MachineSettings, Model, ModelChoice, Project, Question, QuestionOption,
+    Session, SessionStatus, SettingsChange, SlashCommand, Step, StepStatus, Subfolder,
+    TailscaleState, UndoScope,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -301,4 +303,63 @@ pub enum Ending {
     Done { duration_ms: u64 },
     Stopped,
     Failed { message: String },
+}
+
+#[uniffi::remote(Record)]
+pub struct Folder {
+    pub path: String,
+    pub label: String,
+    pub parent: Option<String>,
+    pub is_home: bool,
+    pub folders: Vec<Subfolder>,
+}
+
+#[uniffi::remote(Record)]
+pub struct Subfolder {
+    pub name: String,
+    pub path: String,
+    pub is_git: bool,
+}
+
+#[uniffi::remote(Enum)]
+pub enum FilesRoot {
+    Project { id: String },
+    Session { id: String },
+}
+
+#[uniffi::remote(Record)]
+pub struct FileMatch {
+    pub path: String,
+    pub is_folder: bool,
+}
+
+#[uniffi::remote(Record)]
+pub struct Deleted {
+    pub kept_worktree: Option<String>,
+}
+
+#[uniffi::remote(Enum)]
+pub enum UndoScope {
+    Messages,
+    Everything,
+}
+
+#[uniffi::remote(Record)]
+pub struct MachineSettings {
+    pub keep_awake: bool,
+    pub start_at_login: bool,
+}
+
+#[uniffi::remote(Record)]
+pub struct SettingsChange {
+    pub keep_awake: Option<bool>,
+    pub start_at_login: Option<bool>,
+}
+
+#[uniffi::remote(Enum)]
+pub enum TailscaleState {
+    Off,
+    Serving,
+    Unavailable,
+    Unknown,
 }

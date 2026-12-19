@@ -26,8 +26,9 @@ final class HomeModel {
         do throws(CoreError) {
             store = try HomeStore(
                 directory: Self.directory,
+                clientName: Self.clientName,
                 clientVersion: Self.version,
-                localHome: Self.localHome,
+                local: Self.local,
             )
         } catch {
             Logger.app.error("core failed to open: \(String(describing: error), privacy: .private)")
@@ -83,13 +84,15 @@ final class HomeModel {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
-    private static var localHome: String? {
+    private static var local: LocalDaemon {
         #if DEBUG
-        ProcessInfo.processInfo.environment["MINO_HOME"]
+        ProcessInfo.processInfo.environment["MINO_HOME"].map { .at(home: $0) } ?? .absent
         #else
-        nil
+        .absent
         #endif
     }
+
+    private static let clientName = "mino-ios"
 }
 
 extension InboxItem {

@@ -2552,6 +2552,7 @@ dependencies = [
  "mino-client",
  "mino-proto",
  "pulldown-cmark",
+ "serde",
  "serde_json",
  "tokio",
  "tree-sitter",

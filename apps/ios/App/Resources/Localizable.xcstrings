@@ -807,6 +807,23 @@
         }
       }
     },
+    "errorCannotStart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mino couldn't start on this computer."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 컴퓨터에서 Mino를 시작하지 못했어요."
+          }
+        }
+      }
+    },
     "errorInvalidAddress": {
       "extractionState": "manual",
       "localizations": {

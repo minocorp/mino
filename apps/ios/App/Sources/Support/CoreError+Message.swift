@@ -15,6 +15,8 @@ extension CoreError {
             String(localized: .errorUnknownComputer)
         case .InvalidAddress:
             String(localized: .errorInvalidAddress)
+        case .CannotStart:
+            String(localized: .errorCannotStart)
         case .Rejected(let message):
             message
         }

@@ -10,8 +10,8 @@ use mino_client::{Changed, Link, Outline, Subscription, Transcript};
 use mino_proto::{
     Draft, Method, ModelChoice, SessionParams, SessionsAnswer, SessionsAnswerParams,
     SessionsChanges, SessionsChangesParams, SessionsHistory, SessionsHistoryParams, SessionsRead,
-    SessionsSend, SessionsSendParams, SessionsStep, SessionsStepParams, SessionsStop, Topic,
-    TranscriptEvent,
+    SessionsSend, SessionsSendParams, SessionsStep, SessionsStepParams, SessionsStop, SessionsUndo,
+    SessionsUndoParams, Topic, TranscriptEvent, UndoScope,
 };
 
 use crate::diff::{self, DiffFile};
@@ -103,6 +103,15 @@ impl SessionLink {
             id: self.id.clone(),
         };
         self.call::<SessionsStop>(params).await
+    }
+
+    pub async fn undo(&self, turn: u64, scope: UndoScope) -> Result<Draft, CoreError> {
+        let params = SessionsUndoParams {
+            id: self.id.clone(),
+            turn,
+            scope,
+        };
+        self.call::<SessionsUndo>(params).await
     }
 
     pub async fn mark_read(&self) -> Result<(), CoreError> {
