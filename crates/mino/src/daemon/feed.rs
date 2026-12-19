@@ -5,10 +5,13 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::{broadcast, watch};
 
-use mino_proto::{MachineSettings, Project, Session, Status, Topic, TranscriptEvent};
+use mino_proto::{
+    MachineSettings, Project, Session, Status, TerminalEvent, Topic, TranscriptEvent,
+};
 
 use crate::daemon::Daemon;
 use crate::daemon::sessions::LiveSession;
+use crate::daemon::terminals::LiveTerminal;
 
 #[derive(Debug)]
 pub enum Feed {
@@ -17,6 +20,7 @@ pub enum Feed {
     Sessions(watch::Receiver<Vec<Session>>),
     Settings(watch::Receiver<MachineSettings>),
     Transcript(Transcript),
+    Terminal(TerminalOutput),
 }
 
 #[derive(Debug)]
@@ -24,6 +28,14 @@ pub struct Transcript {
     session: Arc<LiveSession>,
     snapshot: Option<TranscriptEvent>,
     events: broadcast::Receiver<TranscriptEvent>,
+}
+
+#[derive(Debug)]
+pub struct TerminalOutput {
+    terminal: Arc<LiveTerminal>,
+    snapshot: Option<TerminalEvent>,
+    events: broadcast::Receiver<TerminalEvent>,
+    has_exited: bool,
 }
 
 impl Feed {
@@ -45,6 +57,16 @@ impl Feed {
                     events,
                 }))
             }
+            Topic::Terminal(id) => {
+                let terminal = daemon.terminals.get(&id)?;
+                let (snapshot, events) = terminal.subscribe();
+                Ok(Self::Terminal(TerminalOutput {
+                    terminal,
+                    snapshot: Some(snapshot),
+                    events,
+                    has_exited: false,
+                }))
+            }
         }
     }
 
@@ -55,6 +77,7 @@ impl Feed {
             Self::Sessions(receiver) => next_of(receiver).await,
             Self::Settings(receiver) => next_of(receiver).await,
             Self::Transcript(transcript) => Some(to_value(&transcript.next().await?)),
+            Self::Terminal(output) => Some(to_value(&output.next().await?)),
         }
     }
 }
@@ -69,6 +92,29 @@ impl Transcript {
             Err(broadcast::error::RecvError::Closed) => None,
             Err(broadcast::error::RecvError::Lagged(_)) => {
                 let (snapshot, events) = self.session.subscribe().await;
+                self.events = events;
+                Some(snapshot)
+            }
+        }
+    }
+}
+
+impl TerminalOutput {
+    async fn next(&mut self) -> Option<TerminalEvent> {
+        if let Some(snapshot) = self.snapshot.take() {
+            return Some(snapshot);
+        }
+        if self.has_exited {
+            return None;
+        }
+        match self.events.recv().await {
+            Ok(event) => {
+                self.has_exited = event == TerminalEvent::Exited;
+                Some(event)
+            }
+            Err(broadcast::error::RecvError::Closed) => None,
+            Err(broadcast::error::RecvError::Lagged(_)) => {
+                let (snapshot, events) = self.terminal.subscribe();
                 self.events = events;
                 Some(snapshot)
             }

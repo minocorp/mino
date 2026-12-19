@@ -108,7 +108,23 @@ export type TailscaleState = "off" | "serving" | "unavailable" | "unknown";
 
 export type TailscaleStatus = { state: TailscaleState, owners: Array<string>, addresses?: Array<string>, error?: string | null, };
 
-export type Topic = "daemon" | "projects" | "sessions" | "settings" | { "session": string };
+export type Terminal = { id: string, session: string, number: number, };
+
+export type TerminalEvent = { "kind": "snapshot", data: string, } | { "kind": "output", data: string, } | { "kind": "exited" };
+
+export type TerminalParams = { id: string, };
+
+export type TerminalSize = { cols: number, rows: number, };
+
+export type TerminalsListParams = { session: string, };
+
+export type TerminalsOpenParams = { session: string, size: TerminalSize, };
+
+export type TerminalsResizeParams = { id: string, size: TerminalSize, };
+
+export type TerminalsWriteParams = { id: string, data: string, };
+
+export type Topic = "daemon" | "projects" | "sessions" | "settings" | { "session": string } | { "terminal": string };
 
 export type TranscriptEvent = { "kind": "snapshot", entries: Array<Entry>, turns: Array<Turn>, has_earlier?: boolean, } | { "kind": "entry", entry: Entry, } | { "kind": "append", id: number, text: string, } | { "kind": "remove", id: number, } | { "kind": "turn", turn: Turn, };
 
@@ -152,6 +168,11 @@ export type Methods = {
   "subscribe": { params: SubscribeParams, output: SubscribeResult, },
   "tailscale/disable": { params: null, output: TailscaleStatus, },
   "tailscale/enable": { params: TailscaleEnableParams, output: TailscaleStatus, },
+  "terminals/close": { params: TerminalParams, output: null, },
+  "terminals/list": { params: TerminalsListParams, output: Array<Terminal>, },
+  "terminals/open": { params: TerminalsOpenParams, output: Terminal, },
+  "terminals/resize": { params: TerminalsResizeParams, output: null, },
+  "terminals/write": { params: TerminalsWriteParams, output: null, },
   "unsubscribe": { params: UnsubscribeParams, output: null, },
   "uploads/add": { params: UploadsAddParams, output: Attachment, },
   "uploads/read": { params: UploadsReadParams, output: string, },

@@ -9,10 +9,14 @@ use tokio::sync::OnceCell;
 
 static ENVIRONMENT: OnceCell<Environment> = OnceCell::const_new();
 
-type Environment = HashMap<OsString, OsString>;
+pub type Environment = HashMap<OsString, OsString>;
+
+pub async fn environment() -> &'static Environment {
+    ENVIRONMENT.get_or_init(login_environment).await
+}
 
 pub async fn command(program: &str) -> Result<Command> {
-    let environment = ENVIRONMENT.get_or_init(login_environment).await;
+    let environment = environment().await;
     let path = find_program(program, search_path(environment))
         .with_context(|| format!("{program} is not installed on this host"))?;
     let mut cmd = Command::new(path);

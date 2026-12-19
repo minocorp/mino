@@ -9,7 +9,8 @@ use crate::{
     HostsList, Initialize, Method, ModelChoice, Ping, ProjectsAdd, ProjectsBranches, REVISION,
     SessionsAnswer, SessionsChanges, SessionsDelete, SessionsHistory, SessionsRead, SessionsRename,
     SessionsSend, SessionsStart, SessionsStep, SessionsStop, SessionsUncommitted, SessionsUndo,
-    SettingsUpdate, Subscribe, TailscaleDisable, TailscaleEnable, TranscriptEvent, Unsubscribe,
+    SettingsUpdate, Subscribe, TailscaleDisable, TailscaleEnable, TerminalEvent, TerminalsClose,
+    TerminalsList, TerminalsOpen, TerminalsResize, TerminalsWrite, TranscriptEvent, Unsubscribe,
     UploadsAdd, UploadsRead,
 };
 
@@ -111,8 +112,14 @@ fn typescript_types_match_the_protocol() {
         .method::<SettingsUpdate>()
         .method::<UploadsAdd>()
         .method::<UploadsRead>()
+        .method::<TerminalsOpen>()
+        .method::<TerminalsList>()
+        .method::<TerminalsWrite>()
+        .method::<TerminalsResize>()
+        .method::<TerminalsClose>()
         .with::<Event>()
         .with::<TranscriptEvent>()
+        .with::<TerminalEvent>()
         .with::<ModelChoice>()
         .render();
 
