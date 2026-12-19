@@ -14,6 +14,7 @@ mod shell;
 mod stored;
 mod tailnet;
 mod tailscale;
+mod terminals;
 mod uploads;
 
 use std::ffi::OsStr;
@@ -41,6 +42,7 @@ use crate::daemon::sessions::{Sessions, Shared, Summary};
 use crate::daemon::settings::Settings;
 use crate::daemon::tailnet::{Listeners, WhoisGate};
 use crate::daemon::tailscale::{Tailscale, TailscaleCli};
+use crate::daemon::terminals::{Shell, Terminals};
 use crate::daemon::uploads::Uploads;
 
 const IDLE_TIMEOUT: Duration = Duration::from_secs(45);
@@ -90,6 +92,7 @@ pub async fn run(paths: &Paths, log: Log) -> Result<()> {
     let programs = Programs {
         tailscale: Box::new(TailscaleCli),
         agents: Arc::new(InstalledAgents),
+        shell: Shell::Login,
     };
     let daemon = Arc::new(Daemon::new(
         paths.clone(),
@@ -112,6 +115,7 @@ pub async fn run(paths: &Paths, log: Log) -> Result<()> {
     awake.abort();
     tidying.abort();
     tailnet::stop(&daemon).await;
+    daemon.terminals.close_all();
     daemon.sessions.close().await;
     daemon.log.line(format_args!("daemon stopped"));
     Ok(())
@@ -126,6 +130,7 @@ struct Daemon {
     projects: Arc<Projects>,
     uploads: Arc<Uploads>,
     sessions: Sessions,
+    terminals: Terminals,
     catalogs: Catalogs,
     status: watch::Sender<Status>,
     machine: watch::Sender<MachineSettings>,
@@ -140,6 +145,7 @@ struct Daemon {
 struct Programs {
     tailscale: Box<dyn Tailscale>,
     agents: Arc<dyn Agents>,
+    shell: Shell,
 }
 
 #[derive(Debug, Default)]
@@ -206,6 +212,7 @@ impl Daemon {
             projects,
             uploads,
             sessions: Sessions::new(shared, worktrees, saved.sessions),
+            terminals: Terminals::new(programs.shell),
             catalogs: Catalogs::new(programs.agents),
             status: watch::Sender::new(status),
             machine: watch::Sender::new(machine),
@@ -484,6 +491,7 @@ mod tests {
         let programs = Programs {
             tailscale: Box::new(tailscale),
             agents: Arc::new(InstalledAgents),
+            shell: test_shell(),
         };
         Arc::new(Daemon::new(
             Paths::at(scratch_dir()),
@@ -534,6 +542,16 @@ mod tests {
             let params = json!({"client": {"name": "test", "version": "0"}, "revision": 1});
             self.call(1, "initialize", params).await
         }
+    }
+
+    #[cfg(unix)]
+    fn test_shell() -> Shell {
+        Shell::Program("/bin/sh".into())
+    }
+
+    #[cfg(windows)]
+    fn test_shell() -> Shell {
+        Shell::Login
     }
 
     pub(super) fn connect_local(daemon: &Arc<Daemon>) -> TestPeer {

@@ -7,6 +7,8 @@ const SHORTCUTS: readonly { label: string; keys: readonly string[] }[] = [
   { label: "Search sessions", keys: [hotkeyLabel("k")] },
   { label: "Move through search results", keys: ["↑", "↓"] },
   { label: "Show or hide the sidebar", keys: [hotkeyLabel("b")] },
+  { label: "Show or hide the panel", keys: [hotkeyLabel("j")] },
+  { label: "New terminal", keys: [hotkeyLabel("t")] },
   { label: "Send", keys: ["Enter"] },
   { label: "New line", keys: ["Shift", "Enter"] },
   { label: "Stop the agent", keys: [hotkeyLabel(".")] },

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection } from "./connection";
 import { FakeDaemon } from "./fake-daemon";
 import { HostLink, type LinkState } from "./host-link";
+import { isUnknownMethod } from "./jsonrpc";
 
 const ignoreClose = () => undefined;
 
@@ -42,6 +43,19 @@ describe("Connection", () => {
       { jsonrpc: "2.0", id: 1, result: "pong", later: true },
     );
     await expect(pong).resolves.toBe("pong");
+  });
+
+  it("tells a method the daemon does not know from other failures", async () => {
+    const daemon = new FakeDaemon();
+    const connection = await Connection.open(daemon.open, "local", ignoreClose);
+    const missing = connection.request("sessions/uncommitted", { id: "s1" });
+    const failed = connection.request("ping");
+    daemon.emit(
+      { jsonrpc: "2.0", id: 1, error: { code: -32601, message: "unknown method: sessions/uncommitted" } },
+      { jsonrpc: "2.0", id: 2, error: { code: -32603, message: "failed" } },
+    );
+    await expect(missing.catch(isUnknownMethod)).resolves.toBe(true);
+    await expect(failed.catch(isUnknownMethod)).resolves.toBe(false);
   });
 
   it("fails pending requests with the error the daemon sent before closing", async () => {

@@ -4,6 +4,7 @@ mod host;
 mod project;
 mod rpc;
 mod session;
+mod terminal;
 #[cfg(test)]
 mod typescript;
 
@@ -29,9 +30,14 @@ pub use session::{
     SessionsAnswer, SessionsAnswerParams, SessionsChanges, SessionsChangesParams, SessionsDelete,
     SessionsHistory, SessionsHistoryParams, SessionsRead, SessionsRename, SessionsRenameParams,
     SessionsSend, SessionsSendParams, SessionsStart, SessionsStartParams, SessionsStep,
-    SessionsStepParams, SessionsStop, SessionsUndo, SessionsUndoParams, Step, StepStatus,
-    TranscriptEvent, Turn, TurnEnd, UndoScope, UploadsAdd, UploadsAddParams, UploadsRead,
-    UploadsReadParams,
+    SessionsStepParams, SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUndoParams, Step,
+    StepStatus, TranscriptEvent, Turn, TurnEnd, UndoScope, UploadsAdd, UploadsAddParams,
+    UploadsRead, UploadsReadParams,
+};
+pub use terminal::{
+    Terminal, TerminalEvent, TerminalParams, TerminalSize, TerminalsClose, TerminalsList,
+    TerminalsListParams, TerminalsOpen, TerminalsOpenParams, TerminalsResize,
+    TerminalsResizeParams, TerminalsWrite, TerminalsWriteParams,
 };
 
 pub const REVISION: u32 = 1;

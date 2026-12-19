@@ -94,6 +94,15 @@ impl Method for SessionsChanges {
 }
 
 #[derive(Debug)]
+pub struct SessionsUncommitted;
+
+impl Method for SessionsUncommitted {
+    const NAME: &'static str = "sessions/uncommitted";
+    type Params = SessionParams;
+    type Output = Vec<FileDiff>;
+}
+
+#[derive(Debug)]
 pub struct SessionsHistory;
 
 impl Method for SessionsHistory {

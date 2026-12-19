@@ -76,6 +76,7 @@ pub enum Topic {
     Sessions,
     Settings,
     Session(String),
+    Terminal(String),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

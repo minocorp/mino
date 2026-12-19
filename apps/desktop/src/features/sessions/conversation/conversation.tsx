@@ -28,11 +28,11 @@ type ConversationProps = {
   target: SessionRef;
   found: FoundSession;
   transcript: Transcript;
-  review: ReviewTarget | null;
+  reviewedTurn: number | null;
   onReview: (review: ReviewTarget | null) => void;
 };
 
-export function Conversation({ target, found, transcript, review, onReview }: ConversationProps) {
+export function Conversation({ target, found, transcript, reviewedTurn, onReview }: ConversationProps) {
   const workspace = useWorkspace();
   const [outliner] = useState(createOutliner);
   const turns = useMemo(() => outliner(transcript), [outliner, transcript]);
@@ -86,7 +86,7 @@ export function Conversation({ target, found, transcript, review, onReview }: Co
                   workingSinceMs={isWorking && turn === turns.at(-1) ? (session.working_since_ms ?? null) : null}
                   undoFiles={canUndo ? (undoFiles.get(turn.id) ?? 0) : null}
                   onUndo={undo}
-                  isReviewing={review?.turn === turn.id}
+                  isReviewing={reviewedTurn === turn.id}
                   onReview={onReview}
                 />
               </TurnBoundary>

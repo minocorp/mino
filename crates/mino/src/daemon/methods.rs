@@ -8,8 +8,9 @@ use mino_proto::{
     AgentsList, DaemonStatus, FilesRoot, FilesSearch, FoldersCreate, FoldersList, HostsList,
     Method, Ping, ProjectsAdd, ProjectsBranches, RpcError, SessionsAnswer, SessionsChanges,
     SessionsDelete, SessionsHistory, SessionsRead, SessionsRename, SessionsSend, SessionsStart,
-    SessionsStep, SessionsStop, SessionsUndo, SettingsUpdate, TailscaleDisable, TailscaleEnable,
-    UploadsAdd, UploadsRead,
+    SessionsStep, SessionsStop, SessionsUncommitted, SessionsUndo, SettingsUpdate,
+    TailscaleDisable, TailscaleEnable, TerminalsClose, TerminalsList, TerminalsOpen,
+    TerminalsResize, TerminalsWrite, UploadsAdd, UploadsRead,
 };
 
 use crate::daemon::{Daemon, files, git, projects, settings, tailnet};
@@ -34,6 +35,7 @@ pub async fn call(daemon: &Arc<Daemon>, method: &str, params: Value) -> Result<V
             reply::<AgentsList>(Ok(daemon.catalogs.list(folder).await))
         }
         _ if method.starts_with("sessions/") => call_session(daemon, method, params).await,
+        _ if method.starts_with("terminals/") => call_terminal(daemon, method, params).await,
         _ => call_files(daemon, method, params).await,
     }
 }
@@ -78,6 +80,7 @@ async fn call_session(daemon: &Daemon, method: &str, params: Value) -> Result<Va
         }
         SessionsDelete::NAME => {
             let params = params_of::<SessionsDelete>(params)?;
+            daemon.terminals.close_session(&params.id);
             reply::<SessionsDelete>(sessions.delete(&params.id).await)
         }
         SessionsStep::NAME => {
@@ -94,6 +97,48 @@ async fn call_session(daemon: &Daemon, method: &str, params: Value) -> Result<Va
             let params = params_of::<SessionsChanges>(params)?;
             let session = sessions.get(&params.id).await.map_err(failure)?;
             reply::<SessionsChanges>(session.changes(params.turn).await)
+        }
+        SessionsUncommitted::NAME => {
+            let params = params_of::<SessionsUncommitted>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            reply::<SessionsUncommitted>(session.uncommitted().await)
+        }
+        _ => Err(unknown(method)),
+    }
+}
+
+async fn call_terminal(daemon: &Daemon, method: &str, params: Value) -> Result<Value, RpcError> {
+    let terminals = &daemon.terminals;
+    match method {
+        TerminalsOpen::NAME => {
+            let params = params_of::<TerminalsOpen>(params)?;
+            let session = daemon.sessions.get(&params.session).await;
+            let folder = session.map_err(failure)?.folder().await;
+            let opened = terminals.open(&params.session, &folder, params.size);
+            reply::<TerminalsOpen>(opened.await)
+        }
+        TerminalsList::NAME => {
+            let params = params_of::<TerminalsList>(params)?;
+            reply::<TerminalsList>(Ok(terminals.list(&params.session)))
+        }
+        TerminalsClose::NAME => {
+            let params = params_of::<TerminalsClose>(params)?;
+            reply::<TerminalsClose>(terminals.close(&params.id))
+        }
+        _ => call_in_order(daemon, method, params),
+    }
+}
+
+pub fn call_in_order(daemon: &Daemon, method: &str, params: Value) -> Result<Value, RpcError> {
+    let terminals = &daemon.terminals;
+    match method {
+        TerminalsWrite::NAME => {
+            let params = params_of::<TerminalsWrite>(params)?;
+            reply::<TerminalsWrite>(terminals.write(&params.id, &params.data))
+        }
+        TerminalsResize::NAME => {
+            let params = params_of::<TerminalsResize>(params)?;
+            reply::<TerminalsResize>(terminals.resize(&params.id, params.size))
         }
         _ => Err(unknown(method)),
     }

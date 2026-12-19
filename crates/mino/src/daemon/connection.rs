@@ -14,7 +14,8 @@ use tokio::task::JoinHandle;
 use mino_client::{Frame, VERSION, read_frame, write_lines};
 use mino_proto::{
     DaemonStop, Event, Initialize, InitializeResult, MIN_REVISION, Method, Notification, Peer,
-    REVISION, Request, Response, RevisionRange, RpcError, Subscribe, SubscribeResult, Unsubscribe,
+    REVISION, Request, Response, RevisionRange, RpcError, Subscribe, SubscribeResult,
+    TerminalsResize, TerminalsWrite, Unsubscribe,
 };
 
 use crate::daemon::feed::Feed;
@@ -191,6 +192,9 @@ impl Connection {
                     .await;
                 return ControlFlow::Break(End::Stop);
             }
+            TerminalsWrite::NAME | TerminalsResize::NAME => {
+                self.call_in_order(id, &method, params).await;
+            }
             _ => self.spawn_call(id, method, params),
         }
         ControlFlow::Continue(())
@@ -240,12 +244,14 @@ impl Connection {
         let daemon = Arc::clone(&self.daemon);
         let out = self.out.clone();
         tokio::spawn(async move {
-            let response = match methods::call(&daemon, &method, params).await {
-                Ok(value) => Response::ok(id, value),
-                Err(err) => Response::err(Some(id), err),
-            };
+            let response = response_of(id, methods::call(&daemon, &method, params).await);
             let _ = out.send(to_line(&response)).await;
         });
+    }
+
+    async fn call_in_order(&self, id: u64, method: &str, params: Value) {
+        let outcome = methods::call_in_order(&self.daemon, method, params);
+        self.send(&response_of(id, outcome)).await;
     }
 
     async fn refuse(&self, id: Option<u64>) -> ControlFlow<End> {
@@ -347,6 +353,13 @@ fn accept_initialize(params: Value) -> Result<InitializeResult, RpcError> {
     })
 }
 
+fn response_of(id: u64, outcome: Result<Value, RpcError>) -> Response {
+    match outcome {
+        Ok(value) => Response::ok(id, value),
+        Err(err) => Response::err(Some(id), err),
+    }
+}
+
 fn invalid_request(id: Option<u64>, message: &str) -> Response {
     Response::err(id, RpcError::new(RpcError::INVALID_REQUEST, message))
 }
@@ -361,6 +374,8 @@ mod tests {
 
     use super::*;
     use crate::daemon::Options;
+    #[cfg(unix)]
+    use crate::daemon::tests::scratch_dir;
     use crate::daemon::tests::{FakeTailscale, connect_local, test_daemon, test_options};
 
     fn error_code(message: &Value) -> Option<i64> {
@@ -402,6 +417,39 @@ mod tests {
             json!({"min": MIN_REVISION, "max": REVISION})
         );
         assert_eq!(peer.receive().await, None);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn terminal_writes_arrive_in_the_order_sent() {
+        use base64::Engine;
+        use base64::engine::general_purpose::STANDARD;
+        use mino_proto::TerminalSize;
+
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let size = TerminalSize { cols: 80, rows: 24 };
+        let folder = scratch_dir();
+        let terminal = daemon.terminals.open("s1", &folder, size).await.unwrap();
+        let mut peer = connect_local(&daemon);
+        peer.initialize().await;
+        let topic = json!({"topic": {"terminal": terminal.id}});
+        let subscribed = peer.call(2, "subscribe", topic).await;
+        assert_eq!(subscribed["result"]["value"]["kind"], "snapshot");
+
+        for (offset, character) in "echo in-order-$((6 * 7))\n".chars().enumerate() {
+            let params = json!({"id": terminal.id, "data": character.to_string()});
+            let request = json!({"jsonrpc": "2.0", "id": 10 + offset, "method": "terminals/write", "params": params});
+            peer.send(&request.to_string()).await;
+        }
+        let mut seen = Vec::new();
+        while !String::from_utf8_lossy(&seen).contains("in-order-42") {
+            let message = peer.receive().await.unwrap();
+            let value = &message["params"]["value"];
+            if value["kind"] == "output" {
+                seen.extend(STANDARD.decode(value["data"].as_str().unwrap()).unwrap());
+            }
+        }
+        daemon.terminals.close_all();
     }
 
     #[tokio::test]
