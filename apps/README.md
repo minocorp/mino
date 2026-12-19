@@ -1,5 +1,6 @@
 # apps
 
-GUI clients. Each one connects to the daemon over the same protocol as the CLI.
+Native clients. Each one reaches the daemon through the shared Rust core in `crates/mino-mobile`.
 
-- `desktop/` — Tauri app (macOS, Windows, Linux). Develop with `bun run tauri:dev` from `apps/desktop`.
+- `ios/` — iPhone and iPad app. Generate the project with `mise run ios:generate`.
+- `macos/` — Mac app. Generate the project with `mise run macos:generate`.

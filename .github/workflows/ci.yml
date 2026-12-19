@@ -30,12 +30,10 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install_args: rust
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: mise run check:rust
 
-  web:
+  tokens:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -47,9 +45,7 @@ jobs:
         with:
           install_args: bun
       - run: bun install --frozen-lockfile
-      - run: bunx playwright install --with-deps chromium
-        working-directory: packages/ui
-      - run: mise run check:web
+      - run: mise run check:tokens
 
   ios:
     runs-on: xcode-27

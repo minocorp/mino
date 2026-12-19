@@ -46,12 +46,6 @@ export function withLightness(value: Oklch, lightness: number): Oklch {
   return { ...value, components: [round(lightness), chroma, hue] };
 }
 
-export function toCss(value: Oklch): string {
-  const [lightness, chroma, hue] = value.components.map(round);
-  const alpha = value.alpha === undefined ? "" : ` / ${round(value.alpha * 100)}%`;
-  return `oklch(${lightness} ${chroma} ${hue}${alpha})`;
-}
-
 export function toDisplayP3(value: Oklch): [number, number, number, number] {
   const mapped = toColor(value).toGamut({ space: "p3", method: "css" }).to("p3");
   const [red, green, blue] = mapped.coords.map((channel) => round(Math.min(1, Math.max(0, channel ?? 0))));

@@ -5,8 +5,6 @@ mod project;
 mod rpc;
 mod session;
 mod terminal;
-#[cfg(test)]
-mod typescript;
 
 pub use agent::{Agent, AgentCatalog, AgentsList, AgentsListParams, Model, SlashCommand};
 pub use connection::{

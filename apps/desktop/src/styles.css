@@ -1,7 +1,0 @@
-@import "@mino/ui/globals.css";
-
-@layer base {
-  html {
-    @apply overflow-hidden overscroll-none;
-  }
-}

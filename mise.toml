@@ -5,11 +5,7 @@ tuist = { version = "4.218.5", os = ["macos"] }
 swiftlint = { version = "0.65.1", os = ["macos"] }
 
 [tasks.check]
-depends = ["check:rust", "check:web"]
-
-[tasks.types]
-run = "cargo test -p mino-proto typescript"
-env = { UPDATE_TYPES = "1" }
+depends = ["check:rust", "check:tokens"]
 
 [tasks.tokens]
 run = "bun run --filter @mino/tokens build"
@@ -37,10 +33,9 @@ run = [
   "cargo test --workspace --locked",
 ]
 
-[tasks."check:web"]
+[tasks."check:tokens"]
 run = [
-  "bun run --filter '*' typecheck",
-  "bun run --filter '*' test",
+  "bun run --filter @mino/tokens typecheck",
   "bun run --filter @mino/tokens check",
 ]
 
