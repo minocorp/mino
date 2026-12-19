@@ -1,3 +1,5 @@
+export const METHOD_NOT_FOUND = -32601;
+
 export type RpcError = {
   code: number;
   message: string;
@@ -26,6 +28,10 @@ export class ClientError extends Error {
   static from(error: RpcError): ClientError {
     return new ClientError(error.message, error.code, error.data);
   }
+}
+
+export function isUnknownMethod(error: unknown): boolean {
+  return error instanceof ClientError && error.code === METHOD_NOT_FOUND;
 }
 
 export function parseRecord(text: string): Record<string, unknown> | null {

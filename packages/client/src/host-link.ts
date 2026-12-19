@@ -25,6 +25,8 @@ import {
   type SettingsChange,
   type Status,
   type TailscaleStatus,
+  type Terminal,
+  type TerminalSize,
   type Topic,
   type UndoScope,
   type UploadsAddParams,
@@ -197,6 +199,30 @@ export class HostLink {
 
   changes(id: string, turn: number): Promise<FileDiff[]> {
     return this.request("sessions/changes", { id, turn });
+  }
+
+  uncommitted(id: string): Promise<FileDiff[]> {
+    return this.request("sessions/uncommitted", { id });
+  }
+
+  terminals(session: string): Promise<Terminal[]> {
+    return this.request("terminals/list", { session });
+  }
+
+  openTerminal(session: string, size: TerminalSize): Promise<Terminal> {
+    return this.request("terminals/open", { session, size });
+  }
+
+  writeTerminal(id: string, data: string): Promise<null> {
+    return this.request("terminals/write", { id, data });
+  }
+
+  resizeTerminal(id: string, size: TerminalSize): Promise<null> {
+    return this.request("terminals/resize", { id, size });
+  }
+
+  closeTerminal(id: string): Promise<null> {
+    return this.request("terminals/close", { id });
   }
 
   history(id: string, before: number): Promise<History> {
