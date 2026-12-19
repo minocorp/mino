@@ -1,0 +1,428 @@
+use std::collections::{BTreeMap, HashSet};
+
+use mino_proto::{
+    Action, Draft, Entry, EntryBody, FileChange, Outcome, Question, Step, StepStatus, Turn,
+};
+
+use crate::transcript::{Changed, Transcript};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TurnOutline {
+    pub id: u64,
+    pub started_at_ms: u64,
+    pub rows: Vec<Row>,
+    pub waiting: Vec<Message>,
+    pub running: Option<StepRow>,
+    pub question: Option<OpenQuestion>,
+    pub ending: Option<Ending>,
+    pub shows_stopped: bool,
+    pub changes: Vec<FileChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Row {
+    Message {
+        message: Message,
+        opens_turn: bool,
+    },
+    Text {
+        id: u64,
+        text: String,
+    },
+    Steps {
+        id: u64,
+        groups: Vec<StepGroup>,
+    },
+    Asked {
+        id: u64,
+        answered: Vec<Asked>,
+    },
+    Work {
+        id: u64,
+        label: WorkLabel,
+        blocks: Vec<WorkBlock>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorkBlock {
+    Text { id: u64, text: String },
+    Steps { id: u64, groups: Vec<StepGroup> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StepGroup {
+    Single { step: StepRow },
+    Looked { id: u64, steps: Vec<StepRow> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepRow {
+    pub id: u64,
+    pub step: Step,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Message {
+    pub id: u64,
+    pub draft: Draft,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    pub question: String,
+    pub answer: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenQuestion {
+    pub entry: u64,
+    pub questions: Vec<Question>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorkLabel {
+    Summary { summary: StepSummary },
+    Worked { duration_ms: u64 },
+    Stopped,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StepSummary {
+    pub edited: u32,
+    pub ran: u32,
+    pub read: u32,
+    pub searched: u32,
+    pub browsed: u32,
+    pub used: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ending {
+    Done { duration_ms: u64 },
+    Stopped,
+    Failed { message: String },
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OutlineChange {
+    pub turns: Vec<TurnOutline>,
+    pub removed: Vec<u64>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Outline {
+    turns: BTreeMap<u64, TurnOutline>,
+}
+
+impl Outline {
+    pub fn update(&mut self, transcript: &Transcript, changed: &Changed) -> OutlineChange {
+        let ids: Vec<u64> = match changed {
+            Changed::All => {
+                let mut ids: Vec<u64> = transcript.entries.iter().map(|entry| entry.turn).collect();
+                ids.extend(self.turns.keys());
+                ids.sort_unstable();
+                ids.dedup();
+                ids
+            }
+            Changed::Turns(ids) => ids.iter().copied().collect(),
+        };
+        let mut change = OutlineChange::default();
+        for id in ids {
+            let entries: Vec<&Entry> = transcript
+                .entries
+                .iter()
+                .filter(|entry| entry.turn == id)
+                .collect();
+            if entries.is_empty() {
+                if self.turns.remove(&id).is_some() {
+                    change.removed.push(id);
+                }
+                continue;
+            }
+            let turn = transcript
+                .turns
+                .binary_search_by_key(&id, |turn| turn.id)
+                .ok()
+                .map(|index| &transcript.turns[index]);
+            let outlined = outline_turn(id, &entries, turn);
+            if self.turns.get(&id) != Some(&outlined) {
+                self.turns.insert(id, outlined.clone());
+                change.turns.push(outlined);
+            }
+        }
+        change
+    }
+
+    pub fn turns(&self) -> impl Iterator<Item = &TurnOutline> {
+        self.turns.values()
+    }
+}
+
+pub fn summary_of<'a>(steps: impl IntoIterator<Item = &'a Step>) -> StepSummary {
+    let mut summary = StepSummary::default();
+    let mut targets: HashSet<(Action, &str)> = HashSet::new();
+    for step in steps {
+        let is_new = targets.insert((step.action, step.target.as_str()));
+        let count = match step.action {
+            Action::Edit if is_new => &mut summary.edited,
+            Action::Read if is_new => &mut summary.read,
+            Action::Use if is_new => &mut summary.used,
+            Action::Run => &mut summary.ran,
+            Action::Search => &mut summary.searched,
+            Action::Browse => &mut summary.browsed,
+            Action::Edit | Action::Read | Action::Use => continue,
+        };
+        *count += 1;
+    }
+    summary
+}
+
+#[derive(Debug)]
+struct Section<'a> {
+    opening: Option<&'a Entry>,
+    work: Vec<&'a Entry>,
+}
+
+fn outline_turn(id: u64, entries: &[&Entry], turn: Option<&Turn>) -> TurnOutline {
+    let (waiting, rest): (Vec<&Entry>, Vec<&Entry>) =
+        entries.iter().copied().partition(|entry| is_waiting(entry));
+    let sections = sections_of(&rest);
+    let last = sections.len().saturating_sub(1);
+    let mut rows = Vec::new();
+    for (index, section) in sections.iter().enumerate() {
+        rows.extend(opening_rows(section.opening, index == 0));
+        if index == last {
+            rows.extend(last_rows(&section.work, turn));
+        } else {
+            rows.extend(folded_rows(&section.work, None));
+        }
+    }
+    let ending = turn.and_then(ending_of);
+    let has_work = rows.iter().any(|row| matches!(row, Row::Work { .. }));
+    TurnOutline {
+        id,
+        started_at_ms: turn.map_or(0, |turn| turn.started_at_ms),
+        running: sections
+            .last()
+            .and_then(|section| running_of(&section.work)),
+        question: entries.iter().rev().find_map(|entry| open_question(entry)),
+        shows_stopped: ending == Some(Ending::Stopped) && !has_work,
+        changes: turn.map_or_else(Vec::new, |turn| turn.changes.clone()),
+        waiting: waiting.into_iter().filter_map(message_of).collect(),
+        ending,
+        rows,
+    }
+}
+
+fn sections_of<'a>(entries: &[&'a Entry]) -> Vec<Section<'a>> {
+    let mut sections: Vec<Section<'a>> = Vec::new();
+    for entry in entries {
+        let opens = matches!(
+            entry.body,
+            EntryBody::Message { .. } | EntryBody::Question { .. }
+        );
+        match sections.last_mut() {
+            Some(section) if !opens => section.work.push(entry),
+            _ if opens => sections.push(Section {
+                opening: Some(entry),
+                work: Vec::new(),
+            }),
+            _ => sections.push(Section {
+                opening: None,
+                work: vec![entry],
+            }),
+        }
+    }
+    sections
+}
+
+fn opening_rows(opening: Option<&Entry>, opens_turn: bool) -> Vec<Row> {
+    let Some(entry) = opening else {
+        return Vec::new();
+    };
+    match &entry.body {
+        EntryBody::Message { draft, .. } => vec![Row::Message {
+            message: Message {
+                id: entry.id,
+                draft: draft.clone(),
+            },
+            opens_turn,
+        }],
+        EntryBody::Question {
+            questions,
+            answers,
+            is_open: false,
+        } => vec![Row::Asked {
+            id: entry.id,
+            answered: questions
+                .iter()
+                .enumerate()
+                .map(|(index, question)| Asked {
+                    question: question.text.clone(),
+                    answer: answers
+                        .get(index)
+                        .filter(|answer| !answer.is_empty())
+                        .cloned(),
+                })
+                .collect(),
+        }],
+        EntryBody::Question { .. } | EntryBody::Text { .. } | EntryBody::Step { .. } => Vec::new(),
+    }
+}
+
+fn last_rows(work: &[&Entry], turn: Option<&Turn>) -> Vec<Row> {
+    let Some(end) = turn.and_then(|turn| turn.end.as_ref()) else {
+        let settled: Vec<&Entry> = work
+            .iter()
+            .copied()
+            .filter(|entry| !is_running(entry))
+            .collect();
+        return rows_of(blocks_of(&settled));
+    };
+    let label = match &end.outcome {
+        Outcome::Stopped => WorkLabel::Stopped,
+        Outcome::Done | Outcome::Failed { .. } => WorkLabel::Worked {
+            duration_ms: end
+                .at_ms
+                .saturating_sub(turn.map_or(end.at_ms, |turn| turn.started_at_ms)),
+        },
+    };
+    folded_rows(work, Some(label))
+}
+
+fn folded_rows(work: &[&Entry], label: Option<WorkLabel>) -> Vec<Row> {
+    let Some(last_step) = work.iter().rposition(|entry| step_of(entry).is_some()) else {
+        return rows_of(blocks_of(work));
+    };
+    let (folded, after) = work.split_at(last_step + 1);
+    let label = label.unwrap_or_else(|| WorkLabel::Summary {
+        summary: summary_of(folded.iter().filter_map(|entry| step_of(entry))),
+    });
+    let mut rows = vec![Row::Work {
+        id: folded[0].id,
+        label,
+        blocks: blocks_of(folded),
+    }];
+    rows.extend(rows_of(blocks_of(after)));
+    rows
+}
+
+fn blocks_of(work: &[&Entry]) -> Vec<WorkBlock> {
+    let mut blocks = Vec::new();
+    let mut steps: Vec<StepRow> = Vec::new();
+    for entry in work {
+        if let Some(step) = step_of(entry) {
+            steps.push(StepRow {
+                id: entry.id,
+                step: step.clone(),
+            });
+        } else if let EntryBody::Text { text } = &entry.body {
+            flush_steps(&mut blocks, &mut steps);
+            blocks.push(WorkBlock::Text {
+                id: entry.id,
+                text: text.clone(),
+            });
+        }
+    }
+    flush_steps(&mut blocks, &mut steps);
+    blocks
+}
+
+fn flush_steps(blocks: &mut Vec<WorkBlock>, steps: &mut Vec<StepRow>) {
+    let Some(first) = steps.first() else {
+        return;
+    };
+    blocks.push(WorkBlock::Steps {
+        id: first.id,
+        groups: groups_of(std::mem::take(steps)),
+    });
+}
+
+fn groups_of(steps: Vec<StepRow>) -> Vec<StepGroup> {
+    let mut groups: Vec<StepGroup> = Vec::new();
+    for row in steps {
+        let looks = matches!(row.step.action, Action::Read | Action::Search);
+        match groups.last_mut() {
+            Some(StepGroup::Looked { steps, .. }) if looks => steps.push(row),
+            _ if looks => groups.push(StepGroup::Looked {
+                id: row.id,
+                steps: vec![row],
+            }),
+            _ => groups.push(StepGroup::Single { step: row }),
+        }
+    }
+    groups
+}
+
+fn rows_of(blocks: Vec<WorkBlock>) -> Vec<Row> {
+    blocks
+        .into_iter()
+        .map(|block| match block {
+            WorkBlock::Text { id, text } => Row::Text { id, text },
+            WorkBlock::Steps { id, groups } => Row::Steps { id, groups },
+        })
+        .collect()
+}
+
+fn ending_of(turn: &Turn) -> Option<Ending> {
+    let end = turn.end.as_ref()?;
+    Some(match &end.outcome {
+        Outcome::Done => Ending::Done {
+            duration_ms: end.at_ms.saturating_sub(turn.started_at_ms),
+        },
+        Outcome::Stopped => Ending::Stopped,
+        Outcome::Failed { message } => Ending::Failed {
+            message: message.clone(),
+        },
+    })
+}
+
+fn running_of(work: &[&Entry]) -> Option<StepRow> {
+    work.iter().rev().find_map(|entry| match step_of(entry) {
+        Some(step) if step.status == StepStatus::Running => Some(StepRow {
+            id: entry.id,
+            step: step.clone(),
+        }),
+        _ => None,
+    })
+}
+
+fn open_question(entry: &Entry) -> Option<OpenQuestion> {
+    match &entry.body {
+        EntryBody::Question {
+            questions,
+            is_open: true,
+            ..
+        } => Some(OpenQuestion {
+            entry: entry.id,
+            questions: questions.clone(),
+        }),
+        _ => None,
+    }
+}
+
+fn message_of(entry: &Entry) -> Option<Message> {
+    match &entry.body {
+        EntryBody::Message { draft, .. } => Some(Message {
+            id: entry.id,
+            draft: draft.clone(),
+        }),
+        _ => None,
+    }
+}
+
+fn step_of(entry: &Entry) -> Option<&Step> {
+    match &entry.body {
+        EntryBody::Step { step } => Some(step),
+        _ => None,
+    }
+}
+
+fn is_running(entry: &Entry) -> bool {
+    step_of(entry).is_some_and(|step| step.status == StepStatus::Running)
+}
+
+fn is_waiting(entry: &Entry) -> bool {
+    matches!(entry.body, EntryBody::Message { is_read: false, .. })
+}

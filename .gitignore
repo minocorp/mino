@@ -11,8 +11,8 @@ apps/ios/*.xcworkspace
 apps/ios/Derived
 apps/ios/Packages/*/.build
 apps/ios/Packages/*/.swiftpm
-apps/ios/Packages/MinoMobile/MinoMobileFFI.xcframework
-apps/ios/Packages/MinoMobile/Sources/MinoMobile/Generated
+apps/ios/Packages/MinoCore/MinoCoreFFI.xcframework
+apps/ios/Packages/MinoCore/Sources/MinoCore/Generated
 xcuserdata/
 
 *storybook.log

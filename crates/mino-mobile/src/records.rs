@@ -1,0 +1,304 @@
+use mino_client::{
+    Asked, Attention, Ending, InboxItem, InboxSection, LinkState, Message, OpenQuestion, Row,
+    StepGroup, StepRow, StepSummary, TurnOutline, WorkBlock, WorkLabel,
+};
+use mino_proto::{
+    Action, Agent, AgentCatalog, Attachment, Checkout, Draft, FileChange, Model, ModelChoice,
+    Project, Question, QuestionOption, Session, SessionStatus, SlashCommand, Step, StepStatus,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Home {
+    pub computers: Vec<Computer>,
+    pub sections: Vec<InboxSection>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Computer {
+    pub id: String,
+    pub name: String,
+    pub os: Option<String>,
+    pub is_local: bool,
+    pub state: LinkState,
+    pub seen_at_ms: u64,
+    pub working: u32,
+    pub projects: Vec<Project>,
+    pub agents: Vec<AgentCatalog>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TranscriptUpdate {
+    pub turns: Vec<TurnOutline>,
+    pub removed: Vec<u64>,
+    pub has_earlier: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StartRequest {
+    pub project: Option<String>,
+    pub checkout: Checkout,
+    pub choice: ModelChoice,
+    pub draft: Draft,
+}
+
+#[uniffi::remote(Enum)]
+pub enum LinkState {
+    Connecting,
+    Connected,
+    Offline,
+    NotOwner,
+    Outdated,
+}
+
+#[uniffi::remote(Enum)]
+pub enum Attention {
+    NeedsYou,
+    Working,
+    Idle,
+}
+
+#[uniffi::remote(Record)]
+pub struct InboxSection {
+    pub attention: Attention,
+    pub items: Vec<InboxItem>,
+}
+
+#[uniffi::remote(Record)]
+pub struct InboxItem {
+    pub host: String,
+    pub host_name: String,
+    pub is_offline: bool,
+    pub project: Option<String>,
+    pub session: Session,
+}
+
+#[uniffi::remote(Record)]
+pub struct Session {
+    pub id: String,
+    pub title: String,
+    pub choice: ModelChoice,
+    pub project: Option<String>,
+    pub worktree_branch: Option<String>,
+    pub status: SessionStatus,
+    pub is_unread: bool,
+    pub updated_at_ms: u64,
+    pub working_since_ms: Option<u64>,
+}
+
+#[uniffi::remote(Enum)]
+pub enum SessionStatus {
+    Idle,
+    Working,
+    Question,
+    Failed,
+}
+
+#[uniffi::remote(Record)]
+pub struct ModelChoice {
+    pub agent: Agent,
+    pub model: String,
+    pub effort: Option<String>,
+}
+
+#[uniffi::remote(Enum)]
+pub enum Agent {
+    Claude,
+    Codex,
+}
+
+#[uniffi::remote(Record)]
+pub struct AgentCatalog {
+    pub agent: Agent,
+    pub name: String,
+    pub models: Vec<Model>,
+    pub commands: Vec<SlashCommand>,
+    pub error: Option<String>,
+}
+
+#[uniffi::remote(Record)]
+pub struct Model {
+    pub id: String,
+    pub name: String,
+    pub efforts: Vec<String>,
+    pub default_effort: Option<String>,
+    pub is_default: bool,
+}
+
+#[uniffi::remote(Record)]
+pub struct SlashCommand {
+    pub name: String,
+    pub description: String,
+}
+
+#[uniffi::remote(Record)]
+pub struct Project {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub branch: Option<String>,
+}
+
+#[uniffi::remote(Enum)]
+pub enum Checkout {
+    Current,
+    Branch { name: String },
+    Worktree,
+}
+
+#[uniffi::remote(Record)]
+pub struct Draft {
+    pub text: String,
+    pub attachments: Vec<Attachment>,
+}
+
+#[uniffi::remote(Record)]
+pub struct Attachment {
+    pub id: String,
+    pub name: String,
+    pub media_type: String,
+}
+
+#[uniffi::remote(Record)]
+pub struct FileChange {
+    pub path: String,
+    pub added: u32,
+    pub removed: u32,
+}
+
+#[uniffi::remote(Record)]
+pub struct Step {
+    pub action: Action,
+    pub target: String,
+    pub status: StepStatus,
+    pub added: u32,
+    pub removed: u32,
+}
+
+#[uniffi::remote(Enum)]
+pub enum Action {
+    Run,
+    Read,
+    Edit,
+    Search,
+    Browse,
+    Use,
+}
+
+#[uniffi::remote(Enum)]
+pub enum StepStatus {
+    Running,
+    Done,
+    Failed,
+    Stopped,
+}
+
+#[uniffi::remote(Record)]
+pub struct Question {
+    pub text: String,
+    pub options: Vec<QuestionOption>,
+    pub is_multiple: bool,
+}
+
+#[uniffi::remote(Record)]
+pub struct QuestionOption {
+    pub label: String,
+    pub description: String,
+}
+
+#[uniffi::remote(Record)]
+pub struct TurnOutline {
+    pub id: u64,
+    pub started_at_ms: u64,
+    pub rows: Vec<Row>,
+    pub waiting: Vec<Message>,
+    pub running: Option<StepRow>,
+    pub question: Option<OpenQuestion>,
+    pub ending: Option<Ending>,
+    pub shows_stopped: bool,
+    pub changes: Vec<FileChange>,
+}
+
+#[uniffi::remote(Enum)]
+pub enum Row {
+    Message {
+        message: Message,
+        opens_turn: bool,
+    },
+    Text {
+        id: u64,
+        text: String,
+    },
+    Steps {
+        id: u64,
+        groups: Vec<StepGroup>,
+    },
+    Asked {
+        id: u64,
+        answered: Vec<Asked>,
+    },
+    Work {
+        id: u64,
+        label: WorkLabel,
+        blocks: Vec<WorkBlock>,
+    },
+}
+
+#[uniffi::remote(Enum)]
+pub enum WorkBlock {
+    Text { id: u64, text: String },
+    Steps { id: u64, groups: Vec<StepGroup> },
+}
+
+#[uniffi::remote(Enum)]
+pub enum StepGroup {
+    Single { step: StepRow },
+    Looked { id: u64, steps: Vec<StepRow> },
+}
+
+#[uniffi::remote(Record)]
+pub struct StepRow {
+    pub id: u64,
+    pub step: Step,
+}
+
+#[uniffi::remote(Record)]
+pub struct Message {
+    pub id: u64,
+    pub draft: Draft,
+}
+
+#[uniffi::remote(Record)]
+pub struct Asked {
+    pub question: String,
+    pub answer: Option<String>,
+}
+
+#[uniffi::remote(Record)]
+pub struct OpenQuestion {
+    pub entry: u64,
+    pub questions: Vec<Question>,
+}
+
+#[uniffi::remote(Enum)]
+pub enum WorkLabel {
+    Summary { summary: StepSummary },
+    Worked { duration_ms: u64 },
+    Stopped,
+}
+
+#[uniffi::remote(Record)]
+pub struct StepSummary {
+    pub edited: u32,
+    pub ran: u32,
+    pub read: u32,
+    pub searched: u32,
+    pub browsed: u32,
+    pub used: u32,
+}
+
+#[uniffi::remote(Enum)]
+pub enum Ending {
+    Done { duration_ms: u64 },
+    Stopped,
+    Failed { message: String },
+}

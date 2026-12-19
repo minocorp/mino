@@ -31,6 +31,15 @@ public enum MinoColorToken: String, CaseIterable, Sendable {
     case chart3
     case chart4
     case chart5
+    case syntaxKeyword
+    case syntaxString
+    case syntaxComment
+    case syntaxConstant
+    case syntaxFunction
+    case syntaxType
+    case syntaxTag
+    case syntaxInserted
+    case syntaxDeleted
     case sidebar
     case sidebarForeground
     case sidebarPrimary
@@ -76,6 +85,15 @@ public struct MinoColors: Sendable {
     public var chart3: Color { MinoColorToken.chart3.color }
     public var chart4: Color { MinoColorToken.chart4.color }
     public var chart5: Color { MinoColorToken.chart5.color }
+    public var syntaxKeyword: Color { MinoColorToken.syntaxKeyword.color }
+    public var syntaxString: Color { MinoColorToken.syntaxString.color }
+    public var syntaxComment: Color { MinoColorToken.syntaxComment.color }
+    public var syntaxConstant: Color { MinoColorToken.syntaxConstant.color }
+    public var syntaxFunction: Color { MinoColorToken.syntaxFunction.color }
+    public var syntaxType: Color { MinoColorToken.syntaxType.color }
+    public var syntaxTag: Color { MinoColorToken.syntaxTag.color }
+    public var syntaxInserted: Color { MinoColorToken.syntaxInserted.color }
+    public var syntaxDeleted: Color { MinoColorToken.syntaxDeleted.color }
     public var sidebar: Color { MinoColorToken.sidebar.color }
     public var sidebarForeground: Color { MinoColorToken.sidebarForeground.color }
     public var sidebarPrimary: Color { MinoColorToken.sidebarPrimary.color }

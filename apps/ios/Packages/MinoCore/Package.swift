@@ -2,16 +2,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "MinoMobile",
+    name: "MinoCore",
     platforms: [.iOS(.v26)],
     products: [
-        .library(name: "MinoMobile", targets: ["MinoMobile"])
+        .library(name: "MinoCore", targets: ["MinoCore"])
     ],
     targets: [
-        .binaryTarget(name: "MinoMobileFFI", path: "MinoMobileFFI.xcframework"),
+        .binaryTarget(name: "MinoCoreFFI", path: "MinoCoreFFI.xcframework"),
         .target(
-            name: "MinoMobile",
-            dependencies: ["MinoMobileFFI"],
+            name: "MinoCore",
+            dependencies: ["MinoCoreFFI"],
             swiftSettings: [
                 .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
                 .enableUpcomingFeature("InferIsolatedConformances"),
