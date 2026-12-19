@@ -340,11 +340,19 @@ pub fn core_version() -> String {
 }
 
 impl Core {
-    fn link(&self, host: &str) -> Result<Arc<Link>, CoreError> {
+    pub(crate) fn link(&self, host: &str) -> Result<Arc<Link>, CoreError> {
         self.hosts.link(host).ok_or(CoreError::UnknownComputer)
     }
 
-    async fn request<M>(&self, host: &str, params: M::Params) -> Result<M::Output, CoreError>
+    pub(crate) fn handle(&self) -> &Handle {
+        self.runtime.handle()
+    }
+
+    pub(crate) async fn request<M>(
+        &self,
+        host: &str,
+        params: M::Params,
+    ) -> Result<M::Output, CoreError>
     where
         M: Method + 'static,
         M::Params: Send + Sync + 'static,

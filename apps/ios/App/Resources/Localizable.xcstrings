@@ -926,6 +926,23 @@
         }
       }
     },
+    "errorUnsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update mino on the computer to use this."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기능을 쓰려면 컴퓨터의 mino를 업데이트하세요."
+          }
+        }
+      }
+    },
     "linesAdded": {
       "extractionState": "manual",
       "localizations": {

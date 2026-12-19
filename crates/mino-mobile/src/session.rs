@@ -10,8 +10,8 @@ use mino_client::{Changed, Link, Outline, Subscription, Transcript};
 use mino_proto::{
     Draft, Method, ModelChoice, SessionParams, SessionsAnswer, SessionsAnswerParams,
     SessionsChanges, SessionsChangesParams, SessionsHistory, SessionsHistoryParams, SessionsRead,
-    SessionsSend, SessionsSendParams, SessionsStep, SessionsStepParams, SessionsStop, SessionsUndo,
-    SessionsUndoParams, Topic, TranscriptEvent, UndoScope,
+    SessionsSend, SessionsSendParams, SessionsStep, SessionsStepParams, SessionsStop,
+    SessionsUncommitted, SessionsUndo, SessionsUndoParams, Topic, TranscriptEvent, UndoScope,
 };
 
 use crate::diff::{self, DiffFile};
@@ -137,6 +137,18 @@ impl SessionLink {
         };
         run(&self.runtime, async move {
             let diffs = link.request::<SessionsChanges>(&params).await?;
+            Ok(diffs.into_iter().map(diff::file_of).collect())
+        })
+        .await
+    }
+
+    pub async fn uncommitted(&self) -> Result<Vec<DiffFile>, CoreError> {
+        let link = Arc::clone(&self.link);
+        let params = SessionParams {
+            id: self.id.clone(),
+        };
+        run(&self.runtime, async move {
+            let diffs = link.request::<SessionsUncommitted>(&params).await?;
             Ok(diffs.into_iter().map(diff::file_of).collect())
         })
         .await

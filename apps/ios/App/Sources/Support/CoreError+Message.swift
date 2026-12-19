@@ -9,6 +9,8 @@ extension CoreError {
             String(localized: .errorNotOwner)
         case .Outdated:
             String(localized: .errorOutdated)
+        case .Unsupported:
+            String(localized: .errorUnsupported)
         case .TimedOut:
             String(localized: .errorTimedOut)
         case .UnknownComputer:

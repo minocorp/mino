@@ -6,6 +6,7 @@ mod machine;
 mod markdown;
 mod records;
 mod session;
+mod terminal;
 
 pub use diff::{DiffFile, DiffHunk, DiffKind, DiffLine, DiffSpan};
 pub use engine::{Core, CoreConfig, HomeListener, LocalDaemon, Watch, core_version};
@@ -18,5 +19,6 @@ pub use markdown::{
 };
 pub use records::{Computer, Home, StartRequest, TranscriptUpdate};
 pub use session::{SessionLink, SessionListener};
+pub use terminal::{TerminalLink, TerminalListener};
 
 uniffi::setup_scaffolding!();

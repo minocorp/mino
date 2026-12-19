@@ -14,6 +14,14 @@ public struct SessionID: Hashable, Sendable {
     }
 }
 
+public struct TerminalID: Hashable, Sendable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
 public struct SessionRef: Hashable, Sendable {
     public let computer: ComputerID
     public let session: SessionID

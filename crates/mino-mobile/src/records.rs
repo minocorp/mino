@@ -6,7 +6,7 @@ use mino_proto::{
     Action, Agent, AgentCatalog, Attachment, Checkout, Deleted, Draft, FileChange, FileMatch,
     FilesRoot, Folder, MachineSettings, Model, ModelChoice, Project, Question, QuestionOption,
     Session, SessionStatus, SettingsChange, SlashCommand, Step, StepStatus, Subfolder,
-    TailscaleState, UndoScope,
+    TailscaleState, Terminal, UndoScope,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -93,6 +93,13 @@ pub enum SessionStatus {
     Working,
     Question,
     Failed,
+}
+
+#[uniffi::remote(Record)]
+pub struct Terminal {
+    pub id: String,
+    pub session: String,
+    pub number: u32,
 }
 
 #[uniffi::remote(Record)]

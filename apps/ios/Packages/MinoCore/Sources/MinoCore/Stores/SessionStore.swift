@@ -48,6 +48,10 @@ public struct SessionStore: Sendable {
         try await CoreCall.run { try await link.changes(turn: turn) }
     }
 
+    public func uncommitted() async throws(CoreError) -> [DiffFile] {
+        try await CoreCall.run { try await link.uncommitted() }
+    }
+
     public func output(of entry: UInt64) async throws(CoreError) -> String {
         try await CoreCall.run { try await link.stepOutput(entry: entry) }
     }
