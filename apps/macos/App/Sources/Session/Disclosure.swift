@@ -27,7 +27,7 @@ struct Disclosure<Label: View, Content: View>: View {
                 }
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.flat)
             .onHover { isHovered = $0 }
             if isOpen {
                 content()

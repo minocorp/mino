@@ -49,7 +49,7 @@ struct ComposerToolbar: View {
         .frame(height: Self.height)
     }
 
-    private static let height: CGFloat = 36
+    private static let height: CGFloat = 38
 }
 
 struct SendButton: View {
@@ -64,11 +64,8 @@ struct SendButton: View {
                 Image(systemName: "stop.fill")
                     .font(.system(size: Self.stopSize))
                     .frame(width: Self.side, height: Self.side)
-                    .foregroundStyle(.mino.background)
-                    .background(.mino.foreground, in: .circle)
-                    .contentShape(.circle)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.mino(.inverted, size: .icon, contour: .circle))
             .help(Text(.composerStop))
             .accessibilityLabel(Text(.composerStop))
         } else {
@@ -86,16 +83,16 @@ struct SendButton: View {
                 .background(canSend ? Color.mino.foreground : .mino.muted, in: .circle)
                 .contentShape(.circle)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.flat)
             .disabled(!canSend)
             .help(Text(.composerSend))
             .accessibilityLabel(Text(.composerSend))
         }
     }
 
-    private static let side: CGFloat = 26
-    private static let stopSize: CGFloat = 9
-    private static let arrowSize: CGFloat = 12
+    private static let side: CGFloat = 28
+    private static let stopSize: CGFloat = 9.5
+    private static let arrowSize: CGFloat = 12.5
     private static let spinnerSide: CGFloat = 12
 }
 
@@ -114,38 +111,51 @@ private struct PlusMenu: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Menu {
-            Group {
+        MenuTrigger(
+            id: "composer-plus-\(key)",
+            placement: .aboveLeading,
+            contour: .circle,
+            help: .composerAdd,
+        ) { isOpen in
+            Image(systemName: "plus")
+                .font(.system(size: Self.symbolSize, weight: .medium))
+                .foregroundStyle(isOpen ? Color.mino.foreground : .mino.mutedForeground)
+                .frame(width: Self.side, height: Self.side)
+        } content: {
+            VStack(alignment: .leading, spacing: 1) {
                 if canUpload {
-                    Button(.composerUpload, systemImage: "paperclip") {
+                    MenuItemButton(title: String(localized: .composerUpload)) {
                         pickFiles()
+                    } icon: {
+                        Image(systemName: "paperclip")
+                            .font(.system(size: Self.itemSymbol))
+                            .foregroundStyle(.mino.mutedForeground)
+                            .frame(width: Self.iconBox)
                     }
                 }
                 if canMention {
-                    Button(.composerMention, systemImage: "doc") {
+                    MenuItemButton(title: String(localized: .composerMention)) {
                         begin(.mention)
+                    } icon: {
+                        Image(systemName: "doc")
+                            .font(.system(size: Self.itemSymbol))
+                            .foregroundStyle(.mino.mutedForeground)
+                            .frame(width: Self.iconBox)
                     }
                 }
                 if canCommand {
-                    Button(.composerCommand, systemImage: "command.square") {
+                    MenuItemButton(title: String(localized: .composerCommand)) {
                         begin(.command)
+                    } icon: {
+                        Image(systemName: "command.square")
+                            .font(.system(size: Self.itemSymbol))
+                            .foregroundStyle(.mino.mutedForeground)
+                            .frame(width: Self.iconBox)
                     }
                 }
             }
-            .labelStyle(.titleAndIcon)
-            .tint(nil)
-        } label: {
-            Image(systemName: "plus")
-                .font(.system(size: Self.symbolSize, weight: .medium))
-                .frame(width: Layout.iconButton, height: Layout.iconButton)
+            .frame(width: Self.menuWidth)
         }
-        .menuStyle(.button)
-        .buttonStyle(.mino(.ghost, size: .icon, contour: .circle))
-        .menuIndicator(.hidden)
-        .foregroundStyle(.mino.mutedForeground)
-        .fixedSize()
-        .help(Text(.composerAdd))
-        .accessibilityLabel(Text(.composerAdd))
     }
 
     private func pickFiles() {
@@ -157,7 +167,11 @@ private struct PlusMenu: View {
         app.attach(.urls(panel.urls), to: key, host: host)
     }
 
-    private static let symbolSize: CGFloat = 13
+    private static let side: CGFloat = 28
+    private static let symbolSize: CGFloat = 13.5
+    private static let itemSymbol: CGFloat = 12
+    private static let iconBox: CGFloat = 16
+    private static let menuWidth: CGFloat = 204
 }
 
 struct SuggestionList: View {
@@ -199,47 +213,39 @@ struct SuggestionList: View {
     }
 
     private static let maxHeight: CGFloat = 200
-    private static let shadowOpacity = 0.16
-    private static let shadowRadius: CGFloat = 12
-    private static let shadowDrop: CGFloat = 4
+    private static let shadowOpacity = 0.2
+    private static let shadowRadius: CGFloat = 14
+    private static let shadowDrop: CGFloat = 5
 }
 
 private struct SuggestionRow: View {
     let suggestion: Suggestion
     let isActive: Bool
     let pick: () -> Void
-    @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: Space.small) {
-            if suggestion.kind != .command {
-                Image(systemName: suggestion.kind == .folder ? "folder" : "doc")
+        Button(action: pick) {
+            HStack(spacing: Space.small) {
+                if suggestion.kind != .command {
+                    Image(systemName: suggestion.kind == .folder ? "folder" : "doc")
+                        .foregroundStyle(.mino.mutedForeground)
+                        .frame(width: Self.icon)
+                }
+                Text(verbatim: suggestion.label)
+                    .lineLimit(1)
+                Text(verbatim: suggestion.note)
                     .foregroundStyle(.mino.mutedForeground)
-                    .frame(width: Self.icon)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
             }
-            Text(verbatim: suggestion.label)
-                .lineLimit(1)
-            Text(verbatim: suggestion.note)
-                .foregroundStyle(.mino.mutedForeground)
-                .lineLimit(1)
-            Spacer(minLength: 0)
+            .padding(.horizontal, Space.small)
+            .frame(height: Self.height)
         }
-        .padding(.horizontal, Space.small)
-        .frame(height: Self.height)
-        .background(fill, in: .rect(cornerRadius: Radius.medium))
-        .contentShape(.rect)
-        .onTapGesture(perform: pick)
-        .onHover { isHovered = $0 }
-    }
-
-    private var fill: Color {
-        if isActive {
-            return .mino.accent
-        }
-        return isHovered ? .mino.accent.opacity(Self.hoverOpacity) : .clear
+        .buttonStyle(
+            .surface(isSelected: isActive, cornerRadius: Radius.medium, fill: .mino.accent)
+        )
     }
 
     private static let height: CGFloat = 30
     private static let icon: CGFloat = 16
-    private static let hoverOpacity = 0.6
 }

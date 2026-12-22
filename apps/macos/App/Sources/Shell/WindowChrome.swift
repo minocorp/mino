@@ -71,10 +71,12 @@ final class ChromeView: NSView {
             container.frame = frame
         }
         let spacing = minimize.frame.minX - close.frame.minX
+        let superviewHeight = close.superview?.bounds.height ?? height
         for (index, button) in [close, minimize, zoom].enumerated() {
+            let y = ((superviewHeight - button.frame.height) / 2).rounded()
             let origin = NSPoint(
                 x: Layout.lightsLeft + CGFloat(index) * spacing,
-                y: button.frame.minY,
+                y: y,
             )
             if button.frame.origin != origin {
                 button.setFrameOrigin(origin)

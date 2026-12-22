@@ -19,7 +19,7 @@ struct SidebarView: View {
             SidebarFooter()
         }
         .padding(.horizontal, Space.small)
-        .padding(.top, Space.extraSmall)
+        .padding(.top, 2)
         .padding(.bottom, Space.small)
     }
 }
@@ -31,9 +31,9 @@ private struct SidebarFooter: View {
         SidebarButton(
             symbol: "gearshape",
             label: .sidebarSettings,
-            isCurrent: app.route == .settings,
+            isCurrent: app.settingsTab != nil,
         ) {
-            app.show(.settings)
+            app.openSettings(.computer)
         }
         .padding(.top, Space.extraSmall)
     }
@@ -44,38 +44,28 @@ struct SidebarButton: View {
     let label: LocalizedStringResource
     let isCurrent: Bool
     let action: () -> Void
-    @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.small) {
                 Image(systemName: symbol)
-                    .font(.system(size: Self.symbolSize, weight: .medium))
+                    .font(.system(size: Self.symbolSize))
                     .foregroundStyle(isCurrent ? Color.mino.foreground : .mino.mutedForeground)
                     .frame(width: Self.symbolBox)
                 Text(label)
-                    .foregroundStyle(isCurrent ? Color.mino.foreground : .mino.foreground)
+                    .foregroundStyle(.mino.foreground)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Space.small)
             .frame(height: Layout.rowHeight)
-            .background(fill, in: .rect(cornerRadius: Radius.medium))
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .buttonStyle(
+            .surface(isSelected: isCurrent, cornerRadius: Radius.medium, fill: .mino.sidebarAccent)
+        )
     }
 
-    private var fill: Color {
-        if isCurrent {
-            return .mino.sidebarAccent
-        }
-        return isHovered ? .mino.sidebarAccent.opacity(Self.hoverOpacity) : .clear
-    }
-
-    private static let symbolSize: CGFloat = 13
-    private static let symbolBox: CGFloat = 14
-    private static let hoverOpacity = 0.55
+    private static let symbolSize: CGFloat = 13.5
+    private static let symbolBox: CGFloat = 15
 }
 
 struct SidebarResizeEdge: View {

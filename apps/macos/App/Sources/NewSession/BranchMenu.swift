@@ -9,18 +9,12 @@ struct BranchMenu: View {
     let checkout: Checkout
     let choose: (Checkout) -> Void
     @Environment(AppModel.self) private var app
-    @State private var isOpen = false
     @State private var listed: [String] = []
 
     var body: some View {
-        Button {
-            isOpen.toggle()
-        } label: {
+        MenuTrigger(id: "place-branch", placement: .belowLeading, contour: .capsule) { _ in
             PlaceLabel(symbol: "arrow.triangle.branch", label: label)
-        }
-        .buttonStyle(.mino(.ghost, size: .icon))
-        .fixedSize()
-        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+        } content: {
             BranchList(
                 branches: branches,
                 current: current,
@@ -40,8 +34,8 @@ struct BranchMenu: View {
     }
 
     private func pick(_ next: Checkout) {
+        app.menus.close()
         choose(next)
-        isOpen = false
     }
 
     private var label: String {
@@ -80,49 +74,45 @@ private struct BranchList: View {
         let shown =
             query.isEmpty
             ? branches : branches.filter { $0.localizedCaseInsensitiveContains(query) }
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 1) {
             if branches.count > Self.searchOver {
                 TextField(text: $query, prompt: Text(.sidebarSearch)) {
                     Text(.branchSearch)
                 }
                 .textFieldStyle(.plain)
-                .padding(.horizontal, Space.medium)
-                .frame(height: Layout.controlHeight + Space.extraSmall)
-                Divider()
+                .padding(.horizontal, Space.small + 1)
+                .frame(height: Self.searchHeight)
+                MenuDivider()
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 1) {
                     if working > 0 {
                         Text(.branchWorking(working))
                             .font(.mino.caption)
                             .foregroundStyle(.mino.mutedForeground)
-                            .padding(.horizontal, Space.small)
-                            .padding(.top, Space.small + 2)
-                            .padding(.bottom, Space.extraSmall)
+                            .padding(.horizontal, Space.small + 1)
+                            .padding(.vertical, Space.extraSmall)
                     }
                     if shown.isEmpty {
                         Text(.branchNone)
                             .foregroundStyle(.mino.mutedForeground)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, Space.large)
+                            .padding(.vertical, Space.medium)
                     }
                     ForEach(shown, id: \.self) { branch in
-                        BranchRow(name: branch, isChosen: isChosen(branch)) {
+                        MenuItemButton(verbatim: branch, isChecked: isChosen(branch)) {
                             choose(branch == current ? .current : .branch(name: branch))
                         }
                         .disabled(working > 0 && branch != current)
                     }
                 }
-                .padding(Space.extraSmall)
             }
             .frame(maxHeight: Self.listHeight)
             .fixedSize(horizontal: false, vertical: true)
-            Divider()
-            BranchRow(name: String(localized: .branchNewWorktree), isChosen: checkout == .worktree)
-            {
+            MenuDivider()
+            MenuItemButton(.branchNewWorktree, isChecked: checkout == .worktree) {
                 choose(.worktree)
             }
-            .padding(Space.extraSmall)
         }
         .frame(width: Self.width)
     }
@@ -139,27 +129,7 @@ private struct BranchList: View {
     }
 
     private static let searchOver = 7
-    private static let width: CGFloat = 240
-    private static let listHeight: CGFloat = 300
-}
-
-private struct BranchRow: View {
-    let name: String
-    let isChosen: Bool
-    let choose: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        ListButton(action: choose) {
-            Text(verbatim: name)
-                .lineLimit(1)
-            Spacer(minLength: Space.small)
-            if isChosen {
-                Image(systemName: "checkmark")
-            }
-        }
-        .opacity(isEnabled ? 1 : Self.disabledOpacity)
-    }
-
-    private static let disabledOpacity = 0.5
+    private static let searchHeight: CGFloat = 30
+    private static let width: CGFloat = 236
+    private static let listHeight: CGFloat = 260
 }

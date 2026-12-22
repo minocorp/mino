@@ -112,22 +112,31 @@ struct UndoButton: View {
                 undo.model.undo(undo.turn, scope: .messages)
             }
         } else {
-            Menu {
-                UndoItems(undo: undo)
-            } label: {
+            MenuTrigger(
+                id: "undo-\(undo.turn)",
+                placement: .belowTrailing,
+                contour: .circle,
+                help: .undoFromHere,
+            ) { isOpen in
                 Image(systemName: "arrow.uturn.backward")
                     .font(.system(size: CopyButton.defaultSide / 2))
+                    .foregroundStyle(isOpen ? Color.mino.foreground : .mino.mutedForeground)
                     .frame(width: CopyButton.defaultSide, height: CopyButton.defaultSide)
+            } content: {
+                VStack(alignment: .leading, spacing: 1) {
+                    MenuItemButton(.undoEverything, note: String(localized: .fileCount(files))) {
+                        undo.model.undo(undo.turn, scope: .everything)
+                    }
+                    MenuItemButton(.undoMessages) {
+                        undo.model.undo(undo.turn, scope: .messages)
+                    }
+                }
+                .frame(width: Self.menuWidth)
             }
-            .menuStyle(.button)
-            .buttonStyle(.mino(.ghost, size: .icon, contour: .circle))
-            .menuIndicator(.hidden)
-            .foregroundStyle(.mino.mutedForeground)
-            .fixedSize()
-            .help(Text(.undoFromHere))
-            .accessibilityLabel(Text(.undoFromHere))
         }
     }
+
+    private static let menuWidth: CGFloat = 224
 }
 
 struct UndoItems: View {

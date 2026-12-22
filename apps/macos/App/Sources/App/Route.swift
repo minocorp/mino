@@ -3,7 +3,6 @@ import MinoCore
 enum Route: Hashable {
     case newSession
     case session(SessionRef)
-    case settings
 
     init(stored: StoredRoute?) {
         guard let stored else {
@@ -11,10 +10,8 @@ enum Route: Hashable {
             return
         }
         switch stored.kind {
-        case .newSession:
+        case .newSession, .settings:
             self = .newSession
-        case .settings:
-            self = .settings
         case .session:
             guard let host = stored.host, let session = stored.session else {
                 self = .newSession
@@ -33,8 +30,6 @@ enum Route: Hashable {
         switch self {
         case .newSession:
             StoredRoute(kind: .newSession, host: nil, session: nil)
-        case .settings:
-            StoredRoute(kind: .settings, host: nil, session: nil)
         case .session(let ref):
             StoredRoute(
                 kind: .session,
@@ -42,10 +37,6 @@ enum Route: Hashable {
                 session: ref.session.rawValue,
             )
         }
-    }
-
-    var isNewSession: Bool {
-        self == .newSession
     }
 
     var session: SessionRef? {

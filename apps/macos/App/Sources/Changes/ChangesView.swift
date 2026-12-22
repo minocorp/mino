@@ -188,7 +188,7 @@ private struct ChangesHeader: View {
         }
     }
 
-    private static let height: CGFloat = 32
+    private static let height: CGFloat = 34
     private static let chipHeight: CGFloat = 22
     private static let closeSide: CGFloat = 18
 }

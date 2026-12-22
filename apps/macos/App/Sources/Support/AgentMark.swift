@@ -1,4 +1,3 @@
-import AppKit
 import DesignSystem
 import MinoCore
 import SwiftUI
@@ -11,19 +10,6 @@ struct AgentMark: View {
             .resizable()
             .scaledToFit()
             .accessibilityLabel(Text(name))
-    }
-
-    static func menuImage(for agent: Agent) -> NSImage {
-        let source =
-            switch agent {
-            case .claude:
-                MinoAsset.agentClaude.image
-            case .codex:
-                MinoAsset.agentCodex.image
-            }
-        guard let copy = source.copy() as? NSImage else { return source }
-        copy.size = NSSize(width: Self.menuSide, height: Self.menuSide)
-        return copy
     }
 
     private var image: Image {
@@ -43,6 +29,4 @@ struct AgentMark: View {
             .agentNameCodex
         }
     }
-
-    private static let menuSide: CGFloat = 14
 }

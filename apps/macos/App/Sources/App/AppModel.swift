@@ -38,12 +38,13 @@ final class AppModel {
     var isSearching = false
     var isPanelMaximized = false
     var isAddingProject = false
-    var isShowingShortcuts = false
+    var settingsTab: SettingsTab?
     var renaming: SessionRef?
     var deleting: InboxItem?
     let toasts = ToastCenter()
     let drafts = DraftBook()
     let panels = PanelBook()
+    let menus = MenuDeck()
     @ObservationIgnored private(set) var store: HomeStore?
     @ObservationIgnored let thumbnails = NSCache<NSString, NSImage>()
     @ObservationIgnored weak var window: NSWindow?
@@ -128,6 +129,7 @@ final class AppModel {
     }
 
     func requestSearch() {
+        menus.close()
         isSearching.toggle()
     }
 

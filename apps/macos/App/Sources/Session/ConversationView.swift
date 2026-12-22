@@ -109,7 +109,7 @@ private struct ScrollToEndButton: View {
                 }
                 .contentShape(.circle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.flat)
         .shadow(color: Color(nsColor: .shadowColor).opacity(Self.shadowOpacity), radius: 3, y: 1)
         .help(Text(.scrollToEnd))
         .accessibilityLabel(Text(.scrollToEnd))

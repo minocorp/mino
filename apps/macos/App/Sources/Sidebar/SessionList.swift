@@ -80,6 +80,7 @@ private struct GroupHeader: View {
     @State private var isHovered = false
 
     var body: some View {
+        let isMenuOpen = showsActions && app.menus.isOpen(CustomizeMenu.menuID)
         HStack(spacing: Space.extraSmall) {
             Button {
                 if isCollapsible {
@@ -92,14 +93,14 @@ private struct GroupHeader: View {
                         .lineLimit(1)
                     if isCollapsible {
                         Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                            .font(.system(size: Self.chevronSize, weight: .semibold))
+                            .font(.system(size: Self.chevronSize, weight: .medium))
                             .opacity(isHovered || isCollapsed ? 1 : 0)
                     }
                 }
                 .foregroundStyle(.mino.mutedForeground)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.flat)
             Spacer(minLength: Space.extraSmall)
             if showsActions {
                 HStack(spacing: 2) {
@@ -108,11 +109,11 @@ private struct GroupHeader: View {
                         label: .sidebarAddProject,
                         side: Self.actionSide,
                     ) {
-                        app.isAddingProject = true
+                        app.openAddProject()
                     }
                     CustomizeMenu(side: Self.actionSide)
                 }
-                .opacity(isHovered ? 1 : 0)
+                .opacity(isHovered || isMenuOpen ? 1 : 0)
             }
         }
         .padding(.horizontal, Space.small)
@@ -120,11 +121,13 @@ private struct GroupHeader: View {
         .padding(.top, Space.small)
         .contentShape(.rect)
         .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: Self.hoverAnimation), value: isHovered)
     }
 
-    private static let height: CGFloat = 24
+    private static let height: CGFloat = 25
     private static let chevronSize: CGFloat = 9
     private static let actionSide: CGFloat = 22
+    private static let hoverAnimation = 0.12
 }
 
 private struct CustomizeMenu: View {
@@ -132,41 +135,47 @@ private struct CustomizeMenu: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        @Bindable var app = app
-        Menu {
-            Picker(selection: $app.grouping) {
-                ForEach(Grouping.allCases) { grouping in
-                    Text(grouping.label)
-                        .tag(grouping)
-                }
-            } label: {
-                Text(.groupingTitle)
-            }
-            .pickerStyle(.inline)
-            Divider()
-            Picker(selection: $app.sorting) {
-                ForEach(SessionSort.allCases) { sorting in
-                    Text(sorting.label)
-                        .tag(sorting)
-                }
-            } label: {
-                Text(.sortingTitle)
-            }
-            .pickerStyle(.inline)
-            .disabled(app.grouping == .status)
-        } label: {
+        MenuTrigger(
+            id: Self.menuID,
+            placement: .belowTrailing,
+            contour: .circle,
+            help: .sidebarCustomize,
+        ) { isOpen in
             Image(systemName: "slider.horizontal.3")
                 .font(.system(size: Self.symbolSize))
+                .foregroundStyle(isOpen ? Color.mino.foreground : .mino.mutedForeground)
                 .frame(width: side, height: side)
+        } content: {
+            CustomizeMenuContent()
         }
-        .menuStyle(.button)
-        .buttonStyle(.mino(.ghost, size: .icon, contour: .circle))
-        .menuIndicator(.hidden)
-        .foregroundStyle(.mino.mutedForeground)
-        .fixedSize()
-        .help(Text(.sidebarCustomize))
-        .accessibilityLabel(Text(.sidebarCustomize))
     }
 
-    private static let symbolSize: CGFloat = 11
+    static let menuID = "sidebar-customize"
+    private static let symbolSize: CGFloat = 11.5
+}
+
+private struct CustomizeMenuContent: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            MenuSectionHeader(title: .groupingTitle)
+            ForEach(Grouping.allCases) { grouping in
+                MenuItemButton(grouping.label, isChecked: app.grouping == grouping) {
+                    app.grouping = grouping
+                }
+            }
+            MenuDivider()
+            MenuSectionHeader(title: .sortingTitle)
+            ForEach(SessionSort.allCases) { sorting in
+                MenuItemButton(sorting.label, isChecked: app.sorting == sorting) {
+                    app.sorting = sorting
+                }
+                .disabled(app.grouping == .status)
+            }
+        }
+        .frame(width: Self.width)
+    }
+
+    private static let width: CGFloat = 176
 }

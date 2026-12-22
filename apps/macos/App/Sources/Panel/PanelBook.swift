@@ -60,8 +60,8 @@ final class PanelBook {
     }
 
     static let defaultWidth: CGFloat = 420
-    private static let minimumWidth: CGFloat = 320
-    private static let conversationWidth: CGFloat = 420
+    private static let minimumWidth: CGFloat = 280
+    private static let conversationWidth: CGFloat = 340
     private static let maximumShare: CGFloat = 0.7
     private static let remembered = 100
 }

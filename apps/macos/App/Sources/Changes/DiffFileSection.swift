@@ -29,7 +29,7 @@ struct DiffFileSection: View {
                 .background(isHovered ? Color.mino.muted : Color.mino.background)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.flat)
             .onHover { isHovered = $0 }
             .contextMenu {
                 Button(.copyPath) {
