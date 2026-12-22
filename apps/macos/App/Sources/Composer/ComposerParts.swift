@@ -12,12 +12,13 @@ struct ComposerToolbar: View {
 
     var body: some View {
         HStack(spacing: Space.extraSmall) {
-            let commands = setup.catalogs.first { $0.agent == setup.choice?.agent }?.commands ?? []
-            if setup.isMessage || setup.root != nil {
+            if setup.isMessage {
+                let commands =
+                    setup.catalogs.first { $0.agent == setup.choice?.agent }?.commands ?? []
                 PlusMenu(
-                    canUpload: setup.isMessage,
+                    canUpload: true,
                     canMention: setup.root != nil,
-                    canCommand: setup.isMessage && !commands.isEmpty,
+                    canCommand: !commands.isEmpty,
                     key: setup.key,
                     host: setup.host,
                 ) { kind in
@@ -27,11 +28,16 @@ struct ComposerToolbar: View {
                             ? Triggers.beginMention(writing) : Triggers.beginCommand(writing)
                     )
                 }
+                if !setup.catalogs.isEmpty {
+                    ModelMenu(catalogs: setup.catalogs, choice: setup.choice, choose: setup.choose)
+                }
+            } else if setup.questionOptionCount > 0 {
+                Text(.questionKeyHint(setup.questionOptionCount))
+                    .font(.mino.caption)
+                    .foregroundStyle(.mino.mutedForeground)
+                    .padding(.leading, Space.extraSmall)
             }
             Spacer(minLength: Space.extraSmall)
-            if !setup.catalogs.isEmpty {
-                ModelMenu(catalogs: setup.catalogs, choice: setup.choice, choose: setup.choose)
-            }
             SendButton(
                 canSend: canSend,
                 isBusy: setup.isBusy,
@@ -39,8 +45,11 @@ struct ComposerToolbar: View {
                 stop: setup.stop,
             )
         }
-        .padding(Space.extraSmall + 2)
+        .padding(.horizontal, Space.small)
+        .frame(height: Self.height)
     }
+
+    private static let height: CGFloat = 36
 }
 
 struct SendButton: View {
@@ -55,8 +64,8 @@ struct SendButton: View {
                 Image(systemName: "stop.fill")
                     .font(.system(size: Self.stopSize))
                     .frame(width: Self.side, height: Self.side)
-                    .foregroundStyle(.mino.primaryForeground)
-                    .background(.mino.primary, in: .circle)
+                    .foregroundStyle(.mino.background)
+                    .background(.mino.foreground, in: .circle)
                     .contentShape(.circle)
             }
             .buttonStyle(.plain)
@@ -66,15 +75,15 @@ struct SendButton: View {
             Button(action: send) {
                 Group {
                     if isBusy {
-                        Spinner()
+                        Spinner(side: Self.spinnerSide)
                     } else {
                         Image(systemName: "arrow.up")
                             .font(.system(size: Self.arrowSize, weight: .semibold))
                     }
                 }
                 .frame(width: Self.side, height: Self.side)
-                .foregroundStyle(canSend ? Color.mino.primaryForeground : .mino.mutedForeground)
-                .background(canSend ? Color.mino.primary : .mino.muted, in: .circle)
+                .foregroundStyle(canSend ? Color.mino.background : .mino.mutedForeground)
+                .background(canSend ? Color.mino.foreground : .mino.muted, in: .circle)
                 .contentShape(.circle)
             }
             .buttonStyle(.plain)
@@ -84,9 +93,10 @@ struct SendButton: View {
         }
     }
 
-    private static let side: CGFloat = 32
-    private static let stopSize: CGFloat = 11
-    private static let arrowSize: CGFloat = 15
+    private static let side: CGFloat = 26
+    private static let stopSize: CGFloat = 9
+    private static let arrowSize: CGFloat = 12
+    private static let spinnerSide: CGFloat = 12
 }
 
 private enum PlusKind {
@@ -126,12 +136,13 @@ private struct PlusMenu: View {
             .tint(nil)
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: Self.symbolSize))
-                .frame(width: Self.side, height: Self.side)
+                .font(.system(size: Self.symbolSize, weight: .medium))
+                .frame(width: Layout.iconButton, height: Layout.iconButton)
         }
         .menuStyle(.button)
-        .buttonStyle(.mino(.ghost, size: .icon))
+        .buttonStyle(.mino(.ghost, size: .icon, contour: .circle))
         .menuIndicator(.hidden)
+        .foregroundStyle(.mino.mutedForeground)
         .fixedSize()
         .help(Text(.composerAdd))
         .accessibilityLabel(Text(.composerAdd))
@@ -146,8 +157,7 @@ private struct PlusMenu: View {
         app.attach(.urls(panel.urls), to: key, host: host)
     }
 
-    private static let side: CGFloat = 32
-    private static let symbolSize: CGFloat = 15
+    private static let symbolSize: CGFloat = 13
 }
 
 struct SuggestionList: View {
@@ -172,10 +182,10 @@ struct SuggestionList: View {
         }
         .frame(maxHeight: Self.maxHeight)
         .fixedSize(horizontal: false, vertical: true)
-        .background(.mino.popover, in: .rect(cornerRadius: Radius.extraLarge))
+        .background(.mino.popover, in: .rect(cornerRadius: Layout.insetCorner))
         .overlay {
-            RoundedRectangle(cornerRadius: Radius.extraLarge)
-                .strokeBorder(.mino.input)
+            RoundedRectangle(cornerRadius: Layout.insetCorner)
+                .strokeBorder(.mino.border)
         }
         .shadow(
             color: .black.opacity(Self.shadowOpacity),
@@ -189,7 +199,7 @@ struct SuggestionList: View {
     }
 
     private static let maxHeight: CGFloat = 200
-    private static let shadowOpacity = 0.12
+    private static let shadowOpacity = 0.16
     private static let shadowRadius: CGFloat = 12
     private static let shadowDrop: CGFloat = 4
 }
@@ -229,7 +239,7 @@ private struct SuggestionRow: View {
         return isHovered ? .mino.accent.opacity(Self.hoverOpacity) : .clear
     }
 
-    private static let height: CGFloat = 32
+    private static let height: CGFloat = 30
     private static let icon: CGFloat = 16
     private static let hoverOpacity = 0.6
 }

@@ -4,19 +4,32 @@ import SwiftUI
 
 struct MainWindow: View {
     @Environment(AppModel.self) private var app
+    @State private var insetWidth: CGFloat = 0
 
     var body: some View {
-        HStack(spacing: 0) {
-            if app.isSidebarShown {
-                SidebarView()
-                    .frame(width: Layout.sidebarWidth)
-                    .transition(.move(edge: .leading).combined(with: .opacity))
+        VStack(spacing: 0) {
+            TopBar(insetWidth: insetWidth)
+            HStack(spacing: 0) {
+                if app.isSidebarShown {
+                    SidebarView()
+                        .frame(width: app.shownSidebarWidth)
+                        .overlay(alignment: .trailing) {
+                            SidebarResizeEdge()
+                        }
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                }
+                ScreenCard(insetWidth: $insetWidth)
             }
-            ScreenCard()
         }
         .frame(minWidth: Layout.minimumWidth, minHeight: Layout.minimumHeight)
         .background(.mino.sidebar)
         .ignoresSafeArea()
+        .overlay {
+            if app.isSearching {
+                SearchModal()
+                    .transition(.opacity)
+            }
+        }
         .overlay(alignment: .bottomTrailing) {
             ToastStack(center: app.toasts)
         }
@@ -24,38 +37,41 @@ struct MainWindow: View {
             WindowChrome(app: app)
         }
         .modifier(WindowSheets())
+        .animation(.snappy(duration: Self.modalAnimation), value: app.isSearching)
         .focusEffectDisabled()
         .font(.mino.body)
         .foregroundStyle(.mino.foreground)
     }
+
+    private static let modalAnimation = 0.16
 }
 
 private struct ScreenCard: View {
+    @Binding var insetWidth: CGFloat
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        ScreenView()
+        ScreenView(insetWidth: insetWidth)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.mino.background)
-            .clipShape(.rect(cornerRadius: Radius.extraLarge))
+            .clipShape(.rect(cornerRadius: Layout.insetCorner))
             .overlay {
-                RoundedRectangle(cornerRadius: Radius.extraLarge)
-                    .strokeBorder(.mino.sidebarBorder)
+                RoundedRectangle(cornerRadius: Layout.insetCorner)
+                    .strokeBorder(.mino.border)
             }
-            .shadow(
-                color: Color(nsColor: .shadowColor).opacity(Self.shadowOpacity),
-                radius: 1,
-                y: 1,
-            )
-            .padding(.vertical, Space.small)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                insetWidth = $0
+            }
+            .padding(.bottom, Space.small)
             .padding(.trailing, Space.small)
             .padding(.leading, app.isSidebarShown ? 0 : Space.small)
     }
-
-    private static let shadowOpacity = 0.1
 }
 
 private struct ScreenView: View {
+    let insetWidth: CGFloat
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -66,7 +82,7 @@ private struct ScreenView: View {
             case .newSession:
                 NewSessionScreen()
             case .session(let ref):
-                SessionScreen(ref: ref)
+                SessionScreen(ref: ref, insetWidth: insetWidth)
                     .id(ref)
             case .settings:
                 SettingsScreen()

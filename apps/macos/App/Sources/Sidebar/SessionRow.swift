@@ -4,31 +4,28 @@ import SwiftUI
 
 struct SessionRow: View {
     let item: InboxItem
-    let grouping: Grouping
     let isCurrent: Bool
-    let isHighlighted: Bool
-    let now: Date
     let onOpen: () -> Void
     @Environment(AppModel.self) private var app
     @State private var isHovered = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Space.small) {
-                if app.renaming == item.id {
-                    TitleField(title: item.session.title) { title in
-                        app.rename(item.id, to: title)
-                    }
-                } else {
-                    Text(verbatim: item.session.title)
-                        .fontWeight(isCalling ? .medium : .regular)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: Space.small) {
+            if app.renaming == item.id {
+                TitleField(title: item.session.title) { title in
+                    app.rename(item.id, to: title)
                 }
-                SessionBadge(item: item, grouping: grouping, now: now)
+            } else {
+                Text(verbatim: item.session.title)
+                    .fontWeight(isCurrent || isCalling ? .medium : .regular)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if isHovered {
+                    RowMenuButton(item: item)
+                } else {
+                    SessionDot(item: item)
+                }
             }
-            .frame(height: TypeScale.bodyLine)
-            RowPlace(item: item, grouping: grouping, isLocal: isLocal)
         }
         .padding(.horizontal, Space.small)
         .frame(height: Layout.rowHeight)
@@ -49,53 +46,39 @@ struct SessionRow: View {
         item.session.isUnread || item.session.status == .question
     }
 
-    private var isLocal: Bool {
-        app.computer(item.id.computer)?.isLocal ?? false
-    }
-
     private var fill: Color {
         if isCurrent {
             return .mino.sidebarAccent
         }
-        return isHovered || isHighlighted ? .mino.sidebarAccent.opacity(Self.hoverOpacity) : .clear
+        return isHovered ? .mino.sidebarAccent.opacity(Self.hoverOpacity) : .clear
     }
 
-    private static let hoverOpacity = 0.6
-    private static let offlineOpacity = 0.75
+    private static let hoverOpacity = 0.55
+    private static let offlineOpacity = 0.5
 }
 
-private struct RowPlace: View {
+private struct RowMenuButton: View {
     let item: InboxItem
-    let grouping: Grouping
-    let isLocal: Bool
 
     var body: some View {
-        HStack(spacing: Space.extraSmall + 2) {
-            AgentMark(agent: item.session.choice.agent)
-                .frame(width: Self.iconSide, height: Self.iconSide)
-            if grouping != .project {
-                Text(verbatim: item.project ?? SessionGroups.noProject)
-                    .lineLimit(1)
-            }
-            if showsHost {
-                HStack(spacing: Space.extraSmall) {
-                    Image(systemName: isLocal ? "laptopcomputer" : "server.rack")
-                        .font(.system(size: Self.iconSide - 1))
-                    Text(verbatim: item.hostName)
-                        .lineLimit(1)
-                }
-            }
+        Menu {
+            SessionMenu(item: item)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: Self.symbolSize))
+                .frame(width: Self.side, height: Self.side)
         }
-        .font(.mino.caption)
+        .menuStyle(.button)
+        .buttonStyle(.mino(.ghost, size: .icon, contour: .circle))
+        .menuIndicator(.hidden)
         .foregroundStyle(.mino.mutedForeground)
-        .frame(height: TypeScale.captionLine)
+        .fixedSize()
+        .help(Text(.menuSession))
+        .accessibilityLabel(Text(.menuSession))
     }
 
-    private var showsHost: Bool {
-        grouping == .project || (grouping != .host && !isLocal)
-    }
-
-    private static let iconSide: CGFloat = 12
+    private static let side: CGFloat = 22
+    private static let symbolSize: CGFloat = 12
 }
 
 struct SessionMenu: View {
@@ -116,6 +99,15 @@ struct SessionMenu: View {
             Button(.sessionRename) {
                 app.renaming = item.id
             }
+        }
+        Button(.sessionCopyName) {
+            Clipboard.copy(item.session.title)
+        }
+        Button(.sessionCopyID) {
+            Clipboard.copy(item.id.session.rawValue)
+        }
+        if !item.isOffline {
+            Divider()
             Button(.sessionDelete, role: .destructive) {
                 app.deleting = item
             }
@@ -130,7 +122,7 @@ struct SessionMenu: View {
     }
 }
 
-private struct TitleField: View {
+struct TitleField: View {
     let title: String
     let onDone: (String) -> Void
     @State private var text = ""

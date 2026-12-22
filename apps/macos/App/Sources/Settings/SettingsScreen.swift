@@ -6,49 +6,44 @@ struct SettingsScreen: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScreenHeader {
-                Text(.settingsTitle)
-                    .fontWeight(.medium)
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: Self.sectionGap) {
-                    SettingsSection(title: .settingsComputer) {
-                        DaemonField()
-                        RemoteAccessField()
-                        MachineSwitches()
+        ScrollView {
+            VStack(alignment: .leading, spacing: Self.sectionGap) {
+                SettingsSection(title: .settingsComputer) {
+                    DaemonField()
+                    RemoteAccessField()
+                    MachineSwitches()
+                }
+                SectionDivider()
+                SettingsSection(title: .settingsAppearance) {
+                    ThemeField()
+                }
+                SectionDivider()
+                SettingsSection(title: .settingsHelp) {
+                    ActionField(
+                        title: .settingsShortcuts,
+                        detail: .settingsShortcutsDetail,
+                        action: .settingsShow,
+                    ) {
+                        app.isShowingShortcuts = true
                     }
-                    SectionDivider()
-                    SettingsSection(title: .settingsAppearance) {
-                        ThemeField()
-                    }
-                    SectionDivider()
-                    SettingsSection(title: .settingsHelp) {
-                        ActionField(
-                            title: .settingsShortcuts,
-                            detail: .settingsShortcutsDetail,
-                            action: .settingsShow,
-                        ) {
-                            app.isShowingShortcuts = true
-                        }
-                        ActionField(
-                            title: .settingsLogs,
-                            detail: .settingsLogsDetail,
-                            action: .settingsShowLogs,
-                        ) {
-                            app.showLogs()
-                        }
+                    ActionField(
+                        title: .settingsLogs,
+                        detail: .settingsLogsDetail,
+                        action: .settingsShowLogs,
+                    ) {
+                        app.showLogs()
                     }
                 }
-                .padding(.horizontal, Layout.readingPadding)
-                .padding(.vertical, Space.large + Space.extraSmall)
-                .frame(maxWidth: Layout.readingWidth)
-                .frame(maxWidth: .infinity)
             }
+            .padding(.horizontal, Layout.readingPadding)
+            .padding(.vertical, Space.extraLarge)
+            .frame(maxWidth: Self.contentWidth)
+            .frame(maxWidth: .infinity)
         }
     }
 
     private static let sectionGap: CGFloat = 24
+    private static let contentWidth: CGFloat = 580
 }
 
 private struct SettingsSection<Content: View>: View {
@@ -121,46 +116,52 @@ private struct ActionField: View {
 
 private struct ThemeField: View {
     @AppStorage(Theme.key) private var theme = Theme.system
-    private static let chevron: CGFloat = 10
-    private static let fill = 0.3
 
     var body: some View {
         SettingField(title: .settingsTheme) {
-            Menu {
-                Picker(selection: $theme) {
-                    ForEach(Theme.allCases, id: \.self) { theme in
-                        Text(theme.label)
-                            .tag(theme)
+            HStack(spacing: 2) {
+                ForEach(Theme.allCases) { option in
+                    ThemeSegment(option: option, isSelected: option == theme) {
+                        theme = option
                     }
-                } label: {
-                    Text(.settingsTheme)
                 }
-                .pickerStyle(.inline)
-            } label: {
-                HStack(spacing: Space.large) {
-                    ZStack(alignment: .leading) {
-                        ForEach(Theme.allCases) { option in
-                            Text(option.label)
-                                .opacity(option == theme ? 1 : 0)
-                        }
-                    }
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: Self.chevron, weight: .semibold))
-                        .foregroundStyle(.mino.mutedForeground)
-                }
-                .padding(.horizontal, Space.medium)
-                .frame(height: Layout.controlHeight)
-                .background(.mino.input.opacity(Self.fill), in: .rect(cornerRadius: Radius.medium))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Radius.medium)
-                        .strokeBorder(.mino.input)
-                }
-                .contentShape(.rect(cornerRadius: Radius.medium))
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
+            .padding(Self.trackInset)
+            .background(.mino.muted, in: .rect(cornerRadius: Radius.medium))
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.medium)
+                    .strokeBorder(.mino.border)
+            }
         }
     }
+
+    private static let trackInset: CGFloat = 2
+}
+
+private struct ThemeSegment: View {
+    let option: Theme
+    let isSelected: Bool
+    let choose: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: choose) {
+            Text(option.shortLabel)
+                .font(.mino.caption.weight(isSelected ? .medium : .regular))
+                .foregroundStyle(
+                    isSelected || isHovered ? Color.mino.foreground : .mino.mutedForeground
+                )
+                .padding(.horizontal, Space.medium)
+                .frame(height: Self.height)
+                .background(
+                    isSelected ? Color.mino.background : .clear,
+                    in: .rect(cornerRadius: Radius.small),
+                )
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+    }
+
+    private static let height: CGFloat = 24
 }

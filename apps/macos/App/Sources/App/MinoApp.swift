@@ -60,10 +60,10 @@ enum Theme: String, CaseIterable, Identifiable {
         }
     }
 
-    var label: LocalizedStringResource {
+    var shortLabel: LocalizedStringResource {
         switch self {
         case .system:
-            .themeSystem
+            .themeSystemShort
         case .light:
             .themeLight
         case .dark:

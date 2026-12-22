@@ -58,7 +58,7 @@ struct ChangesCard: View {
 
     private static let foldOver = 4
     private static let shownFolded = 3
-    private static let headerHeight: CGFloat = 40
+    private static let headerHeight: CGFloat = 36
 }
 
 private struct ChangeRow: View {
@@ -101,5 +101,5 @@ struct ListButton<Label: View>: View {
         .onHover { isHovered = $0 }
     }
 
-    private static var height: CGFloat { 30 }
+    private static var height: CGFloat { 28 }
 }

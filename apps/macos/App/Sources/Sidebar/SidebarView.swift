@@ -7,31 +7,21 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SidebarHeader()
+            SidebarButton(
+                symbol: "plus",
+                label: .sidebarNewSession,
+                isCurrent: app.route == .newSession,
+            ) {
+                app.show(.newSession)
+            }
+            .padding(.bottom, Space.extraSmall)
             SessionList()
             SidebarFooter()
         }
-        .padding(Space.small)
+        .padding(.horizontal, Space.small)
+        .padding(.top, Space.extraSmall)
+        .padding(.bottom, Space.small)
     }
-}
-
-private struct SidebarHeader: View {
-    var body: some View {
-        HStack {
-            Logo()
-                .frame(height: Self.logoHeight)
-                .padding(.leading, Self.logoInset)
-            Spacer()
-        }
-        .frame(height: Self.height)
-        .contentShape(.rect)
-        .gesture(WindowDragGesture())
-        .allowsWindowActivationEvents(true)
-    }
-
-    private static let height: CGFloat = 40
-    private static let logoHeight: CGFloat = 16
-    private static let logoInset: CGFloat = 80
 }
 
 private struct SidebarFooter: View {
@@ -60,13 +50,15 @@ struct SidebarButton: View {
         Button(action: action) {
             HStack(spacing: Space.small) {
                 Image(systemName: symbol)
-                    .font(.system(size: Self.symbolSize))
-                    .frame(width: Space.large)
+                    .font(.system(size: Self.symbolSize, weight: .medium))
+                    .foregroundStyle(isCurrent ? Color.mino.foreground : .mino.mutedForeground)
+                    .frame(width: Self.symbolBox)
                 Text(label)
+                    .foregroundStyle(isCurrent ? Color.mino.foreground : .mino.foreground)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Space.small)
-            .frame(height: Layout.controlHeight)
+            .frame(height: Layout.rowHeight)
             .background(fill, in: .rect(cornerRadius: Radius.medium))
             .contentShape(.rect)
         }
@@ -81,6 +73,37 @@ struct SidebarButton: View {
         return isHovered ? .mino.sidebarAccent.opacity(Self.hoverOpacity) : .clear
     }
 
-    private static let symbolSize: CGFloat = 14
-    private static let hoverOpacity = 0.6
+    private static let symbolSize: CGFloat = 13
+    private static let symbolBox: CGFloat = 14
+    private static let hoverOpacity = 0.55
+}
+
+struct SidebarResizeEdge: View {
+    @Environment(AppModel.self) private var app
+    @State private var start: CGFloat?
+
+    var body: some View {
+        Color.clear
+            .frame(width: Self.grip)
+            .contentShape(.rect)
+            .offset(x: Self.grip / 2)
+            .pointerStyle(.frameResize(position: .trailing))
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let origin = start ?? app.sidebarWidth
+                        start = origin
+                        app.liveSidebarWidth = AppModel.clampedSidebarWidth(
+                            origin + drag.translation.width
+                        )
+                    }
+                    .onEnded { _ in
+                        let final = app.liveSidebarWidth ?? app.sidebarWidth
+                        start = nil
+                        app.resizeSidebar(final)
+                    }
+            )
+    }
+
+    private static let grip: CGFloat = 6
 }

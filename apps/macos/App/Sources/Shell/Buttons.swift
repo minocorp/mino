@@ -18,11 +18,23 @@ struct MinoButtonStyle: ButtonStyle {
         case icon
     }
 
+    enum Contour {
+        case rounded
+        case circle
+        case capsule
+    }
+
     let variant: Variant
     let size: Size
+    let contour: Contour
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledButton(configuration: configuration, variant: variant, size: size)
+        StyledButton(
+            configuration: configuration,
+            variant: variant,
+            size: size,
+            contour: contour,
+        )
     }
 }
 
@@ -30,8 +42,9 @@ extension ButtonStyle where Self == MinoButtonStyle {
     static func mino(
         _ variant: MinoButtonStyle.Variant,
         size: MinoButtonStyle.Size = .small,
+        contour: MinoButtonStyle.Contour = .rounded,
     ) -> MinoButtonStyle {
-        MinoButtonStyle(variant: variant, size: size)
+        MinoButtonStyle(variant: variant, size: size, contour: contour)
     }
 }
 
@@ -39,6 +52,7 @@ private struct StyledButton: View {
     let configuration: ButtonStyleConfiguration
     let variant: MinoButtonStyle.Variant
     let size: MinoButtonStyle.Size
+    let contour: MinoButtonStyle.Contour
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
@@ -49,7 +63,7 @@ private struct StyledButton: View {
             .padding(.horizontal, padding)
             .frame(minHeight: height)
             .foregroundStyle(foreground)
-            .background(background, in: .rect(cornerRadius: Radius.medium))
+            .background(background, in: shape)
             .overlay {
                 if variant == .outline {
                     RoundedRectangle(cornerRadius: Radius.medium)
@@ -57,12 +71,23 @@ private struct StyledButton: View {
                 }
             }
             .opacity(isEnabled ? 1 : Self.disabledOpacity)
-            .contentShape(.rect(cornerRadius: Radius.medium))
+            .contentShape(shape)
             .onHover { isHovered = $0 }
     }
 
     private var isActive: Bool {
         isEnabled && (isHovered || configuration.isPressed)
+    }
+
+    private var shape: AnyShape {
+        switch contour {
+        case .rounded:
+            AnyShape(.rect(cornerRadius: Radius.medium))
+        case .circle:
+            AnyShape(.circle)
+        case .capsule:
+            AnyShape(.capsule)
+        }
     }
 
     private var padding: CGFloat {
@@ -145,10 +170,10 @@ struct IconButton: View {
                 .frame(width: side, height: side)
                 .background(
                     isActive ? Color.mino.accent : .clear,
-                    in: .rect(cornerRadius: Radius.medium),
+                    in: .circle,
                 )
         }
-        .buttonStyle(.mino(.ghost, size: .icon))
+        .buttonStyle(.mino(.ghost, size: .icon, contour: .circle))
         .foregroundStyle(
             isProminent || isActive ? Color.mino.foreground : Color.mino.mutedForeground
         )
@@ -186,4 +211,27 @@ struct Spinner: View {
     }
 
     private static let nativeSide: CGFloat = 16
+}
+
+struct BreathingDot: View {
+    var side: CGFloat = Self.defaultSide
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isDimmed = false
+
+    var body: some View {
+        Circle()
+            .fill(.mino.mutedForeground)
+            .frame(width: side, height: side)
+            .opacity(isDimmed ? Self.dimOpacity : 1)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: Self.cycle).repeatForever(autoreverses: true)) {
+                    isDimmed = true
+                }
+            }
+    }
+
+    private static let defaultSide: CGFloat = 6
+    private static let dimOpacity = 0.3
+    private static let cycle = 1.15
 }

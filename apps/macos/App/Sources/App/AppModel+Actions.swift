@@ -3,9 +3,41 @@ import MinoCore
 import SwiftUI
 
 extension AppModel {
+    var shownSidebarWidth: CGFloat {
+        Self.clampedSidebarWidth(liveSidebarWidth ?? sidebarWidth)
+    }
+
+    var canGoBack: Bool {
+        history.canGoBack
+    }
+
+    var canGoForward: Bool {
+        history.canGoForward
+    }
+
+    static func clampedSidebarWidth(_ width: CGFloat) -> CGFloat {
+        min(max(width, Layout.sidebarMinWidth), Layout.sidebarMaxWidth).rounded()
+    }
+
     func show(_ next: Route) {
-        route = next
+        if next != route {
+            history.push(route)
+            isPanelMaximized = false
+            route = next
+        }
         bringForward()
+    }
+
+    func goBack() {
+        guard let previous = history.goBack(from: route) else { return }
+        isPanelMaximized = false
+        route = previous
+    }
+
+    func goForward() {
+        guard let next = history.goForward(from: route) else { return }
+        isPanelMaximized = false
+        route = next
     }
 
     func open(_ ref: SessionRef) {
@@ -20,6 +52,20 @@ extension AppModel {
     func toggleSidebar() {
         withAnimation(.snappy(duration: Self.sidebarAnimation)) {
             isSidebarShown.toggle()
+        }
+    }
+
+    func resizeSidebar(_ width: CGFloat) {
+        let clamped = Self.clampedSidebarWidth(width)
+        liveSidebarWidth = nil
+        if clamped != sidebarWidth {
+            sidebarWidth = clamped
+        }
+    }
+
+    func togglePanelMaximized() {
+        withAnimation(.snappy(duration: Self.sidebarAnimation)) {
+            isPanelMaximized.toggle()
         }
     }
 
@@ -81,6 +127,46 @@ extension AppModel {
     }
 
     private static let sidebarAnimation = 0.25
+}
+
+struct RouteHistory {
+    private var back: [Route] = []
+    private var forward: [Route] = []
+
+    var canGoBack: Bool {
+        !back.isEmpty
+    }
+
+    var canGoForward: Bool {
+        !forward.isEmpty
+    }
+
+    mutating func push(_ current: Route) {
+        back.append(current)
+        if back.count > Self.limit {
+            back.removeFirst()
+        }
+        forward.removeAll()
+    }
+
+    mutating func goBack(from current: Route) -> Route? {
+        guard let previous = back.popLast() else { return nil }
+        forward.append(current)
+        return previous
+    }
+
+    mutating func goForward(from current: Route) -> Route? {
+        guard let next = forward.popLast() else { return nil }
+        back.append(current)
+        return next
+    }
+
+    mutating func remove(_ route: Route) {
+        back.removeAll { $0 == route }
+        forward.removeAll { $0 == route }
+    }
+
+    private static let limit = 50
 }
 
 final class SessionCache {

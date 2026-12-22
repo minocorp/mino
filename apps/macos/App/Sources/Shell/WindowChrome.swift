@@ -63,7 +63,7 @@ final class ChromeView: NSView {
             let zoom = window.standardWindowButton(.zoomButton),
             let container = close.superview?.superview
         else { return }
-        let height = close.frame.height + Layout.lightsTop
+        let height = Layout.topBarHeight
         var frame = container.frame
         if frame.height != height || frame.maxY != window.frame.height {
             frame.size.height = height

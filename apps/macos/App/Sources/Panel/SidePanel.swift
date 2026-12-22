@@ -5,36 +5,30 @@ import SwiftUI
 struct SidePanel: View {
     let model: SessionModel
     let available: CGFloat
+    let isMaximized: Bool
     @Environment(AppModel.self) private var app
-    @State private var dragged: CGFloat?
 
     var body: some View {
         let panel = model.panel
-        VStack(spacing: 0) {
-            PanelTabs(model: model, panel: panel)
-            ZStack {
-                ForEach(Array(panel.tabs.enumerated()), id: \.element.key) { index, tab in
-                    let isVisible = index == panel.active
-                    PanelPage(model: model, tab: tab, isVisible: isVisible)
-                        .opacity(isVisible ? 1 : 0)
-                        .allowsHitTesting(isVisible)
-                        .accessibilityHidden(!isVisible)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(.mino.border)
-                    .frame(height: 1)
+        let width = app.panels.resolvedWidth(available: available)
+        ZStack {
+            ForEach(Array(panel.tabs.enumerated()), id: \.element.key) { index, tab in
+                let isVisible = index == panel.active
+                PanelPage(model: model, tab: tab, isVisible: isVisible)
+                    .opacity(isVisible ? 1 : 0)
+                    .allowsHitTesting(isVisible)
+                    .accessibilityHidden(!isVisible)
             }
         }
-        .frame(width: width)
+        .frame(maxWidth: isMaximized ? .infinity : nil, maxHeight: .infinity)
+        .frame(width: isMaximized ? nil : width)
         .overlay(alignment: .leading) {
-            PanelEdge(width: width) { next in
-                dragged = next
-            } finish: {
-                app.panels.resize(width)
-                dragged = nil
+            if !isMaximized {
+                PanelEdge(width: width) { next in
+                    app.panels.liveWidth = next
+                } finish: {
+                    app.panels.finishResize(app.panels.resolvedWidth(available: available))
+                }
             }
         }
         .task(id: model.isOffline) {
@@ -42,18 +36,6 @@ struct SidePanel: View {
             await model.syncTerminals()
         }
     }
-
-    private var width: CGFloat {
-        let widest = max(
-            Self.minimumWidth,
-            min(available * Self.maximumShare, available - Self.conversationWidth),
-        )
-        return min(max(dragged ?? app.panels.width, Self.minimumWidth), widest).rounded()
-    }
-
-    private static let minimumWidth: CGFloat = 320
-    private static let conversationWidth: CGFloat = 420
-    private static let maximumShare: CGFloat = 0.7
 }
 
 private struct PanelPage: View {

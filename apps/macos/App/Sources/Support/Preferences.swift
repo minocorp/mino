@@ -6,8 +6,10 @@ enum Preferences {
         case place = "mino-place"
         case choice = "mino-model"
         case grouping = "mino-grouping"
+        case sorting = "mino-sorting"
         case drafts = "mino-drafts"
         case sidebar = "mino-sidebar"
+        case sidebarWidth = "mino-sidebar-width"
         case panels = "mino-panels"
     }
 
