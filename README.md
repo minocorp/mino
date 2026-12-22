@@ -24,9 +24,10 @@ mino hosts              # list your machines running mino
 ## Development
 
 ```sh
-mise run check                                   # the Rust and token checks
+mise run check                                   # Rust, proto, token, and desktop checks
 MINO_HOME=$(mktemp -d) cargo run -p mino -- daemon run
-mise run macos:generate                          # then open apps/macos/Mino.xcworkspace
+mise run desktop:dev                             # start the Electron desktop app
+mise run check:desktop:e2e                       # run real Electron + daemon Playwright E2E tests
 mise run ios:generate                            # then open apps/ios/Mino.xcworkspace
 ```
 

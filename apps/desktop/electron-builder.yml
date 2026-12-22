@@ -1,0 +1,22 @@
+appId: ai.minocorp.mino
+productName: Mino
+directories:
+  output: dist
+files:
+  - out/**/*
+extraResources:
+  - from: ../../target/release/mino-daemon
+    to: bin/mino-daemon
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - dmg
+    - zip
+  hardenedRuntime: true
+  darkModeSupport: true
+linux:
+  target:
+    - AppImage
+win:
+  target:
+    - nsis
