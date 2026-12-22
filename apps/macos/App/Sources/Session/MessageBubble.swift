@@ -120,7 +120,7 @@ struct UndoButton: View {
                     .frame(width: CopyButton.defaultSide, height: CopyButton.defaultSide)
             }
             .menuStyle(.button)
-            .buttonStyle(.mino(.ghost, size: .icon))
+            .buttonStyle(.mino(.ghost, size: .icon, contour: .circle))
             .menuIndicator(.hidden)
             .foregroundStyle(.mino.mutedForeground)
             .fixedSize()

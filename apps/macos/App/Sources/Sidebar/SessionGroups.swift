@@ -2,10 +2,10 @@ import Foundation
 import MinoCore
 
 enum Grouping: String, Codable, CaseIterable, Identifiable {
-    case flat
     case status
     case project
     case host
+    case flat
 
     var id: Self {
         self
@@ -13,14 +13,32 @@ enum Grouping: String, Codable, CaseIterable, Identifiable {
 
     var label: LocalizedStringResource {
         switch self {
-        case .flat:
-            .groupingNone
         case .status:
             .groupingStatus
         case .project:
             .groupingProject
         case .host:
             .groupingHost
+        case .flat:
+            .groupingNone
+        }
+    }
+}
+
+enum SessionSort: String, Codable, CaseIterable, Identifiable {
+    case updated
+    case name
+
+    var id: Self {
+        self
+    }
+
+    var label: LocalizedStringResource {
+        switch self {
+        case .updated:
+            .sortingUpdated
+        case .name:
+            .sortingName
         }
     }
 }
@@ -82,10 +100,16 @@ enum SessionGroups {
         }
     }
 
-    static func group(_ items: [InboxItem], by grouping: Grouping, held: HeldRow?) -> [ListGroup] {
+    static func group(
+        _ items: [InboxItem],
+        by grouping: Grouping,
+        sort: SessionSort,
+        held: HeldRow?,
+    ) -> [ListGroup] {
+        let ordered = order(items, by: grouping == .status ? .updated : sort)
         var groups: [ListGroup] = []
         var index: [String: Int] = [:]
-        for item in items {
+        for item in ordered {
             let key = name(of: item, by: grouping, held: held)
             if let at = index[key.id] {
                 groups[at].items.append(item)
@@ -97,12 +121,28 @@ enum SessionGroups {
                 )
             }
         }
-        guard grouping == .status else { return groups }
-        return groups.sorted { (Int($0.id) ?? 0) < (Int($1.id) ?? 0) }
+        if grouping == .status {
+            return groups.sorted { (Int($0.id) ?? 0) < (Int($1.id) ?? 0) }
+        }
+        if sort == .name, grouping != .flat {
+            return groups.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
+        return groups
     }
 
     static var noProject: String {
         String(localized: .noProject)
+    }
+
+    private static func order(_ items: [InboxItem], by sort: SessionSort) -> [InboxItem] {
+        switch sort {
+        case .updated:
+            items
+        case .name:
+            items.sorted {
+                $0.session.title.localizedStandardCompare($1.session.title) == .orderedAscending
+            }
+        }
     }
 
     private static func name(

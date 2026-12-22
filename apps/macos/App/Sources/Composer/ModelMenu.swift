@@ -48,144 +48,133 @@ struct ModelMenu: View {
     let catalogs: [AgentCatalog]
     let choice: ModelChoice?
     let choose: (ModelChoice) -> Void
-    @State private var isOpen = false
 
     var body: some View {
         let model = choice.flatMap { ModelChoices.model(in: catalogs, for: $0) }
-        Button {
-            isOpen.toggle()
+        Menu {
+            ModelMenuItems(catalogs: catalogs, choice: choice, chosenModel: model, choose: choose)
         } label: {
-            HStack(spacing: Space.extraSmall + 2) {
-                if let choice {
-                    AgentMark(agent: choice.agent)
-                        .frame(width: Self.mark, height: Self.mark)
-                }
-                Text(verbatim: model?.name ?? choice?.model ?? String(localized: .modelNone))
-                    .lineLimit(1)
-                if let effort = choice?.effort {
-                    Text(verbatim: EffortName.text(effort))
-                        .fontWeight(.regular)
-                        .foregroundStyle(.mino.mutedForeground)
-                        .lineLimit(1)
-                }
-                Image(systemName: "chevron.down")
-                    .font(.system(size: Self.chevron, weight: .semibold))
-            }
-            .padding(.horizontal, Space.small)
+            ModelTriggerLabel(choice: choice, model: model)
         }
-        .buttonStyle(.mino(.ghost, size: .icon))
-        .frame(height: Layout.controlHeight)
-        .popover(isPresented: $isOpen, arrowEdge: .top) {
-            ModelList(catalogs: catalogs, choice: choice, model: model, choose: choose)
-        }
+        .menuStyle(.button)
+        .buttonStyle(.mino(.ghost, size: .icon, contour: .capsule))
+        .menuIndicator(.hidden)
+        .fixedSize()
     }
-
-    private static let mark: CGFloat = 16
-    private static let chevron: CGFloat = 10
 }
 
-private struct ModelList: View {
-    let catalogs: [AgentCatalog]
+private struct ModelTriggerLabel: View {
     let choice: ModelChoice?
     let model: Model?
+
+    var body: some View {
+        HStack(spacing: Space.extraSmall + 2) {
+            if let choice {
+                AgentMark(agent: choice.agent)
+                    .frame(width: Self.mark, height: Self.mark)
+            }
+            Text(verbatim: model?.name ?? choice?.model ?? String(localized: .modelNone))
+                .font(.mino.caption.weight(.medium))
+                .foregroundStyle(.mino.foreground)
+                .lineLimit(1)
+            if let effort = choice?.effort {
+                Text(verbatim: EffortName.text(effort))
+                    .font(.mino.caption)
+                    .foregroundStyle(.mino.mutedForeground)
+                    .lineLimit(1)
+            }
+            Image(systemName: "chevron.down")
+                .font(.system(size: Self.chevron, weight: .semibold))
+                .foregroundStyle(.mino.mutedForeground)
+        }
+        .padding(.horizontal, Space.small + 1)
+        .frame(height: Self.height)
+    }
+
+    private static let height: CGFloat = 26
+    private static let mark: CGFloat = 13.5
+    private static let chevron: CGFloat = 9
+}
+
+private struct ModelMenuItems: View {
+    let catalogs: [AgentCatalog]
+    let choice: ModelChoice?
+    let chosenModel: Model?
     let choose: (ModelChoice) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(catalogs) { catalog in
-                HStack(spacing: Space.extraSmall + 2) {
-                    AgentMark(agent: catalog.agent)
-                        .frame(width: Self.mark, height: Self.mark)
-                    Text(verbatim: catalog.name)
-                }
-                .font(.mino.caption.weight(.medium))
-                .foregroundStyle(.mino.mutedForeground)
-                .padding(.horizontal, Space.small)
-                .padding(.vertical, Space.extraSmall + 2)
-                if let error = catalog.error {
-                    Text(verbatim: error)
-                        .font(.mino.caption)
-                        .foregroundStyle(.mino.mutedForeground)
-                        .padding(.horizontal, Space.small)
-                        .padding(.bottom, Space.extraSmall + 2)
-                }
-                ForEach(catalog.models) { listed in
-                    ModelRow(name: listed.name, isChosen: listed == model) {
-                        choose(
-                            ModelChoices.choose(
-                                catalog.agent,
-                                model: listed,
-                                effort: choice?.effort,
-                            )
-                        )
+        ForEach(catalogs) { catalog in
+            ForEach(catalog.models) { listed in
+                ModelMenuItem(
+                    agent: catalog.agent,
+                    listed: listed,
+                    isChosen: listed == chosenModel && choice?.agent == catalog.agent,
+                    chosenEffort: choice?.effort,
+                    choose: choose,
+                )
+            }
+        }
+        ForEach(catalogs.filter { $0.error != nil }) { catalog in
+            if let error = catalog.error {
+                Button {
+                } label: {
+                    Label {
+                        Text(verbatim: "\(catalog.name) — \(error)")
+                    } icon: {
+                        Image(nsImage: AgentMark.menuImage(for: catalog.agent))
                     }
                 }
+                .disabled(true)
             }
-            if let choice, let model, model.efforts.count > 1 {
-                EffortPicker(efforts: model.efforts, effort: choice.effort) { effort in
-                    choose(ModelChoice(agent: choice.agent, model: choice.model, effort: effort))
+        }
+    }
+}
+
+private struct ModelMenuItem: View {
+    let agent: Agent
+    let listed: Model
+    let isChosen: Bool
+    let chosenEffort: String?
+    let choose: (ModelChoice) -> Void
+
+    var body: some View {
+        let icon = AgentMark.menuImage(for: agent)
+        if listed.efforts.count > 1 {
+            Menu {
+                ForEach(listed.efforts, id: \.self) { effort in
+                    Toggle(
+                        isOn: Binding(
+                            get: { isChosen && chosenEffort == effort },
+                            set: { _ in
+                                choose(ModelChoices.choose(agent, model: listed, effort: effort))
+                            },
+                        )
+                    ) {
+                        Text(verbatim: EffortName.text(effort))
+                    }
+                }
+            } label: {
+                Label {
+                    Text(verbatim: listed.name)
+                } icon: {
+                    Image(nsImage: icon)
+                }
+            }
+        } else {
+            Toggle(
+                isOn: Binding(
+                    get: { isChosen },
+                    set: { _ in
+                        choose(ModelChoices.choose(agent, model: listed, effort: chosenEffort))
+                    },
+                )
+            ) {
+                Label {
+                    Text(verbatim: listed.name)
+                } icon: {
+                    Image(nsImage: icon)
                 }
             }
         }
-        .padding(Space.extraSmall)
-        .frame(width: Self.width)
-    }
-
-    private static let width: CGFloat = 248
-    private static let mark: CGFloat = 14
-}
-
-private struct ModelRow: View {
-    let name: String
-    let isChosen: Bool
-    let choose: () -> Void
-
-    var body: some View {
-        ListButton(action: choose) {
-            Text(verbatim: name)
-            Spacer(minLength: Space.small)
-            if isChosen {
-                Image(systemName: "checkmark")
-            }
-        }
-    }
-}
-
-private struct EffortPicker: View {
-    let efforts: [String]
-    let effort: String?
-    let choose: (String) -> Void
-
-    var body: some View {
-        let level = efforts.firstIndex(of: effort ?? "") ?? 0
-        VStack(alignment: .leading, spacing: Space.small) {
-            HStack {
-                Text(.effortTitle)
-                    .foregroundStyle(.mino.mutedForeground)
-                Spacer()
-                Text(verbatim: EffortName.text(efforts[level]))
-                    .fontWeight(.medium)
-            }
-            Slider(
-                value: Binding(
-                    get: { Double(level) },
-                    set: { choose(efforts[Int($0.rounded())]) },
-                ),
-                in: 0...Double(efforts.count - 1),
-                step: 1,
-            )
-            .labelsHidden()
-            .accessibilityLabel(Text(.effortTitle))
-        }
-        .padding(.horizontal, Space.medium - Space.extraSmall)
-        .padding(.top, Space.medium - 2)
-        .padding(.bottom, Space.small)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(.mino.border)
-                .frame(height: 1)
-                .padding(.horizontal, -Space.extraSmall)
-        }
-        .padding(.top, Space.extraSmall)
     }
 }

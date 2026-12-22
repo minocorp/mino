@@ -4,45 +4,46 @@ import SwiftUI
 
 struct SessionScreen: View {
     let ref: SessionRef
+    let insetWidth: CGFloat
     @Environment(AppModel.self) private var app
 
     var body: some View {
         if app.isLoaded, let model = app.session(ref) {
-            SessionContent(model: model)
+            SessionContent(model: model, insetWidth: insetWidth)
         } else {
-            ScreenHeader()
-                .frame(maxHeight: .infinity, alignment: .top)
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
 
 private struct SessionContent: View {
     let model: SessionModel
+    let insetWidth: CGFloat
+    @Environment(AppModel.self) private var app
     @Environment(\.appearsActive) private var appearsActive
-    @State private var width: CGFloat = 0
 
     var body: some View {
+        let isPanelOpen = model.panel.isOpen
+        let isMaximized = isPanelOpen && app.isPanelMaximized
         HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                SessionHeader(model: model)
-                ConversationView(model: model)
-                SessionComposerArea(model: model)
-                    .padding(.horizontal, Layout.readingPadding)
-                    .padding(.bottom, Space.large)
-                    .frame(maxWidth: Layout.readingWidth)
+            if !isMaximized {
+                VStack(spacing: 0) {
+                    ConversationView(model: model)
+                    SessionComposerArea(model: model)
+                        .padding(.horizontal, Layout.readingPadding)
+                        .padding(.bottom, Space.large)
+                        .frame(maxWidth: Layout.readingWidth)
+                }
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
-            if model.panel.isOpen {
-                SidePanel(model: model, available: width)
+            if isPanelOpen {
+                SidePanel(model: model, available: insetWidth, isMaximized: isMaximized)
                     .transition(.opacity)
             }
         }
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.width
-        } action: {
-            width = $0
-        }
-        .animation(.snappy(duration: Self.panelAnimation), value: model.panel.isOpen)
+        .animation(.snappy(duration: Self.panelAnimation), value: isPanelOpen)
+        .animation(.snappy(duration: Self.panelAnimation), value: isMaximized)
         .task(id: model.item?.session.isUnread) {
             if appearsActive {
                 model.markRead()
@@ -56,47 +57,6 @@ private struct SessionContent: View {
     }
 
     private static let panelAnimation = 0.2
-}
-
-private struct SessionHeader: View {
-    let model: SessionModel
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        ScreenHeader {
-            if let item = model.item {
-                Text(verbatim: item.session.title)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-                Text(place(of: item))
-                    .foregroundStyle(.mino.mutedForeground)
-                    .lineLimit(1)
-                Spacer(minLength: Space.large)
-                if let branch = model.branch {
-                    HStack(spacing: Space.extraSmall + 2) {
-                        Image(systemName: "arrow.triangle.branch")
-                        Text(verbatim: branch)
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(.mino.mutedForeground)
-                    .fixedSize()
-                }
-                IconButton(
-                    symbol: "sidebar.right",
-                    label: model.panel.isOpen ? .menuHidePanel : .menuShowPanel,
-                    isActive: model.panel.isOpen,
-                ) {
-                    model.togglePanel()
-                }
-            }
-        }
-    }
-
-    private func place(of item: InboxItem) -> LocalizedStringResource {
-        let name = item.project ?? SessionGroups.noProject
-        let isLocal = app.computer(item.id.computer)?.isLocal ?? true
-        return isLocal ? .headerPlace(name) : .headerPlaceOnHost(name, item.hostName)
-    }
 }
 
 private struct SessionComposerArea: View {

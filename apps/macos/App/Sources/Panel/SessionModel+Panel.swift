@@ -76,6 +76,9 @@ extension SessionModel {
 
     private func changePanel(_ change: (inout SessionPanel) -> Void) {
         app.panels.change(ref, change)
+        if !app.panels.panel(ref).isOpen {
+            app.isPanelMaximized = false
+        }
     }
 
     private func openedTerminal() async {

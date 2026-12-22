@@ -55,7 +55,6 @@ struct QuestionComposer: View {
     let model: SessionModel
     let question: OpenQuestion
     @Environment(AppModel.self) private var app
-    @State private var catalogs: [AgentCatalog] = []
     @State private var answers: [String] = []
     @State private var picks: [Int: [String]] = [:]
 
@@ -72,10 +71,11 @@ struct QuestionComposer: View {
                 root: session?.project == nil ? nil : .session(id: model.ref.session.rawValue),
                 isMessage: false,
                 placeholder: current.options.isEmpty ? .answerYours : .answerAnother,
-                catalogs: catalogs.filter { $0.agent == session?.choice.agent },
+                catalogs: [],
                 choice: session?.choice,
                 choose: { _ in },
                 hasPicks: current.isMultiple && !picked.isEmpty,
+                questionOptionCount: current.options.count,
                 submit: {
                     give(
                         Answers.answer(current, picks: picked, typed: app.drafts.draft(key).text),
@@ -95,9 +95,6 @@ struct QuestionComposer: View {
             )
         }
         .id(key)
-        .task(id: session?.project) {
-            catalogs = await app.catalogs(on: model.ref.computer, project: session?.project)
-        }
     }
 
     private func pick(number: Int, step: Int) -> Bool {

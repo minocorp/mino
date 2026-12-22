@@ -5,12 +5,13 @@ import SwiftUI
 struct PanelTabs: View {
     let model: SessionModel
     let panel: SessionPanel
+    @Environment(AppModel.self) private var app
     @State private var tabsWidth: CGFloat = 0
 
     var body: some View {
         HStack(spacing: Space.extraSmall) {
             ScrollView(.horizontal) {
-                HStack(spacing: Space.extraSmall) {
+                HStack(spacing: 2) {
                     ForEach(Array(panel.tabs.enumerated()), id: \.element.key) { index, tab in
                         PanelTabButton(tab: tab, isActive: index == panel.active) {
                             model.pickTab(index)
@@ -30,15 +31,22 @@ struct PanelTabs: View {
             .layoutPriority(1)
             NewTabMenu(model: model, hasChanges: panel.hasChanges)
             Spacer(minLength: 0)
+            IconButton(
+                symbol: app.isPanelMaximized
+                    ? "arrow.down.right.and.arrow.up.left"
+                    : "arrow.up.left.and.arrow.down.right",
+                label: app.isPanelMaximized ? .panelRestore : .panelMaximize,
+            ) {
+                app.togglePanelMaximized()
+            }
+            IconButton(symbol: "sidebar.right", label: .menuHidePanel) {
+                model.togglePanel()
+            }
         }
-        .padding(.horizontal, Space.small)
-        .frame(height: Layout.headerHeight)
-        .background {
-            Color.clear
-                .contentShape(.rect)
-                .gesture(WindowDragGesture())
-                .allowsWindowActivationEvents(true)
-        }
+        .padding(.leading, Space.small)
+        .padding(.trailing, Space.extraSmall)
+        .frame(height: Layout.topBarHeight)
+        .background { WindowDragArea() }
     }
 }
 
@@ -50,16 +58,17 @@ private struct PanelTabButton: View {
     @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 2) {
             Button(action: pick) {
-                HStack(spacing: Space.extraSmall + 2) {
+                HStack(spacing: Space.extraSmall + 1) {
                     Image(systemName: tab.symbol)
                         .font(.system(size: Self.symbolSize))
                     Text(tab.label)
+                        .font(.mino.caption.weight(isActive ? .medium : .regular))
                         .lineLimit(1)
                 }
-                .padding(.leading, Space.small + 2)
-                .padding(.trailing, Space.extraSmall)
+                .padding(.leading, Space.small)
+                .padding(.trailing, 2)
                 .frame(maxHeight: .infinity)
                 .contentShape(.rect)
             }
@@ -69,7 +78,7 @@ private struct PanelTabButton: View {
                 close()
             }
             .opacity(isActive || isHovered ? 1 : 0)
-            .padding(.trailing, Space.extraSmall)
+            .padding(.trailing, 3)
         }
         .frame(height: Self.height)
         .foregroundStyle(isActive || isHovered ? Color.mino.foreground : .mino.mutedForeground)
@@ -83,15 +92,15 @@ private struct PanelTabButton: View {
 
     private var background: Color {
         if isActive {
-            return .mino.muted
+            return .mino.sidebarAccent
         }
-        return isHovered ? .mino.muted.opacity(Self.hoverOpacity) : .clear
+        return isHovered ? .mino.sidebarAccent.opacity(Self.hoverOpacity) : .clear
     }
 
-    private static let height: CGFloat = 32
-    private static let closeSide: CGFloat = 20
-    private static let symbolSize: CGFloat = 12
-    private static let hoverOpacity = 0.6
+    private static let height: CGFloat = 26
+    private static let closeSide: CGFloat = 18
+    private static let symbolSize: CGFloat = 11
+    private static let hoverOpacity = 0.55
 }
 
 private struct NewTabMenu: View {
@@ -116,10 +125,10 @@ private struct NewTabMenu: View {
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: Self.symbolSize))
-                .frame(width: Layout.iconButton, height: Layout.iconButton)
+                .frame(width: Self.side, height: Self.side)
         }
         .menuStyle(.button)
-        .buttonStyle(.mino(.ghost, size: .icon))
+        .buttonStyle(.mino(.ghost, size: .icon, contour: .circle))
         .menuIndicator(.hidden)
         .fixedSize()
         .foregroundStyle(.mino.mutedForeground)
@@ -127,7 +136,8 @@ private struct NewTabMenu: View {
         .accessibilityLabel(Text(.panelNewTab))
     }
 
-    private static let symbolSize: CGFloat = 14
+    private static let side: CGFloat = 24
+    private static let symbolSize: CGFloat = 12
 }
 
 extension PanelTab {

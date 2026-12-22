@@ -102,20 +102,20 @@ private struct ScrollToEndButton: View {
             Image(systemName: "arrow.down")
                 .font(.system(size: Self.symbolSize, weight: .medium))
                 .frame(width: Self.side, height: Self.side)
-                .background(.mino.background, in: .rect(cornerRadius: Radius.large))
+                .background(.mino.popover, in: .circle)
                 .overlay {
-                    RoundedRectangle(cornerRadius: Radius.large)
-                        .strokeBorder(.mino.input)
+                    Circle()
+                        .strokeBorder(.mino.border)
                 }
-                .contentShape(.rect)
+                .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .shadow(color: Color(nsColor: .shadowColor).opacity(Self.shadowOpacity), radius: 2, y: 1)
+        .shadow(color: Color(nsColor: .shadowColor).opacity(Self.shadowOpacity), radius: 3, y: 1)
         .help(Text(.scrollToEnd))
         .accessibilityLabel(Text(.scrollToEnd))
     }
 
-    private static let side: CGFloat = 32
-    private static let symbolSize: CGFloat = 14
-    private static let shadowOpacity = 0.15
+    private static let side: CGFloat = 28
+    private static let symbolSize: CGFloat = 12
+    private static let shadowOpacity = 0.2
 }

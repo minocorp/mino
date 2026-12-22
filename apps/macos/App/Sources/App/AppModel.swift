@@ -12,13 +12,17 @@ final class AppModel {
     private(set) var failure: CoreError?
     private(set) var startFailure: CoreError?
     private(set) var isStartingLocal = false
-    private(set) var searchRequest = 0
+    var history = RouteHistory()
     var route: Route {
         didSet { Preferences.set(route.stored, for: .route) }
     }
     var isSidebarShown: Bool {
         didSet { Preferences.set(isSidebarShown, for: .sidebar) }
     }
+    var sidebarWidth: CGFloat {
+        didSet { Preferences.set(Double(sidebarWidth), for: .sidebarWidth) }
+    }
+    var liveSidebarWidth: CGFloat?
     var place: Place {
         didSet { Preferences.set(place, for: .place) }
     }
@@ -28,6 +32,11 @@ final class AppModel {
     var grouping: Grouping {
         didSet { Preferences.set(grouping, for: .grouping) }
     }
+    var sorting: SessionSort {
+        didSet { Preferences.set(sorting, for: .sorting) }
+    }
+    var isSearching = false
+    var isPanelMaximized = false
     var isAddingProject = false
     var isShowingShortcuts = false
     var renaming: SessionRef?
@@ -48,10 +57,13 @@ final class AppModel {
     init() {
         route = Route(stored: Preferences.value(.route, as: StoredRoute.self))
         isSidebarShown = Preferences.value(.sidebar, as: Bool.self) ?? true
+        let storedWidth = Preferences.value(.sidebarWidth, as: Double.self).map { CGFloat($0) }
+        sidebarWidth = Self.clampedSidebarWidth(storedWidth ?? Layout.sidebarWidth)
         place = Preferences.value(.place, as: Place.self) ?? .local
         choice = Preferences.value(.choice, as: StoredChoice.self)
             .flatMap(ModelChoice.init(stored:))
-        grouping = Preferences.value(.grouping, as: Grouping.self) ?? .flat
+        grouping = Preferences.value(.grouping, as: Grouping.self) ?? .status
+        sorting = Preferences.value(.sorting, as: SessionSort.self) ?? .updated
     }
 
     var local: Computer? {
@@ -116,8 +128,7 @@ final class AppModel {
     }
 
     func requestSearch() {
-        isSidebarShown = true
-        searchRequest += 1
+        isSearching.toggle()
     }
 
     private func follow(_ store: HomeStore) async {
@@ -158,6 +169,8 @@ final class AppModel {
         let isConnected = computer(ref.computer)?.state == .connected
         if hasFoundRoute || isConnected {
             hasFoundRoute = false
+            history.remove(.session(ref))
+            isPanelMaximized = false
             route = .newSession
         }
     }

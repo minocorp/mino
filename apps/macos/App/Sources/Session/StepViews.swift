@@ -127,7 +127,7 @@ struct WorkFold: View {
     let model: SessionModel
 
     var body: some View {
-        Disclosure(key: "work-\(id)", model: model) {
+        Disclosure(key: "work-\(id)", model: model, isQuiet: true) {
             Text(verbatim: StepText.label(label))
                 .foregroundStyle(.mino.mutedForeground)
         } content: {

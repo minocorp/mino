@@ -98,23 +98,23 @@ private struct OptionRow: View {
         ZStack {
             if isMultiple {
                 RoundedRectangle(cornerRadius: Radius.small)
-                    .strokeBorder(isPicked ? Color.mino.primary : .mino.input)
+                    .strokeBorder(isPicked ? Color.mino.foreground : .mino.input)
                     .background(
-                        isPicked ? Color.mino.primary : .clear,
+                        isPicked ? Color.mino.foreground : .clear,
                         in: .rect(cornerRadius: Radius.small),
                     )
                 if isPicked {
                     Image(systemName: "checkmark")
                         .font(.system(size: Self.check, weight: .bold))
-                        .foregroundStyle(.mino.primaryForeground)
+                        .foregroundStyle(.mino.background)
                 }
             } else {
                 RoundedRectangle(cornerRadius: Radius.small)
-                    .fill(isPicked ? Color.mino.primary : .mino.muted)
+                    .fill(isPicked ? Color.mino.foreground : .mino.muted)
                 Text(verbatim: "\(number)")
                     .font(.mino.caption)
                     .foregroundStyle(
-                        isPicked ? Color.mino.primaryForeground : .mino.mutedForeground
+                        isPicked ? Color.mino.background : .mino.mutedForeground
                     )
             }
         }

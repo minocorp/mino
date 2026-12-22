@@ -31,6 +31,17 @@ struct AppCommands: Commands {
                 app.requestSearch()
             }
             .keyboardShortcut("k")
+            Divider()
+            Button(.menuBack) {
+                app.goBack()
+            }
+            .keyboardShortcut("[")
+            .disabled(!app.canGoBack)
+            Button(.menuForward) {
+                app.goForward()
+            }
+            .keyboardShortcut("]")
+            .disabled(!app.canGoForward)
         }
         CommandMenu(Text(.menuSession)) {
             SessionCommands(app: app)

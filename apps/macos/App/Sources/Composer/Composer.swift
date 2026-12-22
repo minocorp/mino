@@ -13,6 +13,7 @@ struct ComposerSetup {
     let choose: (ModelChoice) -> Void
     var hasPicks = false
     var isBusy = false
+    var questionOptionCount = 0
     let submit: () -> Void
     var stop: (() -> Void)?
     var digit: ((Int) -> Bool)?
@@ -44,9 +45,9 @@ struct Composer<Panel: View>: View {
             )
         }
         .background(.mino.card)
-        .clipShape(.rect(cornerRadius: Radius.extraLarge))
+        .clipShape(.rect(cornerRadius: Self.cornerRadius))
         .overlay {
-            RoundedRectangle(cornerRadius: Radius.extraLarge)
+            RoundedRectangle(cornerRadius: Self.cornerRadius)
                 .strokeBorder(
                     state.isFocused ? Color.mino.foreground.opacity(Self.focusOpacity) : .mino.input
                 )
@@ -108,7 +109,8 @@ struct Composer<Panel: View>: View {
         state.focus()
     }
 
-    private static var focusOpacity: Double { 0.3 }
+    private static var focusOpacity: Double { 0.25 }
+    private static var cornerRadius: CGFloat { 12 }
 }
 
 struct SuggestionPick {

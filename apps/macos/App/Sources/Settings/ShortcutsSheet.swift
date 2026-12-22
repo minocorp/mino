@@ -46,6 +46,8 @@ struct ShortcutsSheet: View {
         Row(label: .shortcutSearch, keys: ["⌘", "K"]),
         Row(label: .shortcutMove, keys: ["↑", "↓"]),
         Row(label: .shortcutSidebar, keys: ["⌘", "B"]),
+        Row(label: .shortcutBack, keys: ["⌘", "["]),
+        Row(label: .shortcutForward, keys: ["⌘", "]"]),
         Row(label: .shortcutPanel, keys: ["⌘", "J"]),
         Row(label: .shortcutTerminal, keys: ["⌘", "T"]),
         Row(label: .shortcutSend, keys: ["↩"]),

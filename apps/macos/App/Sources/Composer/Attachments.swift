@@ -11,18 +11,37 @@ struct AttachmentRow: View {
         ScrollView(.horizontal) {
             HStack(spacing: Space.small) {
                 ForEach(files) { file in
-                    AttachmentThumb(file: file)
-                        .overlay(alignment: .topTrailing) {
-                            RemoveBadge(name: file.name) { remove(file) }
-                                .offset(x: Space.extraSmall + 2, y: -Space.extraSmall - 2)
-                        }
+                    AttachmentItem(file: file) {
+                        remove(file)
+                    }
                 }
             }
-            .padding(.horizontal, Space.large)
-            .padding(.top, Space.medium)
+            .padding(.horizontal, Space.medium)
+            .padding(.top, Space.small + 2)
         }
         .scrollIndicators(.never)
     }
+}
+
+private struct AttachmentItem: View {
+    let file: DraftFile
+    let remove: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        AttachmentThumb(file: file)
+            .overlay(alignment: .topTrailing) {
+                RemoveBadge(name: file.name, remove: remove)
+                    .offset(x: Self.badgeOffset, y: -Self.badgeOffset)
+                    .opacity(isHovered ? 1 : 0)
+                    .allowsHitTesting(isHovered)
+            }
+            .onHover { isHovered = $0 }
+            .animation(.snappy(duration: Self.hoverAnimation), value: isHovered)
+    }
+
+    private static let badgeOffset: CGFloat = 5
+    private static let hoverAnimation = 0.12
 }
 
 private struct RemoveBadge: View {
@@ -34,8 +53,8 @@ private struct RemoveBadge: View {
             Image(systemName: "xmark")
                 .font(.system(size: Self.symbol, weight: .semibold))
                 .frame(width: Self.side, height: Self.side)
-                .foregroundStyle(.mino.secondaryForeground)
-                .background(.mino.secondary, in: .circle)
+                .foregroundStyle(.mino.foreground)
+                .background(.mino.popover, in: .circle)
                 .overlay {
                     Circle()
                         .strokeBorder(.mino.border)
@@ -46,7 +65,7 @@ private struct RemoveBadge: View {
         .accessibilityLabel(Text(.attachmentRemove(name)))
     }
 
-    private static let side: CGFloat = 18
+    private static let side: CGFloat = 16
     private static let symbol: CGFloat = 8
 }
 
@@ -69,25 +88,30 @@ struct AttachmentThumb: View {
                         Image(systemName: "photo")
                             .foregroundStyle(.mino.mutedForeground)
                     }
+                    if file.state == .uploading {
+                        Color.black.opacity(Self.uploadScrim)
+                        Spinner(side: Self.spinnerSide)
+                    }
                 }
-                .frame(width: Self.side, height: Self.side)
+                .frame(width: Self.imageSide, height: Self.imageSide)
                 .clipShape(.rect(cornerRadius: Radius.large))
             } else {
-                HStack(spacing: Space.small) {
-                    Image(systemName: "doc")
-                        .foregroundStyle(.mino.primary)
+                HStack(spacing: Space.extraSmall + 2) {
+                    if file.state == .uploading {
+                        Spinner(side: Self.spinnerSide)
+                    } else {
+                        Image(systemName: "doc")
+                            .font(.system(size: Self.docIcon))
+                            .foregroundStyle(.mino.primary)
+                    }
                     Text(verbatim: file.name)
+                        .font(.mino.caption)
                         .lineLimit(1)
                 }
-                .padding(.horizontal, Space.medium)
-                .frame(maxWidth: Self.fileWidth, minHeight: Self.side)
+                .padding(.horizontal, Space.small + 2)
+                .frame(maxWidth: Self.fileWidth, minHeight: Self.fileHeight)
                 .fixedSize()
-                .background(.mino.muted, in: .rect(cornerRadius: Radius.large))
-            }
-        }
-        .overlay {
-            if file.state == .uploading {
-                Spinner()
+                .background(.mino.muted, in: .rect(cornerRadius: Radius.medium))
             }
         }
         .help(Text(verbatim: file.name))
@@ -98,6 +122,10 @@ struct AttachmentThumb: View {
         }
     }
 
-    private static let side: CGFloat = 56
-    private static let fileWidth: CGFloat = 192
+    private static let imageSide: CGFloat = 40
+    private static let fileHeight: CGFloat = 28
+    private static let fileWidth: CGFloat = 180
+    private static let docIcon: CGFloat = 12
+    private static let spinnerSide: CGFloat = 12
+    private static let uploadScrim = 0.45
 }

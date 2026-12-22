@@ -1715,6 +1715,23 @@
         }
       }
     },
+    "menuBack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "뒤로"
+          }
+        }
+      }
+    },
     "menuDelete": {
       "extractionState": "manual",
       "localizations": {
@@ -1728,6 +1745,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "삭제…"
+          }
+        }
+      }
+    },
+    "menuForward": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앞으로"
           }
         }
       }
@@ -2295,6 +2329,23 @@
         }
       }
     },
+    "panelMaximize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximize pane"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "패널 최대화"
+          }
+        }
+      }
+    },
     "panelNewTab": {
       "extractionState": "manual",
       "localizations": {
@@ -2308,6 +2359,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "새 탭"
+          }
+        }
+      }
+    },
+    "panelRestore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore split view"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "분할 화면 복원"
           }
         }
       }
@@ -2465,6 +2533,23 @@
         }
       }
     },
+    "questionKeyHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1–%lld to select"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1–%lld로 선택"
+          }
+        }
+      }
+    },
     "questionPrevious": {
       "extractionState": "manual",
       "localizations": {
@@ -2575,6 +2660,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "맨 아래로"
+          }
+        }
+      }
+    },
+    "sessionCopyID": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Session ID"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션 ID 복사"
+          }
+        }
+      }
+    },
+    "sessionCopyName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Name"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름 복사"
           }
         }
       }
@@ -2987,6 +3106,40 @@
         }
       }
     },
+    "shortcutBack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go back"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "뒤로 이동"
+          }
+        }
+      }
+    },
+    "shortcutForward": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go forward"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앞으로 이동"
+          }
+        }
+      }
+    },
     "shortcutMove": {
       "extractionState": "manual",
       "localizations": {
@@ -3242,6 +3395,23 @@
         }
       }
     },
+    "sidebarCustomize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Customize sidebar"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사이드바 설정"
+          }
+        }
+      }
+    },
     "sidebarListOptions": {
       "extractionState": "manual",
       "localizations": {
@@ -3310,6 +3480,23 @@
         }
       }
     },
+    "sidebarSessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션"
+          }
+        }
+      }
+    },
     "sidebarSettings": {
       "extractionState": "manual",
       "localizations": {
@@ -3323,6 +3510,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "설정"
+          }
+        }
+      }
+    },
+    "sortingName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름"
+          }
+        }
+      }
+    },
+    "sortingTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort by"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정렬 기준"
+          }
+        }
+      }
+    },
+    "sortingUpdated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 업데이트"
           }
         }
       }
@@ -3677,6 +3915,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "시스템 설정 따르기"
+          }
+        }
+      }
+    },
+    "themeSystemShort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템"
           }
         }
       }

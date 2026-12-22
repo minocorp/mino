@@ -140,7 +140,7 @@ struct LiveRow: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             HStack(spacing: Space.small) {
-                Spinner()
+                BreathingDot(side: Self.dotSide)
                 Text(StepText.progress(step))
                     .lineLimit(1)
                 if let since {
@@ -154,6 +154,8 @@ struct LiveRow: View {
             .foregroundStyle(.mino.mutedForeground)
         }
     }
+
+    private static let dotSide: CGFloat = 6
 }
 
 enum Clipboard {

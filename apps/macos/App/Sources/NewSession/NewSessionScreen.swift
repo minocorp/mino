@@ -8,7 +8,6 @@ struct NewSessionScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScreenHeader()
             if let place = Places.resolve(app.computers, place: app.place) {
                 let checkout = chosen.project == place.project?.id ? chosen.checkout : .current
                 VStack(spacing: 0) {
