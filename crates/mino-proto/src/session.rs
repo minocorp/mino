@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::agent::Agent;
 use crate::rpc::Method;
@@ -54,6 +55,60 @@ pub struct SessionsRead;
 impl Method for SessionsRead {
     const NAME: &'static str = "sessions/read";
     type Params = SessionParams;
+    type Output = ();
+}
+
+#[derive(Debug)]
+pub struct SessionsUnread;
+
+impl Method for SessionsUnread {
+    const NAME: &'static str = "sessions/unread";
+    type Params = SessionsUnreadParams;
+    type Output = ();
+}
+
+#[derive(Debug)]
+pub struct SessionsArchive;
+
+impl Method for SessionsArchive {
+    const NAME: &'static str = "sessions/archive";
+    type Params = SessionsArchiveParams;
+    type Output = ();
+}
+
+#[derive(Debug)]
+pub struct SessionsPin;
+
+impl Method for SessionsPin {
+    const NAME: &'static str = "sessions/pin";
+    type Params = SessionsPinParams;
+    type Output = ();
+}
+
+#[derive(Debug)]
+pub struct SessionsQueueCancel;
+
+impl Method for SessionsQueueCancel {
+    const NAME: &'static str = "sessions/queue/cancel";
+    type Params = SessionsQueueCancelParams;
+    type Output = ();
+}
+
+#[derive(Debug)]
+pub struct SessionsQueueEdit;
+
+impl Method for SessionsQueueEdit {
+    const NAME: &'static str = "sessions/queue/edit";
+    type Params = SessionsQueueEditParams;
+    type Output = ();
+}
+
+#[derive(Debug)]
+pub struct SessionsRevert;
+
+impl Method for SessionsRevert {
+    const NAME: &'static str = "sessions/revert";
+    type Params = SessionsRevertParams;
     type Output = ();
 }
 
@@ -129,7 +184,7 @@ impl Method for UploadsRead {
     type Output = String;
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Session {
     pub id: String,
     pub title: String,
@@ -141,12 +196,38 @@ pub struct Session {
     pub worktree_branch: Option<String>,
     pub status: SessionStatus,
     pub is_unread: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_archived: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_pinned: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queued: Vec<QueuedMessage>,
+    #[ts(type = "number")]
     pub updated_at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number | null")]
     pub working_since_ms: Option<u64>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct QueuedMessage {
+    pub id: String,
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    #[serde(flatten)]
+    pub draft: Draft,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+pub enum SendDelivery {
+    #[default]
+    Steer,
+    Queue,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum SessionStatus {
     #[default]
@@ -156,7 +237,7 @@ pub enum SessionStatus {
     Failed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ModelChoice {
     pub agent: Agent,
     pub model: String,
@@ -164,21 +245,21 @@ pub struct ModelChoice {
     pub effort: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Draft {
     pub text: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<Attachment>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Attachment {
     pub id: String,
     pub name: String,
     pub media_type: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Checkout {
     Current,
@@ -186,7 +267,7 @@ pub enum Checkout {
     Worktree,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SessionsStartParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
@@ -197,73 +278,118 @@ pub struct SessionsStartParams {
     pub draft: Draft,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SessionsSendParams {
     pub id: String,
     pub model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
+    #[serde(default)]
+    pub delivery: SendDelivery,
     #[serde(flatten)]
     pub draft: Draft,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SessionsAnswerParams {
     pub id: String,
+    #[ts(type = "number")]
     pub entry: u64,
     pub answers: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SessionParams {
     pub id: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct SessionsUnreadParams {
+    pub id: String,
+    pub unread: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct SessionsArchiveParams {
+    pub id: String,
+    pub archived: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct SessionsPinParams {
+    pub id: String,
+    pub pinned: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct SessionsQueueCancelParams {
+    pub id: String,
+    pub queued_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct SessionsQueueEditParams {
+    pub id: String,
+    pub queued_id: String,
+    #[serde(flatten)]
+    pub draft: Draft,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct SessionsRevertParams {
+    pub id: String,
+    pub paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SessionsRenameParams {
     pub id: String,
     pub title: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SessionsUndoParams {
     pub id: String,
+    #[ts(type = "number")]
     pub turn: u64,
     pub scope: UndoScope,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum UndoScope {
     Messages,
     Everything,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SessionsStepParams {
     pub id: String,
+    #[ts(type = "number")]
     pub entry: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SessionsChangesParams {
     pub id: String,
+    #[ts(type = "number")]
     pub turn: u64,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Deleted {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept_worktree: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SessionsHistoryParams {
     pub id: String,
+    #[ts(type = "number")]
     pub before: u64,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct History {
     pub entries: Vec<Entry>,
     pub turns: Vec<Turn>,
@@ -271,35 +397,37 @@ pub struct History {
     pub has_earlier: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct UploadsAddParams {
     pub name: String,
     pub media_type: String,
     pub data: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct UploadsReadParams {
     pub id: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct FileChange {
     pub path: String,
     pub added: u32,
     pub removed: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct FileDiff {
     #[serde(flatten)]
     pub change: FileChange,
     pub diff: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Turn {
+    #[ts(type = "number")]
     pub id: u64,
+    #[ts(type = "number")]
     pub started_at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end: Option<TurnEnd>,
@@ -307,13 +435,14 @@ pub struct Turn {
     pub changes: Vec<FileChange>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TurnEnd {
+    #[ts(type = "number")]
     pub at_ms: u64,
     pub outcome: Outcome,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Outcome {
     Done,
@@ -321,15 +450,17 @@ pub enum Outcome {
     Failed { message: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Entry {
+    #[ts(type = "number")]
     pub id: u64,
+    #[ts(type = "number")]
     pub turn: u64,
     #[serde(flatten)]
     pub body: EntryBody,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum EntryBody {
     Message {
@@ -352,7 +483,7 @@ pub enum EntryBody {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Step {
     pub action: Action,
     pub target: String,
@@ -363,7 +494,7 @@ pub struct Step {
     pub removed: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum Action {
     Run,
@@ -374,7 +505,7 @@ pub enum Action {
     Use,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum StepStatus {
     Running,
@@ -383,7 +514,7 @@ pub enum StepStatus {
     Stopped,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Question {
     pub text: String,
     #[serde(default)]
@@ -392,14 +523,14 @@ pub struct Question {
     pub is_multiple: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct QuestionOption {
     pub label: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum TranscriptEvent {
     Snapshot {
@@ -412,10 +543,12 @@ pub enum TranscriptEvent {
         entry: Entry,
     },
     Append {
+        #[ts(type = "number")]
         id: u64,
         text: String,
     },
     Remove {
+        #[ts(type = "number")]
         id: u64,
     },
     Turn {
@@ -459,6 +592,9 @@ mod tests {
             worktree_branch: None,
             status: SessionStatus::Working,
             is_unread: false,
+            is_archived: false,
+            is_pinned: false,
+            queued: Vec::new(),
             updated_at_ms: 1,
             working_since_ms: Some(1),
         };

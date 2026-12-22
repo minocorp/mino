@@ -5,8 +5,8 @@ use mino_client::{
 use mino_proto::{
     Action, Agent, AgentCatalog, Attachment, Checkout, Deleted, Draft, FileChange, FileMatch,
     FilesRoot, Folder, MachineSettings, Model, ModelChoice, Project, Question, QuestionOption,
-    Session, SessionStatus, SettingsChange, SlashCommand, Step, StepStatus, Subfolder,
-    TailscaleState, Terminal, UndoScope,
+    QueuedMessage, Session, SessionStatus, SettingsChange, SlashCommand, Step, StepStatus,
+    Subfolder, TailscaleState, Terminal, UndoScope,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -83,8 +83,19 @@ pub struct Session {
     pub worktree_branch: Option<String>,
     pub status: SessionStatus,
     pub is_unread: bool,
+    pub is_archived: bool,
+    pub is_pinned: bool,
+    pub queued: Vec<QueuedMessage>,
     pub updated_at_ms: u64,
     pub working_since_ms: Option<u64>,
+}
+
+#[uniffi::remote(Record)]
+pub struct QueuedMessage {
+    pub id: String,
+    pub model: String,
+    pub effort: Option<String>,
+    pub draft: Draft,
 }
 
 #[uniffi::remote(Enum)]

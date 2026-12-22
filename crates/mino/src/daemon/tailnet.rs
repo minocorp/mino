@@ -250,7 +250,7 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     match admit(&daemon, peer, &own).await {
-        Ok(principal) => connection::serve(stream, principal, daemon).await,
+        Ok(principal) => connection::serve_auto(stream, principal, daemon).await,
         Err(rejection) => {
             daemon
                 .log

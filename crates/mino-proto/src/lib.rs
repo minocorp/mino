@@ -24,13 +24,16 @@ pub use project::{
 pub use rpc::{EVENT, JsonRpc, Method, Notification, Request, Response, RpcError};
 pub use session::{
     Action, Attachment, Checkout, Deleted, Draft, Entry, EntryBody, FileChange, FileDiff, History,
-    ModelChoice, Outcome, Question, QuestionOption, Session, SessionParams, SessionStatus,
-    SessionsAnswer, SessionsAnswerParams, SessionsChanges, SessionsChangesParams, SessionsDelete,
-    SessionsHistory, SessionsHistoryParams, SessionsRead, SessionsRename, SessionsRenameParams,
-    SessionsSend, SessionsSendParams, SessionsStart, SessionsStartParams, SessionsStep,
-    SessionsStepParams, SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUndoParams, Step,
-    StepStatus, TranscriptEvent, Turn, TurnEnd, UndoScope, UploadsAdd, UploadsAddParams,
-    UploadsRead, UploadsReadParams,
+    ModelChoice, Outcome, Question, QuestionOption, QueuedMessage, SendDelivery, Session,
+    SessionParams, SessionStatus, SessionsAnswer, SessionsAnswerParams, SessionsArchive,
+    SessionsArchiveParams, SessionsChanges, SessionsChangesParams, SessionsDelete, SessionsHistory,
+    SessionsHistoryParams, SessionsPin, SessionsPinParams, SessionsQueueCancel,
+    SessionsQueueCancelParams, SessionsQueueEdit, SessionsQueueEditParams, SessionsRead,
+    SessionsRename, SessionsRenameParams, SessionsRevert, SessionsRevertParams, SessionsSend,
+    SessionsSendParams, SessionsStart, SessionsStartParams, SessionsStep, SessionsStepParams,
+    SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUndoParams, SessionsUnread,
+    SessionsUnreadParams, Step, StepStatus, TranscriptEvent, Turn, TurnEnd, UndoScope, UploadsAdd,
+    UploadsAddParams, UploadsRead, UploadsReadParams,
 };
 pub use terminal::{
     Terminal, TerminalEvent, TerminalParams, TerminalSize, TerminalsClose, TerminalsList,

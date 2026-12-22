@@ -8,7 +8,7 @@ use tokio::time::{Instant, sleep_until};
 
 use mino_client::{Changed, Link, Outline, Subscription, Transcript};
 use mino_proto::{
-    Draft, Method, ModelChoice, SessionParams, SessionsAnswer, SessionsAnswerParams,
+    Draft, Method, ModelChoice, SendDelivery, SessionParams, SessionsAnswer, SessionsAnswerParams,
     SessionsChanges, SessionsChangesParams, SessionsHistory, SessionsHistoryParams, SessionsRead,
     SessionsSend, SessionsSendParams, SessionsStep, SessionsStepParams, SessionsStop,
     SessionsUncommitted, SessionsUndo, SessionsUndoParams, Topic, TranscriptEvent, UndoScope,
@@ -84,6 +84,7 @@ impl SessionLink {
             id: self.id.clone(),
             model: choice.model,
             effort: choice.effort,
+            delivery: SendDelivery::Steer,
             draft,
         };
         self.call::<SessionsSend>(params).await

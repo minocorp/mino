@@ -3,6 +3,7 @@ use std::fmt;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use ts_rs::TS;
 
 use crate::connection::Event;
 
@@ -14,19 +15,21 @@ pub trait Method {
     type Output: Serialize + DeserializeOwned;
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub enum JsonRpc {
     #[default]
     #[serde(rename = "2.0")]
     V2,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct Request {
     pub jsonrpc: JsonRpc,
+    #[ts(type = "number")]
     pub id: u64,
     pub method: String,
     #[serde(default, skip_serializing_if = "Value::is_null")]
+    #[ts(type = "unknown")]
     pub params: Value,
 }
 
@@ -41,11 +44,12 @@ impl Request {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct Notification {
     pub jsonrpc: JsonRpc,
     pub method: String,
     #[serde(default, skip_serializing_if = "Value::is_null")]
+    #[ts(type = "unknown")]
     pub params: Value,
 }
 
@@ -59,11 +63,13 @@ impl Notification {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct Response {
     pub jsonrpc: JsonRpc,
+    #[ts(type = "number | null")]
     pub id: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "unknown")]
     pub result: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<RpcError>,
@@ -96,11 +102,12 @@ impl Response {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct RpcError {
     pub code: i32,
     pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "unknown")]
     pub data: Option<Value>,
 }
 
