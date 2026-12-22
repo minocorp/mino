@@ -22,9 +22,9 @@
       "color": {
         "color-space": "display-p3",
         "components": {
-          "red": "0.1174",
-          "green": "0.1148",
-          "blue": "0.1336",
+          "red": "0.0994",
+          "green": "0.0984",
+          "blue": "0.1057",
           "alpha": "1.000"
         }
       },
@@ -62,9 +62,9 @@
       "color": {
         "color-space": "display-p3",
         "components": {
-          "red": "0.1174",
-          "green": "0.1148",
-          "blue": "0.1336",
+          "red": "0.0994",
+          "green": "0.0984",
+          "blue": "0.1057",
           "alpha": "1.000"
         }
       },
