@@ -60,11 +60,11 @@ private struct PanelTabButton: View {
     var body: some View {
         HStack(spacing: 2) {
             Button(action: pick) {
-                HStack(spacing: Space.extraSmall + 1) {
+                HStack(spacing: Space.extraSmall + 2) {
                     Image(systemName: tab.symbol)
                         .font(.system(size: Self.symbolSize))
                     Text(tab.label)
-                        .font(.mino.caption.weight(isActive ? .medium : .regular))
+                        .fontWeight(isActive ? .medium : .regular)
                         .lineLimit(1)
                 }
                 .padding(.leading, Space.small)
@@ -72,7 +72,7 @@ private struct PanelTabButton: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.flat)
             .accessibilityAddTraits(isActive ? .isSelected : [])
             IconButton(symbol: "xmark", label: .panelClose(tab.title), side: Self.closeSide) {
                 close()
@@ -85,6 +85,7 @@ private struct PanelTabButton: View {
         .background(background, in: .rect(cornerRadius: Radius.medium))
         .fixedSize()
         .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: Self.hoverAnimation), value: isHovered)
         .contextMenu {
             Button(.panelClose(tab.title), action: close)
         }
@@ -97,10 +98,11 @@ private struct PanelTabButton: View {
         return isHovered ? .mino.sidebarAccent.opacity(Self.hoverOpacity) : .clear
     }
 
-    private static let height: CGFloat = 26
+    private static let height: CGFloat = 28
     private static let closeSide: CGFloat = 18
-    private static let symbolSize: CGFloat = 11
+    private static let symbolSize: CGFloat = 11.5
     private static let hoverOpacity = 0.55
+    private static let hoverAnimation = 0.1
 }
 
 private struct NewTabMenu: View {
@@ -108,36 +110,46 @@ private struct NewTabMenu: View {
     let hasChanges: Bool
 
     var body: some View {
-        Menu {
-            Group {
-                Button(.panelChanges, systemImage: PanelTab.allChanges.symbol) {
-                    model.showAllChanges()
-                }
-                .disabled(hasChanges)
-                Button(.menuNewTerminal, systemImage: PanelTab.terminalSymbol) {
-                    model.openTerminal()
-                }
-                .keyboardShortcut("t")
-                .disabled(model.isOffline)
-            }
-            .labelStyle(.titleAndIcon)
-            .tint(nil)
-        } label: {
+        MenuTrigger(
+            id: "panel-new-tab",
+            placement: .belowLeading,
+            contour: .circle,
+            help: .panelNewTab,
+        ) { isOpen in
             Image(systemName: "plus")
                 .font(.system(size: Self.symbolSize))
+                .foregroundStyle(isOpen ? Color.mino.foreground : .mino.mutedForeground)
                 .frame(width: Self.side, height: Self.side)
+        } content: {
+            VStack(alignment: .leading, spacing: 1) {
+                MenuItemButton(title: String(localized: .panelChanges)) {
+                    model.showAllChanges()
+                } icon: {
+                    Image(systemName: PanelTab.allChanges.symbol)
+                        .font(.system(size: Self.itemSymbol))
+                        .foregroundStyle(.mino.mutedForeground)
+                        .frame(width: Self.iconBox)
+                }
+                .disabled(hasChanges)
+                MenuItemButton(title: String(localized: .menuNewTerminal)) {
+                    model.openTerminal()
+                } icon: {
+                    Image(systemName: PanelTab.terminalSymbol)
+                        .font(.system(size: Self.itemSymbol))
+                        .foregroundStyle(.mino.mutedForeground)
+                        .frame(width: Self.iconBox)
+                }
+                .disabled(model.isOffline)
+            }
+            .frame(width: Self.menuWidth)
         }
-        .menuStyle(.button)
-        .buttonStyle(.mino(.ghost, size: .icon, contour: .circle))
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .foregroundStyle(.mino.mutedForeground)
-        .help(Text(.panelNewTab))
-        .accessibilityLabel(Text(.panelNewTab))
     }
 
     private static let side: CGFloat = 24
     private static let symbolSize: CGFloat = 12
+    private static let itemSymbol: CGFloat = 12
+    private static let iconBox: CGFloat = 16
+    private static let menuWidth: CGFloat = 168
 }
 
 extension PanelTab {

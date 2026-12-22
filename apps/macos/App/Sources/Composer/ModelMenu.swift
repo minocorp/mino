@@ -51,15 +51,21 @@ struct ModelMenu: View {
 
     var body: some View {
         let model = choice.flatMap { ModelChoices.model(in: catalogs, for: $0) }
-        Menu {
-            ModelMenuItems(catalogs: catalogs, choice: choice, chosenModel: model, choose: choose)
-        } label: {
+        MenuTrigger(
+            id: "composer-model",
+            placement: .aboveLeading,
+            contour: .capsule,
+            hasSurface: false,
+        ) { _ in
             ModelTriggerLabel(choice: choice, model: model)
+        } content: {
+            ModelMenuContent(
+                catalogs: catalogs,
+                choice: choice,
+                chosenModel: model,
+                choose: choose,
+            )
         }
-        .menuStyle(.button)
-        .buttonStyle(.mino(.ghost, size: .icon, contour: .capsule))
-        .menuIndicator(.hidden)
-        .fixedSize()
     }
 }
 
@@ -74,107 +80,228 @@ private struct ModelTriggerLabel: View {
                     .frame(width: Self.mark, height: Self.mark)
             }
             Text(verbatim: model?.name ?? choice?.model ?? String(localized: .modelNone))
-                .font(.mino.caption.weight(.medium))
+                .fontWeight(.medium)
                 .foregroundStyle(.mino.foreground)
                 .lineLimit(1)
             if let effort = choice?.effort {
                 Text(verbatim: EffortName.text(effort))
-                    .font(.mino.caption)
+                    .fontWeight(.regular)
                     .foregroundStyle(.mino.mutedForeground)
                     .lineLimit(1)
             }
             Image(systemName: "chevron.down")
-                .font(.system(size: Self.chevron, weight: .semibold))
+                .font(.system(size: Self.chevron, weight: .medium))
                 .foregroundStyle(.mino.mutedForeground)
         }
-        .padding(.horizontal, Space.small + 1)
+        .padding(.horizontal, Space.small + 2)
         .frame(height: Self.height)
     }
 
-    private static let height: CGFloat = 26
-    private static let mark: CGFloat = 13.5
-    private static let chevron: CGFloat = 9
+    private static let height: CGFloat = 28
+    private static let mark: CGFloat = 14
+    private static let chevron: CGFloat = 9.5
 }
 
-private struct ModelMenuItems: View {
+private struct ListedModel: Identifiable {
+    let id: String
+    let index: Int
+    let agent: Agent
+    let model: Model
+}
+
+private struct ModelMenuContent: View {
     let catalogs: [AgentCatalog]
     let choice: ModelChoice?
     let chosenModel: Model?
     let choose: (ModelChoice) -> Void
+    @Environment(AppModel.self) private var app
+    @State private var hoveredID: String?
+    @State private var modelsHeight: CGFloat = 0
 
     var body: some View {
-        ForEach(catalogs) { catalog in
-            ForEach(catalog.models) { listed in
-                ModelMenuItem(
-                    agent: catalog.agent,
-                    listed: listed,
-                    isChosen: listed == chosenModel && choice?.agent == catalog.agent,
-                    chosenEffort: choice?.effort,
-                    choose: choose,
-                )
-            }
-        }
-        ForEach(catalogs.filter { $0.error != nil }) { catalog in
-            if let error = catalog.error {
-                Button {
-                } label: {
-                    Label {
-                        Text(verbatim: "\(catalog.name) — \(error)")
-                    } icon: {
-                        Image(nsImage: AgentMark.menuImage(for: catalog.agent))
-                    }
-                }
-                .disabled(true)
-            }
-        }
-    }
-}
-
-private struct ModelMenuItem: View {
-    let agent: Agent
-    let listed: Model
-    let isChosen: Bool
-    let chosenEffort: String?
-    let choose: (ModelChoice) -> Void
-
-    var body: some View {
-        let icon = AgentMark.menuImage(for: agent)
-        if listed.efforts.count > 1 {
-            Menu {
-                ForEach(listed.efforts, id: \.self) { effort in
-                    Toggle(
-                        isOn: Binding(
-                            get: { isChosen && chosenEffort == effort },
-                            set: { _ in
-                                choose(ModelChoices.choose(agent, model: listed, effort: effort))
+        let entries = listedEntries
+        let hovered = entries.first { $0.id == hoveredID && $0.model.efforts.count > 1 }
+        HStack(alignment: .bottom, spacing: 0) {
+            MenuSurface {
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(entries) { entry in
+                        let isChosen =
+                            entry.model == chosenModel && choice?.agent == entry.agent
+                        ModelRow(
+                            entry: entry,
+                            isChosen: isChosen,
+                            isActive: hovered?.id == entry.id,
+                            onEnter: { hoveredID = entry.id },
+                            pick: {
+                                app.menus.close()
+                                choose(
+                                    ModelChoices.choose(
+                                        entry.agent,
+                                        model: entry.model,
+                                        effort: choice?.effort,
+                                    )
+                                )
                             },
                         )
-                    ) {
-                        Text(verbatim: EffortName.text(effort))
+                    }
+                    ForEach(catalogs.filter { $0.error != nil }) { catalog in
+                        if let error = catalog.error {
+                            ModelErrorRow(catalog: catalog, error: error)
+                        }
                     }
                 }
-            } label: {
-                Label {
-                    Text(verbatim: listed.name)
-                } icon: {
-                    Image(nsImage: icon)
+                .frame(width: Self.width)
+            }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                modelsHeight = $0
+            }
+            if let hovered {
+                let isChosen = hovered.model == chosenModel && choice?.agent == hovered.agent
+                EffortFlyout(
+                    efforts: hovered.model.efforts,
+                    chosenEffort: isChosen ? choice?.effort : nil,
+                    bottomOffset: effortBottomOffset(for: hovered),
+                ) { effort in
+                    app.menus.close()
+                    choose(
+                        ModelChoices.choose(hovered.agent, model: hovered.model, effort: effort)
+                    )
+                }
+                .transition(.opacity)
+            }
+        }
+        .onHover { isOver in
+            if !isOver {
+                hoveredID = nil
+            }
+        }
+        .animation(.snappy(duration: Self.flyoutAnimation), value: hovered?.id)
+    }
+
+    private var listedEntries: [ListedModel] {
+        var result: [ListedModel] = []
+        for catalog in catalogs {
+            for model in catalog.models {
+                result.append(
+                    ListedModel(
+                        id: "\(catalog.agent.name)-\(model.id)",
+                        index: result.count,
+                        agent: catalog.agent,
+                        model: model,
+                    )
+                )
+            }
+        }
+        return result
+    }
+
+    private func effortBottomOffset(for entry: ListedModel) -> CGFloat {
+        let top = CGFloat(entry.index) * Self.rowPitch
+        let flyoutHeight = CGFloat(entry.model.efforts.count) * Self.rowPitch + Self.surfaceInset
+        return max(0, modelsHeight - top - flyoutHeight)
+    }
+
+    private static let width: CGFloat = 232
+    private static let rowPitch: CGFloat = 30
+    private static let surfaceInset: CGFloat = 10
+    private static let flyoutAnimation = 0.12
+}
+
+private struct ModelRow: View {
+    let entry: ListedModel
+    let isChosen: Bool
+    let isActive: Bool
+    let onEnter: () -> Void
+    let pick: () -> Void
+
+    var body: some View {
+        Button(action: pick) {
+            HStack(spacing: Space.small) {
+                AgentMark(agent: entry.agent)
+                    .frame(width: Self.mark, height: Self.mark)
+                Text(verbatim: entry.model.name)
+                    .lineLimit(1)
+                Spacer(minLength: Space.small)
+                if isChosen {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: Self.checkSize, weight: .medium))
+                }
+                if entry.model.efforts.count > 1 {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: Self.chevronSize, weight: .medium))
+                        .foregroundStyle(.mino.mutedForeground)
                 }
             }
-        } else {
-            Toggle(
-                isOn: Binding(
-                    get: { isChosen },
-                    set: { _ in
-                        choose(ModelChoices.choose(agent, model: listed, effort: chosenEffort))
-                    },
-                )
-            ) {
-                Label {
-                    Text(verbatim: listed.name)
-                } icon: {
-                    Image(nsImage: icon)
-                }
+            .foregroundStyle(.mino.foreground)
+            .padding(.horizontal, Space.small + 1)
+            .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
+        }
+        .buttonStyle(
+            .surface(isSelected: isActive, cornerRadius: Radius.medium, fill: .mino.accent)
+        )
+        .onHover { isOver in
+            if isOver {
+                onEnter()
             }
         }
     }
+
+    private static let height: CGFloat = 29
+    private static let mark: CGFloat = 14
+    private static let checkSize: CGFloat = 11
+    private static let chevronSize: CGFloat = 10
+}
+
+private struct EffortFlyout: View {
+    let efforts: [String]
+    let chosenEffort: String?
+    let bottomOffset: CGFloat
+    let pick: (String) -> Void
+
+    var body: some View {
+        MenuSurface {
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(efforts, id: \.self) { effort in
+                    MenuItemButton(
+                        verbatim: EffortName.text(effort),
+                        isChecked: chosenEffort == effort,
+                    ) {
+                        pick(effort)
+                    }
+                }
+            }
+            .frame(width: Self.width)
+        }
+        .padding(.leading, Self.gap)
+        .padding(.bottom, bottomOffset)
+        .contentShape(.rect)
+    }
+
+    private static let width: CGFloat = 128
+    private static let gap: CGFloat = 6
+}
+
+private struct ModelErrorRow: View {
+    let catalog: AgentCatalog
+    let error: String
+
+    var body: some View {
+        HStack(spacing: Space.small) {
+            AgentMark(agent: catalog.agent)
+                .frame(width: Self.mark, height: Self.mark)
+            Text(verbatim: "\(catalog.name) — \(error)")
+                .font(.mino.caption)
+                .lineLimit(1)
+        }
+        .foregroundStyle(.mino.mutedForeground)
+        .opacity(Self.opacity)
+        .padding(.horizontal, Space.small + 1)
+        .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
+    }
+
+    private static let mark: CGFloat = 14
+    private static let height: CGFloat = 26
+    private static let opacity = 0.6
 }

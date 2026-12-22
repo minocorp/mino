@@ -32,7 +32,7 @@ struct PlaceBar: View {
         .frame(height: Self.height, alignment: .bottom)
     }
 
-    private static let height: CGFloat = 44
+    private static let height: CGFloat = 42
 }
 
 struct PlaceLabel: View {
@@ -49,14 +49,15 @@ struct PlaceLabel: View {
                 .foregroundStyle(isProminent ? Color.mino.foreground : .mino.mutedForeground)
                 .lineLimit(1)
             Image(systemName: "chevron.down")
-                .font(.system(size: Self.chevron, weight: .semibold))
+                .font(.system(size: Self.chevron, weight: .medium))
                 .foregroundStyle(.mino.mutedForeground)
         }
-        .padding(.horizontal, Space.small)
-        .frame(height: Layout.controlHeight)
+        .padding(.horizontal, Space.small + 2)
+        .frame(height: Self.height)
     }
 
-    private static let chevron: CGFloat = 10
+    private static let height: CGFloat = 30
+    private static let chevron: CGFloat = 9.5
 }
 
 private struct ProjectMenu: View {
@@ -65,42 +66,50 @@ private struct ProjectMenu: View {
 
     var body: some View {
         let choices = Places.projects(app.computers, chosen: place)
-        Menu {
-            ForEach(choices) { choice in
-                Toggle(isOn: chosen(choice.isChosen) { app.place = choice.place }) {
-                    Text(verbatim: choice.name)
-                    if choice.isOffline {
-                        Text(.badgeOffline)
-                    } else if !choice.note.isEmpty {
-                        Text(verbatim: choice.note)
-                    }
-                }
-                .disabled(choice.isOffline)
-            }
-            Toggle(isOn: chosen(place.project == nil) { app.place = Places.noProject(place.host) })
-            {
-                Text(.noProject)
-            }
-            Divider()
-            Button(.sidebarAddProject, systemImage: "plus") {
-                app.isAddingProject = true
-            }
-        } label: {
+        MenuTrigger(id: "place-project", placement: .belowLeading, contour: .capsule) { _ in
             PlaceLabel(
                 symbol: "folder",
                 label: place.project?.name ?? SessionGroups.noProject,
                 isProminent: true,
             )
+        } content: {
+            VStack(alignment: .leading, spacing: 1) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 1) {
+                        ForEach(choices) { choice in
+                            MenuItemButton(
+                                verbatim: choice.name,
+                                note: choice.isOffline
+                                    ? String(localized: .badgeOffline) : choice.note,
+                                isChecked: choice.isChosen,
+                            ) {
+                                app.place = choice.place
+                            }
+                            .disabled(choice.isOffline)
+                        }
+                        MenuItemButton(.noProject, isChecked: place.project == nil) {
+                            app.place = Places.noProject(place.host)
+                        }
+                    }
+                }
+                .frame(maxHeight: Self.listHeight)
+                .fixedSize(horizontal: false, vertical: true)
+                MenuDivider()
+                MenuItemButton(title: String(localized: .sidebarAddProject)) {
+                    app.openAddProject()
+                } icon: {
+                    Image(systemName: "plus")
+                        .font(.system(size: Self.plusSize))
+                        .foregroundStyle(.mino.mutedForeground)
+                }
+            }
+            .frame(width: Self.width)
         }
-        .menuStyle(.button)
-        .buttonStyle(.mino(.ghost, size: .icon))
-        .menuIndicator(.hidden)
-        .fixedSize()
     }
 
-    private func chosen(_ isOn: Bool, choose: @escaping () -> Void) -> Binding<Bool> {
-        Binding(get: { isOn }, set: { _ in choose() })
-    }
+    private static let width: CGFloat = 228
+    private static let listHeight: CGFloat = 260
+    private static let plusSize: CGFloat = 12
 }
 
 private struct HostMenu: View {
@@ -108,30 +117,27 @@ private struct HostMenu: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Menu {
-            ForEach(Places.hosts(app.computers, chosen: place), id: \.0.id) { computer, next in
-                Toggle(
-                    isOn: Binding(
-                        get: { computer.id == place.host.id },
-                        set: { _ in app.place = next },
-                    )
-                ) {
-                    Text(verbatim: computer.name)
-                    if computer.isOffline {
-                        Text(.badgeOffline)
-                    }
-                }
-                .disabled(computer.isOffline)
-            }
-        } label: {
+        MenuTrigger(id: "place-host", placement: .belowLeading, contour: .capsule) { _ in
             PlaceLabel(
                 symbol: place.host.isLocal ? "laptopcomputer" : "server.rack",
                 label: place.host.name,
             )
+        } content: {
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(Places.hosts(app.computers, chosen: place), id: \.0.id) { computer, next in
+                    MenuItemButton(
+                        verbatim: computer.name,
+                        note: computer.isOffline ? String(localized: .badgeOffline) : nil,
+                        isChecked: computer.id == place.host.id,
+                    ) {
+                        app.place = next
+                    }
+                    .disabled(computer.isOffline)
+                }
+            }
+            .frame(width: Self.width)
         }
-        .menuStyle(.button)
-        .buttonStyle(.mino(.ghost, size: .icon))
-        .menuIndicator(.hidden)
-        .fixedSize()
     }
+
+    private static let width: CGFloat = 200
 }

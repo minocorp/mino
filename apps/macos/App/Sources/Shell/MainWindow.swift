@@ -24,11 +24,14 @@ struct MainWindow: View {
         .frame(minWidth: Layout.minimumWidth, minHeight: Layout.minimumHeight)
         .background(.mino.sidebar)
         .ignoresSafeArea()
+        .coordinateSpace(name: MenuDeck.space)
+        .onGeometryChange(for: CGSize.self) {
+            $0.size
+        } action: {
+            app.menus.windowSize = $0
+        }
         .overlay {
-            if app.isSearching {
-                SearchModal()
-                    .transition(.opacity)
-            }
+            WindowOverlays()
         }
         .overlay(alignment: .bottomTrailing) {
             ToastStack(center: app.toasts)
@@ -36,14 +39,38 @@ struct MainWindow: View {
         .background {
             WindowChrome(app: app)
         }
-        .modifier(WindowSheets())
-        .animation(.snappy(duration: Self.modalAnimation), value: app.isSearching)
+        .modifier(WindowAlerts())
         .focusEffectDisabled()
         .font(.mino.body)
         .foregroundStyle(.mino.foreground)
     }
+}
 
-    private static let modalAnimation = 0.16
+private struct WindowOverlays: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        ZStack {
+            MenuOverlay()
+            if app.isSearching {
+                SearchModal()
+                    .transition(.opacity)
+            }
+            if app.isAddingProject {
+                AddProjectModal()
+                    .transition(.opacity)
+            }
+            if let tab = app.settingsTab {
+                SettingsModal(initialTab: tab)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.snappy(duration: Self.animation), value: app.isSearching)
+        .animation(.snappy(duration: Self.animation), value: app.isAddingProject)
+        .animation(.snappy(duration: Self.animation), value: app.settingsTab != nil)
+    }
+
+    private static let animation = 0.14
 }
 
 private struct ScreenCard: View {
@@ -84,25 +111,16 @@ private struct ScreenView: View {
             case .session(let ref):
                 SessionScreen(ref: ref, insetWidth: insetWidth)
                     .id(ref)
-            case .settings:
-                SettingsScreen()
             }
         }
     }
 }
 
-private struct WindowSheets: ViewModifier {
+private struct WindowAlerts: ViewModifier {
     @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
-        @Bindable var app = app
         content
-            .sheet(isPresented: $app.isAddingProject) {
-                AddProjectSheet()
-            }
-            .sheet(isPresented: $app.isShowingShortcuts) {
-                ShortcutsSheet()
-            }
             .alert(
                 Text(.deleteTitle),
                 isPresented: Binding {

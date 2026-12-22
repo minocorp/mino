@@ -60,7 +60,7 @@ private struct RemoveBadge: View {
                         .strokeBorder(.mino.border)
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.flat)
         .help(Text(.attachmentRemove(name)))
         .accessibilityLabel(Text(.attachmentRemove(name)))
     }
@@ -122,7 +122,7 @@ struct AttachmentThumb: View {
         }
     }
 
-    private static let imageSide: CGFloat = 40
+    private static let imageSide: CGFloat = 44
     private static let fileHeight: CGFloat = 28
     private static let fileWidth: CGFloat = 180
     private static let docIcon: CGFloat = 12

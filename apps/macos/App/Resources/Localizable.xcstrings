@@ -52,6 +52,23 @@
         }
       }
     },
+    "addProjectDropHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "or drop a folder here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "또는 폴더를 여기에 끌어다 놓으세요"
+          }
+        }
+      }
+    },
     "addProjectTitle": {
       "extractionState": "manual",
       "localizations": {
@@ -1358,6 +1375,23 @@
         }
       }
     },
+    "folderFilterPrompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter or paste path…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더 필터 또는 경로 붙여넣기…"
+          }
+        }
+      }
+    },
     "folderFinder": {
       "extractionState": "manual",
       "localizations": {
@@ -1439,6 +1473,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "새 폴더"
+          }
+        }
+      }
+    },
+    "folderQuickAdd": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가"
           }
         }
       }
@@ -3068,6 +3119,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "로그 보기"
+          }
+        }
+      }
+    },
+    "settingsTabComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴퓨터"
           }
         }
       }

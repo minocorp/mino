@@ -82,7 +82,6 @@ private struct ChangeRow: View {
 struct ListButton<Label: View>: View {
     let action: () -> Void
     @ViewBuilder let label: () -> Label
-    @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
@@ -91,15 +90,9 @@ struct ListButton<Label: View>: View {
             }
             .padding(.horizontal, Space.extraSmall + 2)
             .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
-            .background(
-                isHovered ? Color.mino.muted : .clear,
-                in: .rect(cornerRadius: Radius.medium),
-            )
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .buttonStyle(.surface(cornerRadius: Radius.medium, fill: .mino.muted))
     }
 
-    private static var height: CGFloat { 28 }
+    private static var height: CGFloat { 29 }
 }

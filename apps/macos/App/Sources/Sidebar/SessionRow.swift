@@ -10,32 +10,50 @@ struct SessionRow: View {
     @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: Space.small) {
+        let menuID = Self.menuID(for: item)
+        let showsMenu = isHovered || app.menus.isOpen(menuID)
+        ZStack(alignment: .trailing) {
             if app.renaming == item.id {
                 TitleField(title: item.session.title) { title in
                     app.rename(item.id, to: title)
                 }
+                .padding(.horizontal, Space.small)
+                .frame(height: Layout.rowHeight)
             } else {
-                Text(verbatim: item.session.title)
-                    .fontWeight(isCurrent || isCalling ? .medium : .regular)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if isHovered {
-                    RowMenuButton(item: item)
-                } else {
-                    SessionDot(item: item)
+                Button(action: onOpen) {
+                    HStack(spacing: Space.small) {
+                        Text(verbatim: item.session.title)
+                            .fontWeight(isCurrent || isCalling ? .medium : .regular)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if showsMenu {
+                            Color.clear
+                                .frame(width: Self.menuSide, height: Self.menuSide)
+                        } else {
+                            SessionDot(item: item)
+                        }
+                    }
+                    .padding(.horizontal, Space.small)
+                    .frame(height: Layout.rowHeight)
+                }
+                .buttonStyle(
+                    .surface(
+                        isSelected: isCurrent || app.menus.isOpen(menuID),
+                        cornerRadius: Radius.medium,
+                        fill: .mino.sidebarAccent,
+                    )
+                )
+                if showsMenu {
+                    RowMenuButton(item: item, menuID: menuID)
+                        .padding(.trailing, Space.small)
                 }
             }
         }
-        .padding(.horizontal, Space.small)
-        .frame(height: Layout.rowHeight)
-        .background(fill, in: .rect(cornerRadius: Radius.medium))
         .opacity(item.isOffline ? Self.offlineOpacity : 1)
-        .contentShape(.rect(cornerRadius: Radius.medium))
-        .onTapGesture(perform: onOpen)
         .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: Self.hoverAnimation), value: showsMenu)
         .contextMenu {
-            SessionMenu(item: item)
+            SessionContextMenu(item: item)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
@@ -46,42 +64,86 @@ struct SessionRow: View {
         item.session.isUnread || item.session.status == .question
     }
 
-    private var fill: Color {
-        if isCurrent {
-            return .mino.sidebarAccent
-        }
-        return isHovered ? .mino.sidebarAccent.opacity(Self.hoverOpacity) : .clear
+    private static func menuID(for item: InboxItem) -> String {
+        "row-\(item.id.computer.rawValue)-\(item.id.session.rawValue)"
     }
 
-    private static let hoverOpacity = 0.55
+    private static let menuSide: CGFloat = 22
     private static let offlineOpacity = 0.5
+    private static let hoverAnimation = 0.1
 }
 
 private struct RowMenuButton: View {
     let item: InboxItem
+    let menuID: String
 
     var body: some View {
-        Menu {
-            SessionMenu(item: item)
-        } label: {
+        MenuTrigger(
+            id: menuID,
+            placement: .belowTrailing,
+            contour: .circle,
+            help: .menuSession,
+        ) { isOpen in
             Image(systemName: "ellipsis")
                 .font(.system(size: Self.symbolSize))
+                .foregroundStyle(isOpen ? Color.mino.foreground : .mino.mutedForeground)
                 .frame(width: Self.side, height: Self.side)
+        } content: {
+            SessionMenuContent(item: item)
         }
-        .menuStyle(.button)
-        .buttonStyle(.mino(.ghost, size: .icon, contour: .circle))
-        .menuIndicator(.hidden)
-        .foregroundStyle(.mino.mutedForeground)
-        .fixedSize()
-        .help(Text(.menuSession))
-        .accessibilityLabel(Text(.menuSession))
     }
 
     private static let side: CGFloat = 22
     private static let symbolSize: CGFloat = 12
 }
 
-struct SessionMenu: View {
+struct SessionMenuContent: View {
+    let item: InboxItem
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if !item.isOffline {
+                MenuItemButton(startLabel) {
+                    app.startBeside(item)
+                }
+                if item.session.isUnread {
+                    MenuItemButton(.menuMarkRead) {
+                        app.markRead(item.id)
+                    }
+                }
+                MenuDivider()
+                MenuItemButton(.sessionRename) {
+                    app.renaming = item.id
+                }
+            }
+            MenuItemButton(.sessionCopyName) {
+                Clipboard.copy(item.session.title)
+            }
+            MenuItemButton(.sessionCopyID) {
+                Clipboard.copy(item.id.session.rawValue)
+            }
+            if !item.isOffline {
+                MenuDivider()
+                MenuItemButton(.sessionDelete, isDestructive: true) {
+                    app.deleting = item
+                }
+            }
+        }
+        .frame(width: Self.width)
+    }
+
+    private var startLabel: LocalizedStringResource {
+        guard item.session.project != nil, let project = item.project else {
+            return .menuNewSession
+        }
+        return .sessionNewIn(project)
+    }
+
+    private static let width: CGFloat = 188
+}
+
+struct SessionContextMenu: View {
     let item: InboxItem
     @Environment(AppModel.self) private var app
 

@@ -27,7 +27,7 @@ struct SearchModal: View {
                     .frame(height: 1)
                 SearchModalList(items: found, active: active, onPick: pick)
             }
-            .frame(width: Self.width)
+            .frame(maxWidth: Self.width)
             .background(.mino.popover, in: .rect(cornerRadius: Layout.insetCorner))
             .overlay {
                 RoundedRectangle(cornerRadius: Layout.insetCorner)
@@ -38,6 +38,7 @@ struct SearchModal: View {
                 radius: Self.shadowRadius,
                 y: Self.shadowDrop,
             )
+            .padding(.horizontal, Space.extraLarge)
             .padding(.top, Self.topOffset)
         }
         .onAppear { isFocused = true }
@@ -168,43 +169,34 @@ private struct SearchResultRow: View {
     let item: InboxItem
     let isActive: Bool
     let onPick: () -> Void
-    @State private var isHovered = false
-
     var body: some View {
-        HStack(spacing: Space.small) {
-            Text(verbatim: item.session.title)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let project = item.project {
-                Text(verbatim: project)
+        Button(action: onPick) {
+            HStack(spacing: Space.small) {
+                Text(verbatim: item.session.title)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let project = item.project {
+                    Text(verbatim: project)
+                        .font(.mino.caption)
+                        .foregroundStyle(.mino.mutedForeground)
+                        .lineLimit(1)
+                }
+                Text(Age.resource(since: Date(milliseconds: item.session.updatedAtMs), now: .now))
                     .font(.mino.caption)
                     .foregroundStyle(.mino.mutedForeground)
-                    .lineLimit(1)
+                    .monospacedDigit()
+                    .fixedSize()
+                SessionDot(item: item)
             }
-            Text(Age.resource(since: Date(milliseconds: item.session.updatedAtMs), now: .now))
-                .font(.mino.caption)
-                .foregroundStyle(.mino.mutedForeground)
-                .monospacedDigit()
-                .fixedSize()
-            SessionDot(item: item)
+            .padding(.horizontal, Space.small)
+            .frame(height: Self.height)
         }
-        .padding(.horizontal, Space.small)
-        .frame(height: Self.height)
-        .background(fill, in: .rect(cornerRadius: Radius.medium))
+        .buttonStyle(
+            .surface(isSelected: isActive, cornerRadius: Radius.medium, fill: .mino.accent)
+        )
         .opacity(item.isOffline ? Self.offlineOpacity : 1)
-        .contentShape(.rect)
-        .onTapGesture(perform: onPick)
-        .onHover { isHovered = $0 }
-    }
-
-    private var fill: Color {
-        if isActive {
-            return .mino.accent
-        }
-        return isHovered ? .mino.accent.opacity(Self.hoverOpacity) : .clear
     }
 
     private static let height: CGFloat = 32
-    private static let hoverOpacity = 0.55
     private static let offlineOpacity = 0.5
 }

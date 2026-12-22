@@ -7,7 +7,7 @@ struct AppCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
             Button(.menuSettings) {
-                app.show(.settings)
+                app.openSettings(.computer)
             }
             .keyboardShortcut(",")
         }
@@ -17,7 +17,7 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("n")
             Button(.menuAddProject) {
-                app.isAddingProject = true
+                app.openAddProject()
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
         }
@@ -48,7 +48,7 @@ struct AppCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button(.menuShortcuts) {
-                app.isShowingShortcuts = true
+                app.openSettings(.shortcuts)
             }
             .keyboardShortcut("/")
             Button(.menuShowLogs) {

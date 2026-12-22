@@ -20,6 +20,7 @@ extension AppModel {
     }
 
     func show(_ next: Route) {
+        menus.close()
         if next != route {
             history.push(route)
             isPanelMaximized = false
@@ -29,15 +30,65 @@ extension AppModel {
     }
 
     func goBack() {
+        menus.close()
         guard let previous = history.goBack(from: route) else { return }
         isPanelMaximized = false
         route = previous
     }
 
     func goForward() {
+        menus.close()
         guard let next = history.goForward(from: route) else { return }
         isPanelMaximized = false
         route = next
+    }
+
+    func openSettings(_ tab: SettingsTab = .computer) {
+        menus.close()
+        isSearching = false
+        isAddingProject = false
+        settingsTab = tab
+    }
+
+    func openAddProject() {
+        menus.close()
+        isSearching = false
+        settingsTab = nil
+        if computers.count <= 1, let host = local, !host.isOffline {
+            pickLocalProjects(on: host)
+        } else {
+            isAddingProject = true
+        }
+    }
+
+    func pickLocalProjects(on host: Computer, onAdded: (() -> Void)? = nil) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        let paths = panel.urls.map { $0.path(percentEncoded: false) }
+        addProjects(paths: paths, on: host, onAdded: onAdded)
+    }
+
+    func addProjects(paths: [String], on host: Computer, onAdded: (() -> Void)? = nil) {
+        guard let store, !paths.isEmpty else { return }
+        Task {
+            var lastProject: Project?
+            do throws(CoreError) {
+                for path in paths {
+                    lastProject = try await store.addProject(at: path, on: host.computerID)
+                }
+                if let lastProject {
+                    place = Place(host: host.id, project: lastProject.id)
+                    show(.newSession)
+                }
+                onAdded?()
+            } catch {
+                toasts.fail(error)
+            }
+        }
     }
 
     func open(_ ref: SessionRef) {

@@ -43,7 +43,6 @@ private struct TopBarLeading: View {
             IconButton(symbol: "magnifyingglass", label: .menuSearch) {
                 app.requestSearch()
             }
-            Spacer(minLength: 0)
         }
         .padding(.leading, Layout.lightsClearance)
         .padding(.trailing, Space.small)
@@ -59,9 +58,7 @@ private struct TopBarContent: View {
     var body: some View {
         switch app.route {
         case .newSession:
-            RouteTitleBar(title: .menuNewSession, isMuted: true)
-        case .settings:
-            RouteTitleBar(title: .settingsTitle, isMuted: false)
+            RouteTitleBar(title: .menuNewSession)
         case .session(let ref):
             SessionTopBar(ref: ref, insetWidth: insetWidth)
         }
@@ -70,13 +67,11 @@ private struct TopBarContent: View {
 
 private struct RouteTitleBar: View {
     let title: LocalizedStringResource
-    let isMuted: Bool
 
     var body: some View {
         HStack {
             Text(title)
-                .fontWeight(isMuted ? .regular : .medium)
-                .foregroundStyle(isMuted ? Color.mino.mutedForeground : .mino.foreground)
+                .foregroundStyle(.mino.mutedForeground)
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
@@ -148,7 +143,6 @@ private struct SessionBreadcrumb: View {
     let item: InboxItem
     @Binding var isEditing: Bool
     @Environment(AppModel.self) private var app
-    @State private var isHovered = false
 
     var body: some View {
         HStack(spacing: Space.extraSmall + 2) {
@@ -176,24 +170,18 @@ private struct SessionBreadcrumb: View {
                     Text(verbatim: item.session.title)
                         .fontWeight(.medium)
                         .lineLimit(1)
-                        .padding(.horizontal, Space.extraSmall)
+                        .padding(.horizontal, Space.extraSmall + 1)
                         .padding(.vertical, 2)
-                        .background(
-                            isHovered && !item.isOffline
-                                ? Color.mino.accent.opacity(Self.hoverOpacity) : .clear,
-                            in: .rect(cornerRadius: Radius.small),
-                        )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.surface(cornerRadius: Radius.small, fill: .mino.accent))
+                .disabled(item.isOffline)
                 .layoutPriority(1)
-                .onHover { isHovered = $0 }
                 .help(Text(.sessionRename))
             }
         }
     }
 
     private static let slashOpacity = 0.45
-    private static let hoverOpacity = 0.7
     private static let fieldWidth: CGFloat = 280
 }
 
@@ -201,20 +189,19 @@ private struct SessionMenuButton: View {
     let item: InboxItem
 
     var body: some View {
-        Menu {
-            SessionMenu(item: item)
-        } label: {
+        MenuTrigger(
+            id: "topbar-session-\(item.id.session.rawValue)",
+            placement: .belowTrailing,
+            contour: .circle,
+            help: .menuSession,
+        ) { isOpen in
             Image(systemName: "ellipsis")
                 .font(.system(size: Self.symbolSize))
+                .foregroundStyle(isOpen ? Color.mino.foreground : .mino.mutedForeground)
                 .frame(width: Layout.iconButton, height: Layout.iconButton)
+        } content: {
+            SessionMenuContent(item: item)
         }
-        .menuStyle(.button)
-        .buttonStyle(.mino(.ghost, size: .icon, contour: .circle))
-        .menuIndicator(.hidden)
-        .foregroundStyle(.mino.mutedForeground)
-        .fixedSize()
-        .help(Text(.menuSession))
-        .accessibilityLabel(Text(.menuSession))
     }
 
     private static let symbolSize: CGFloat = 13
