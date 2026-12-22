@@ -223,6 +223,28 @@ impl Snapshots<'_> {
         self.diffs(&head, &now).await
     }
 
+    pub async fn revert(&self, paths: &[String]) -> Result<()> {
+        if paths.is_empty() {
+            bail!("choose at least one file to revert");
+        }
+        for path in paths {
+            let candidate = Path::new(path);
+            if candidate.is_absolute()
+                || candidate
+                    .components()
+                    .any(|part| matches!(part, std::path::Component::ParentDir))
+            {
+                bail!("invalid path: {path}");
+            }
+        }
+        let head = self.head().await?;
+        self.restore(&Restore {
+            tree: head,
+            paths: paths.to_vec(),
+        })
+        .await
+    }
+
     pub async fn restore(&self, restore: &Restore) -> Result<()> {
         let index = Index::new(self.store).await?;
         self.run(Some(&index), &["read-tree", &restore.tree])

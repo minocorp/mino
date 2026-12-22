@@ -5,7 +5,10 @@ tuist = { version = "4.218.5", os = ["macos"] }
 swiftlint = { version = "0.65.1", os = ["macos"] }
 
 [tasks.check]
-depends = ["check:rust", "check:tokens"]
+depends = ["check:rust", "check:proto", "check:tokens", "check:desktop"]
+
+[tasks.proto]
+run = "cargo run --package mino-proto --bin proto-export"
 
 [tasks.tokens]
 run = "bun run --filter @mino/tokens build"
@@ -18,13 +21,11 @@ depends = ["apple:core"]
 dir = "{{config_root}}/apps/ios"
 run = "tuist generate --no-open"
 
-[tasks."macos:daemon"]
+[tasks."desktop:daemon"]
 run = "cargo build --package mino --bin mino-daemon --release"
 
-[tasks."macos:generate"]
-depends = ["apple:core", "macos:daemon"]
-dir = "{{config_root}}/apps/macos"
-run = "tuist generate --no-open"
+[tasks."desktop:dev"]
+run = "bun run --filter @mino/desktop dev"
 
 [tasks."check:rust"]
 run = [
@@ -33,10 +34,33 @@ run = [
   "cargo test --workspace --locked",
 ]
 
+[tasks."check:proto"]
+run = [
+  "cargo run --package mino-proto --bin proto-export -- --check",
+  "bun run --filter @mino/proto typecheck",
+]
+
 [tasks."check:tokens"]
 run = [
   "bun run --filter @mino/tokens typecheck",
   "bun run --filter @mino/tokens check",
+]
+
+[tasks."check:desktop"]
+run = [
+  "bun run --filter @mino/client typecheck",
+  "bun run --filter @mino/client test",
+  "bun run --filter @mino/state typecheck",
+  "bun run --filter @mino/state test",
+  "bun run --filter @mino/desktop typecheck",
+  "bun run --filter @mino/desktop build",
+]
+
+[tasks."check:desktop:e2e"]
+run = [
+  "cargo build --package mino --bin mino-daemon",
+  "bun run --filter @mino/desktop build",
+  "bun run --filter @mino/desktop test:e2e",
 ]
 
 [tasks."check:ios"]
@@ -46,12 +70,4 @@ run = [
   "swiftlint lint --strict --quiet",
   "xcodebuild -workspace Mino.xcworkspace -scheme Mino -destination 'generic/platform=iOS Simulator' -quiet build",
   "xcodebuild -workspace Mino.xcworkspace -scheme MinoGallery -destination 'generic/platform=iOS Simulator' -quiet build",
-]
-
-[tasks."check:macos"]
-dir = "{{config_root}}/apps/macos"
-run = [
-  "swift format lint --strict --parallel $(git ls-files -co --exclude-standard '*.swift')",
-  "swiftlint lint --strict --quiet",
-  "xcodebuild -workspace Mino.xcworkspace -scheme Mino -destination 'platform=macOS,arch=arm64' -skipPackagePluginValidation -quiet build",
 ]

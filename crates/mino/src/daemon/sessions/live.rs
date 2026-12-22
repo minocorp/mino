@@ -1,13 +1,15 @@
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use tokio::sync::{Mutex, broadcast, mpsc};
 use tokio::task::JoinHandle;
+use uuid::Uuid;
 
 use mino_proto::{
-    Draft, FileChange, FileDiff, History, Outcome, Session, SessionStatus, TranscriptEvent,
-    UndoScope,
+    Draft, FileChange, FileDiff, History, Outcome, QueuedMessage, SendDelivery, Session,
+    SessionStatus, TranscriptEvent, UndoScope,
 };
 
 use crate::daemon::agent::{self, AttachedFile, Input, Launch, Message, Output};
@@ -106,11 +108,23 @@ impl LiveSession {
         draft: Draft,
         model: String,
         effort: Option<String>,
+        delivery: SendDelivery,
     ) -> Result<()> {
         let files = self.attach(&draft).await?;
         let mut state = self.state.lock().await;
         if state.is_deleted {
             bail!("this session was deleted");
+        }
+        if delivery == SendDelivery::Queue && state.conversation.status() == SessionStatus::Working
+        {
+            state.summary.session.queued.push(QueuedMessage {
+                id: Uuid::new_v4().to_string(),
+                model,
+                effort,
+                draft,
+            });
+            self.publish(&mut state).await;
+            return Ok(());
         }
         let choice = &mut state.summary.session.choice;
         choice.model = model;
@@ -184,6 +198,79 @@ impl LiveSession {
         let mut state = self.state.lock().await;
         state.summary.session.is_unread = false;
         self.publish(&mut state).await;
+    }
+
+    pub async fn mark_unread(&self) {
+        let mut state = self.state.lock().await;
+        state.summary.session.is_unread = true;
+        self.publish(&mut state).await;
+    }
+
+    pub async fn archive(&self) {
+        let mut state = self.state.lock().await;
+        state.summary.session.is_archived = true;
+        state.summary.session.is_pinned = false;
+        self.publish(&mut state).await;
+    }
+
+    pub async fn unarchive(&self) {
+        let mut state = self.state.lock().await;
+        state.summary.session.is_archived = false;
+        self.publish(&mut state).await;
+    }
+
+    pub async fn pin(&self) {
+        let mut state = self.state.lock().await;
+        state.summary.session.is_pinned = true;
+        state.summary.session.is_archived = false;
+        self.publish(&mut state).await;
+    }
+
+    pub async fn unpin(&self) {
+        let mut state = self.state.lock().await;
+        state.summary.session.is_pinned = false;
+        self.publish(&mut state).await;
+    }
+
+    pub async fn cancel_queued(&self, queued_id: &str) -> Result<()> {
+        let mut state = self.state.lock().await;
+        let before = state.summary.session.queued.len();
+        state
+            .summary
+            .session
+            .queued
+            .retain(|item| item.id != queued_id);
+        if state.summary.session.queued.len() == before {
+            bail!("queued message not found");
+        }
+        self.publish(&mut state).await;
+        Ok(())
+    }
+
+    pub async fn edit_queued(&self, queued_id: &str, draft: Draft) -> Result<()> {
+        let mut state = self.state.lock().await;
+        let queued = state
+            .summary
+            .session
+            .queued
+            .iter_mut()
+            .find(|item| item.id == queued_id)
+            .context("queued message not found")?;
+        queued.draft = draft;
+        self.publish(&mut state).await;
+        Ok(())
+    }
+
+    pub async fn revert(&self, paths: &[String]) -> Result<()> {
+        let folder = self.folder().await;
+        let store = self.store.objects();
+        let snapshots = Snapshots {
+            folder: &folder,
+            store: &store,
+        };
+        snapshots.revert(paths).await?;
+        self.shared.projects.refresh().await;
+        Ok(())
     }
 
     pub async fn rename(&self, title: String) {
@@ -300,12 +387,13 @@ impl LiveSession {
         Ok(inputs)
     }
 
-    async fn receive(&self, output: Output) {
+    async fn receive(&self, output: Output) -> Option<QueuedMessage> {
         let mut state = self.state.lock().await;
         let is_working = state.conversation.working_since_ms().is_some();
         if output.is_last() {
             state.process = None;
         }
+        let mut next_queued = None;
         match output {
             Output::Started { id } => {
                 state.summary.resume = Some(agent::Resume { id, rewind: None });
@@ -316,7 +404,11 @@ impl LiveSession {
                 }
             }
             Output::Finished { outcome } if is_working => {
+                let can_flush = outcome == Outcome::Done;
                 self.finish(&mut state, outcome).await;
+                if can_flush && !state.is_deleted && !state.summary.session.queued.is_empty() {
+                    next_queued = Some(state.summary.session.queued.remove(0));
+                }
             }
             Output::Exited { error } if is_working => {
                 let message = exit_message(error);
@@ -332,6 +424,7 @@ impl LiveSession {
             }
         }
         self.publish(&mut state).await;
+        next_queued
     }
 
     async fn begin_turn(&self, state: &mut State) {
@@ -439,14 +532,31 @@ impl LiveSession {
     }
 }
 
-async fn receive(session: Arc<LiveSession>, mut outputs: mpsc::Receiver<Output>) {
-    while let Some(output) = outputs.recv().await {
-        let is_last = output.is_last();
-        session.receive(output).await;
-        if is_last {
-            break;
+fn receive(
+    session: Arc<LiveSession>,
+    mut outputs: mpsc::Receiver<Output>,
+) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    Box::pin(async move {
+        while let Some(output) = outputs.recv().await {
+            let is_last = output.is_last();
+            if let Some(queued) = session.receive(output).await {
+                let next = Arc::clone(&session);
+                tokio::spawn(async move {
+                    let _ = next
+                        .send(
+                            queued.draft,
+                            queued.model,
+                            queued.effort,
+                            SendDelivery::Steer,
+                        )
+                        .await;
+                });
+            }
+            if is_last {
+                break;
+            }
         }
-    }
+    })
 }
 
 fn message_of(state: &State, id: u64, text: String, files: Vec<AttachedFile>) -> Message {

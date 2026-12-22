@@ -62,8 +62,8 @@ jobs:
       - run: mise run ios:generate
       - run: mise run check:ios
 
-  macos:
-    runs-on: xcode-27
+  desktop:
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
@@ -72,7 +72,8 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          install_args: rust tuist swiftlint
+          install_args: rust bun
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: mise run macos:generate
-      - run: mise run check:macos
+      - run: bun install --frozen-lockfile
+      - run: mise run check:proto
+      - run: mise run check:desktop

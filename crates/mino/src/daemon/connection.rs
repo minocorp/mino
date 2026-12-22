@@ -1,15 +1,23 @@
 use std::collections::HashMap;
 use std::ops::ControlFlow;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::task::{Context, Poll};
 use std::time::Duration;
 use std::{fmt, io};
 
+use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::Value;
-use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite, BufReader};
+use tokio::io::{AsyncBufRead, AsyncRead, AsyncReadExt, AsyncWrite, BufReader, ReadBuf};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::handshake::server::{
+    ErrorResponse, Request as HttpRequest, Response as HttpResponse,
+};
+use tokio_tungstenite::tungstenite::http::StatusCode;
 
 use mino_client::{Frame, VERSION, read_frame, write_lines};
 use mino_proto::{
@@ -26,6 +34,146 @@ use crate::daemon::Daemon;
 
 const OUTGOING_CAPACITY: usize = 64;
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
+const HTTP_GET_PREFIX: &[u8; 4] = b"GET ";
+
+pub async fn serve_auto<S>(mut stream: S, principal: Principal, daemon: Arc<Daemon>)
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let mut prefix = [0_u8; 4];
+    let mut len = 0;
+    while len < prefix.len() {
+        let reading = stream.read(&mut prefix[len..]);
+        match tokio::time::timeout(daemon.options.idle_timeout, reading).await {
+            Ok(Ok(0)) => break,
+            Ok(Ok(read)) => {
+                len += read;
+                if prefix[0] != HTTP_GET_PREFIX[0] {
+                    break;
+                }
+            }
+            Ok(Err(_)) | Err(_) => return,
+        }
+    }
+    let prefixed = Prefixed::new(prefix, len, stream);
+    if len == HTTP_GET_PREFIX.len() && &prefix == HTTP_GET_PREFIX {
+        serve_websocket(prefixed, principal, daemon).await;
+    } else {
+        serve(prefixed, principal, daemon).await;
+    }
+}
+
+pub async fn serve_websocket<S>(stream: S, principal: Principal, daemon: Arc<Daemon>)
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let id = daemon.next_connection.fetch_add(1, Ordering::Relaxed);
+    let socket = match tokio_tungstenite::accept_hdr_async(stream, reject_origin_header).await {
+        Ok(socket) => socket,
+        Err(err) => {
+            daemon.log.line(format_args!(
+                "websocket {id} rejected for {principal}: {err}"
+            ));
+            return;
+        }
+    };
+    daemon
+        .log
+        .line(format_args!("websocket {id} opened by {principal}"));
+    let (mut sink, mut incoming) = socket.split();
+    let (out, mut outgoing) = mpsc::channel::<String>(OUTGOING_CAPACITY);
+    let mut writer = tokio::spawn(async move {
+        while let Some(line) = outgoing.recv().await {
+            if sink.send(Message::Text(line.into())).await.is_err() {
+                break;
+            }
+        }
+        let _ = sink.close().await;
+    });
+
+    let mut connection = Connection::new(id, Arc::clone(&daemon), out);
+    let end = connection.run_websocket(&mut incoming).await;
+    drop(connection);
+    if tokio::time::timeout(FLUSH_TIMEOUT, &mut writer)
+        .await
+        .is_err()
+    {
+        writer.abort();
+    }
+
+    daemon
+        .log
+        .line(format_args!("websocket {id} closed: {end}"));
+    if let End::Stop = end {
+        daemon.shutdown.notify_one();
+    }
+}
+
+fn reject_origin_header(
+    request: &HttpRequest,
+    response: HttpResponse,
+) -> Result<HttpResponse, ErrorResponse> {
+    if request.headers().contains_key("origin") {
+        let mut rejected = ErrorResponse::new(Some("browser origins are not allowed".into()));
+        *rejected.status_mut() = StatusCode::FORBIDDEN;
+        return Err(rejected);
+    }
+    Ok(response)
+}
+
+#[derive(Debug)]
+struct Prefixed<S> {
+    head: [u8; 4],
+    pos: usize,
+    len: usize,
+    inner: S,
+}
+
+impl<S> Prefixed<S> {
+    fn new(head: [u8; 4], len: usize, inner: S) -> Self {
+        Self {
+            head,
+            pos: 0,
+            len,
+            inner,
+        }
+    }
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Prefixed<S> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        if self.pos < self.len {
+            let remaining = self.len - self.pos;
+            let take = remaining.min(buf.remaining());
+            buf.put_slice(&self.head[self.pos..self.pos + take]);
+            self.pos += take;
+            return Poll::Ready(Ok(()));
+        }
+        Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Prefixed<S> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Principal {
@@ -114,6 +262,36 @@ impl Connection {
             client: None,
             subscriptions: HashMap::new(),
             next_subscription: 1,
+        }
+    }
+
+    async fn run_websocket<S>(&mut self, incoming: &mut S) -> End
+    where
+        S: futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>>
+            + Unpin,
+    {
+        let options = self.daemon.options;
+        loop {
+            let next = tokio::time::timeout(options.idle_timeout, incoming.next()).await;
+            let frame = match next {
+                Err(_) => return End::Idle,
+                Ok(None) => return End::Closed,
+                Ok(Some(Err(err))) => return End::Failed(io::Error::other(err.to_string())),
+                Ok(Some(Ok(frame))) => frame,
+            };
+            let bytes = match frame {
+                Message::Text(text) => text.as_bytes().to_vec(),
+                Message::Binary(data) => data.to_vec(),
+                Message::Close(_) => return End::Closed,
+                Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => continue,
+            };
+            if bytes.len() > options.max_line_bytes {
+                self.send(&invalid_request(None, "line too long")).await;
+                return End::TooLong;
+            }
+            if let ControlFlow::Break(end) = self.handle(&bytes).await {
+                return end;
+            }
         }
     }
 
@@ -580,5 +758,61 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(5), daemon.shutdown.notified())
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn websocket_without_origin_serves_json_rpc() {
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let (server, client) = tokio::io::duplex(65536);
+        tokio::spawn(serve_auto(server, Principal::Local, Arc::clone(&daemon)));
+        let (mut ws, _) = tokio_tungstenite::client_async("ws://127.0.0.1:6466/", client)
+            .await
+            .unwrap();
+        ws.send(Message::Text(
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"client":{"name":"test","version":"0"},"revision":1}}"#.into(),
+        ))
+        .await
+        .unwrap();
+        let Message::Text(reply) = ws.next().await.unwrap().unwrap() else {
+            panic!("expected text frame");
+        };
+        let value: Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(value["id"], 1);
+        assert_eq!(value["result"]["revision"], 1);
+
+        ws.send(Message::Text(
+            r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#.into(),
+        ))
+        .await
+        .unwrap();
+        let Message::Text(pong) = ws.next().await.unwrap().unwrap() else {
+            panic!("expected text frame");
+        };
+        let pong_value: Value = serde_json::from_str(&pong).unwrap();
+        assert_eq!(pong_value["result"], "pong");
+    }
+
+    #[tokio::test]
+    async fn websocket_with_browser_origin_is_rejected() {
+        let daemon = test_daemon(FakeTailscale::default(), test_options());
+        let (server, client) = tokio::io::duplex(65536);
+        tokio::spawn(serve_auto(server, Principal::Local, Arc::clone(&daemon)));
+        let request = tokio_tungstenite::tungstenite::http::Request::builder()
+            .uri("ws://127.0.0.1:6466/")
+            .header("Host", "127.0.0.1:6466")
+            .header("Connection", "Upgrade")
+            .header("Upgrade", "websocket")
+            .header("Sec-WebSocket-Version", "13")
+            .header("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+            .header("Origin", "https://evil.example")
+            .body(())
+            .unwrap();
+        let err = tokio_tungstenite::client_async(request, client)
+            .await
+            .unwrap_err();
+        let tokio_tungstenite::tungstenite::Error::Http(response) = err else {
+            panic!("expected http rejection, got {err}");
+        };
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 }

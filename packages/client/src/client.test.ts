@@ -1,0 +1,136 @@
+import { describe, expect, test } from "bun:test";
+import type { Session } from "@mino/proto";
+import {
+  applyTranscriptEvent,
+  buildInbox,
+  Connection,
+  createTranscript,
+  type FrameTransport,
+  type KnownHost,
+  OutlineBuilder,
+  urgentDotOf,
+} from "./index";
+
+function makeSession(overrides: Partial<Session>): Session {
+  return {
+    id: "s1",
+    title: "Session",
+    agent: "claude",
+    model: "opus",
+    status: "idle",
+    is_unread: false,
+    is_archived: false,
+    is_pinned: false,
+    queued: [],
+    updated_at_ms: 100,
+    ...overrides,
+  };
+}
+
+describe("@mino/client inbox & outline", () => {
+  test("buckets needs_you, working, idle, sorts pinned first, and hides archived by default", () => {
+    const hosts: KnownHost[] = [
+      {
+        id: "local",
+        name: "Mac",
+        os: "macos",
+        isLocal: true,
+        state: "connected",
+        seenAtMs: 1000,
+        projects: [{ id: "p1", name: "mino", path: "/tmp/mino" }],
+        agents: [],
+        sessions: [
+          makeSession({ id: "idle-new", status: "idle", updated_at_ms: 500 }),
+          makeSession({ id: "idle-pin", status: "idle", is_pinned: true, updated_at_ms: 100 }),
+          makeSession({ id: "archived", status: "question", is_archived: true, updated_at_ms: 999 }),
+          makeSession({ id: "work", status: "working", project: "p1", updated_at_ms: 200 }),
+          makeSession({ id: "ask", status: "question", updated_at_ms: 300 }),
+        ],
+      },
+    ];
+
+    const sections = buildInbox(hosts, false);
+    expect(sections.map((s) => s.attention)).toEqual(["needs_you", "working", "idle"]);
+    expect(sections[0].items.map((i) => i.session.id)).toEqual(["ask"]);
+    expect(sections[1].items[0].project).toBe("mino");
+    expect(sections[2].items.map((i) => i.session.id)).toEqual(["idle-pin", "idle-new"]);
+    expect(urgentDotOf(sections[0].items)).toBe("question");
+
+    const withArchived = buildInbox(hosts, true);
+    expect(withArchived[0].items.map((i) => i.session.id)).toContain("archived");
+  });
+
+  test("builds incremental turn outlines with folded work blocks and looked step groups", () => {
+    const transcript = createTranscript();
+    const builder = new OutlineBuilder();
+    const changed = applyTranscriptEvent(transcript, {
+      kind: "snapshot",
+      entries: [
+        { id: 1, turn: 1, kind: "message", text: "Fix it", is_read: true },
+        { id: 2, turn: 1, kind: "step", action: "read", target: "a.rs", status: "done" },
+        { id: 3, turn: 1, kind: "step", action: "search", target: "foo", status: "done" },
+        { id: 4, turn: 1, kind: "step", action: "edit", target: "a.rs", status: "done", added: 4, removed: 1 },
+        { id: 5, turn: 1, kind: "text", text: "Done!" },
+      ],
+      turns: [
+        {
+          id: 1,
+          started_at_ms: 1000,
+          end: { at_ms: 19000, outcome: { kind: "done" } },
+          changes: [{ path: "a.rs", added: 4, removed: 1 }],
+        },
+      ],
+      has_earlier: false,
+    });
+
+    const delta = builder.update(transcript, changed);
+    expect(delta.turns).toHaveLength(1);
+    const turn = delta.turns[0];
+    expect(turn.rows.map((r) => r.kind)).toEqual(["message", "work", "text"]);
+    const work = turn.rows[1];
+    expect(work.kind).toBe("work");
+    if (work.kind === "work") {
+      expect(work.label).toEqual({ kind: "worked", durationMs: 18000 });
+      expect(work.blocks[0].kind).toBe("steps");
+      if (work.blocks[0].kind === "steps") {
+        expect(work.blocks[0].groups.map((g) => g.kind)).toEqual(["looked", "single"]);
+      }
+    }
+  });
+
+  test("correlates JSON-RPC requests and routes subscription events", async () => {
+    const emit = { line: undefined as ((line: string) => void) | undefined };
+    const sent: string[] = [];
+    const transport: FrameTransport = {
+      send: (line) => {
+        sent.push(line);
+        const req = JSON.parse(line) as { id: number; method: string };
+        if (req.method === "ping") {
+          emit.line?.(JSON.stringify({ jsonrpc: "2.0", id: req.id, result: "pong" }));
+        } else if (req.method === "subscribe") {
+          emit.line?.(
+            JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { subscription: 7, value: { n: 1 } } }),
+          );
+        }
+      },
+      onLine: (cb) => {
+        emit.line = cb;
+        return () => {
+          emit.line = undefined;
+        };
+      },
+      onClose: () => () => {},
+      close: () => {},
+    };
+
+    const conn = new Connection(transport);
+    expect(await conn.call("ping", null)).toBe("pong");
+    const received: unknown[] = [];
+    const sub = await conn.subscribe<{ n: number }>("daemon", (v) => received.push(v));
+    expect(sub.initial).toEqual({ n: 1 });
+    emit.line?.(
+      JSON.stringify({ jsonrpc: "2.0", method: "event", params: { subscription: 7, value: { n: 2 } } }),
+    );
+    expect(received).toEqual([{ n: 2 }]);
+  });
+});

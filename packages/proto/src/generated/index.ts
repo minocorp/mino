@@ -1,0 +1,222 @@
+export const REVISION = 1 as const;
+export const MIN_REVISION = 1 as const;
+export const TAILNET_PORT = 6466 as const;
+export const EVENT = "event" as const;
+
+export type Agent = "claude" | "codex";
+
+export type AgentCatalog = { agent: Agent, name: string, models: Array<Model>, commands: Array<SlashCommand>, error?: string | null, };
+
+export type AgentsListParams = { project?: string | null, };
+
+export type Model = { id: string, name: string, efforts: Array<string>, default_effort?: string | null, is_default: boolean, };
+
+export type SlashCommand = { name: string, description: string, };
+
+export type Peer = { name: string, version: string, };
+
+export type InitializeParams = { client: Peer, revision: number, };
+
+export type InitializeResult = { revision: number, daemon: Peer, };
+
+export type RevisionRange = { min: number, max: number, };
+
+export type Topic = "daemon" | "projects" | "sessions" | "settings" | { "session": string } | { "terminal": string };
+
+export type SubscribeParams = { topic: Topic, };
+
+export type SubscribeResult = { subscription: number, value: unknown, };
+
+export type UnsubscribeParams = { subscription: number, };
+
+export type Event = { subscription: number, value: unknown, };
+
+export type Status = { version: string, pid: number, started_at_secs: number, clients: number, tailscale: TailscaleStatus, is_isolated: boolean, };
+
+export type MachineSettings = { keep_awake: boolean, start_at_login: boolean, };
+
+export type SettingsChange = { keep_awake?: boolean | null, start_at_login?: boolean | null, };
+
+export type TailscaleStatus = { state: TailscaleState, owners: Array<string>, addresses?: Array<string>, error?: string | null, };
+
+export type TailscaleState = "off" | "serving" | "unavailable" | "unknown";
+
+export type TailscaleEnableParams = { owners?: Array<string> | null, };
+
+export type Host = { node: string, name: string, os: string, self: boolean, endpoints: Array<Endpoint>, };
+
+export type Endpoint = { "kind": "tailnet", address: string, } | { "kind": "unknown" };
+
+export type Project = { id: string, name: string, path: string, branch?: string | null, };
+
+export type ProjectsAddParams = { path: string, };
+
+export type ProjectParams = { id: string, };
+
+export type FoldersListParams = { path?: string | null, };
+
+export type FoldersCreateParams = { parent: string, name: string, };
+
+export type Folder = { path: string, label: string, parent?: string | null, is_home: boolean, folders: Array<Subfolder>, };
+
+export type Subfolder = { name: string, path: string, is_git: boolean, };
+
+export type FilesSearchParams = { root: FilesRoot, query: string, };
+
+export type FilesRoot = { "kind": "project", id: string, } | { "kind": "session", id: string, };
+
+export type FileMatch = { path: string, is_folder: boolean, };
+
+export type JsonRpc = "2.0";
+
+export type Request = { jsonrpc: JsonRpc, id: number, method: string, params?: unknown, };
+
+export type Notification = { jsonrpc: JsonRpc, method: string, params?: unknown, };
+
+export type Response = { jsonrpc: JsonRpc, id: number | null, result?: unknown, error?: RpcError | null, };
+
+export type RpcError = { code: number, message: string, data?: unknown, };
+
+export type Terminal = { id: string, session: string, number: number, };
+
+export type TerminalSize = { cols: number, rows: number, };
+
+export type TerminalsOpenParams = { session: string, size: TerminalSize, };
+
+export type TerminalsListParams = { session: string, };
+
+export type TerminalParams = { id: string, };
+
+export type TerminalsWriteParams = { id: string, data: string, };
+
+export type TerminalsResizeParams = { id: string, size: TerminalSize, };
+
+export type TerminalEvent = { "kind": "snapshot", data: string, } | { "kind": "output", data: string, } | { "kind": "exited" };
+
+export type Session = { id: string, title: string, project?: string | null, worktree_branch?: string | null, status: SessionStatus, is_unread: boolean, is_archived?: boolean, is_pinned?: boolean, queued?: Array<QueuedMessage>, updated_at_ms: number, working_since_ms?: number | null, agent: Agent, model: string, effort?: string | null, };
+
+export type QueuedMessage = { id: string, model: string, effort?: string | null, text: string, attachments?: Array<Attachment>, };
+
+export type SendDelivery = "steer" | "queue";
+
+export type SessionStatus = "idle" | "working" | "question" | "failed";
+
+export type ModelChoice = { agent: Agent, model: string, effort?: string | null, };
+
+export type Draft = { text: string, attachments?: Array<Attachment>, };
+
+export type Attachment = { id: string, name: string, media_type: string, };
+
+export type Checkout = { "kind": "current" } | { "kind": "branch", name: string, } | { "kind": "worktree" };
+
+export type SessionsStartParams = { project?: string | null, checkout: Checkout, agent: Agent, model: string, effort?: string | null, text: string, attachments?: Array<Attachment>, };
+
+export type SessionsSendParams = { id: string, model: string, effort?: string | null, delivery: SendDelivery, text: string, attachments?: Array<Attachment>, };
+
+export type SessionsAnswerParams = { id: string, entry: number, answers: Array<string>, };
+
+export type SessionParams = { id: string, };
+
+export type SessionsUnreadParams = { id: string, unread: boolean, };
+
+export type SessionsArchiveParams = { id: string, archived: boolean, };
+
+export type SessionsPinParams = { id: string, pinned: boolean, };
+
+export type SessionsQueueCancelParams = { id: string, queued_id: string, };
+
+export type SessionsQueueEditParams = { id: string, queued_id: string, text: string, attachments?: Array<Attachment>, };
+
+export type SessionsRevertParams = { id: string, paths: Array<string>, };
+
+export type SessionsRenameParams = { id: string, title: string, };
+
+export type SessionsUndoParams = { id: string, turn: number, scope: UndoScope, };
+
+export type UndoScope = "messages" | "everything";
+
+export type SessionsStepParams = { id: string, entry: number, };
+
+export type SessionsChangesParams = { id: string, turn: number, };
+
+export type Deleted = { kept_worktree?: string | null, };
+
+export type SessionsHistoryParams = { id: string, before: number, };
+
+export type History = { entries: Array<Entry>, turns: Array<Turn>, has_earlier?: boolean, };
+
+export type UploadsAddParams = { name: string, media_type: string, data: string, };
+
+export type UploadsReadParams = { id: string, };
+
+export type FileChange = { path: string, added: number, removed: number, };
+
+export type FileDiff = { diff: string, path: string, added: number, removed: number, };
+
+export type Turn = { id: number, started_at_ms: number, end?: TurnEnd | null, changes?: Array<FileChange>, };
+
+export type TurnEnd = { at_ms: number, outcome: Outcome, };
+
+export type Outcome = { "kind": "done" } | { "kind": "stopped" } | { "kind": "failed", message: string, };
+
+export type Entry = { id: number, turn: number, } & ({ "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, });
+
+export type EntryBody = { "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, };
+
+export type Step = { action: Action, target: string, status: StepStatus, added?: number, removed?: number, };
+
+export type Action = "run" | "read" | "edit" | "search" | "browse" | "use";
+
+export type StepStatus = "running" | "done" | "failed" | "stopped";
+
+export type Question = { text: string, options: Array<QuestionOption>, is_multiple: boolean, };
+
+export type QuestionOption = { label: string, description?: string, };
+
+export type TranscriptEvent = { "kind": "snapshot", entries: Array<Entry>, turns: Array<Turn>, has_earlier?: boolean, } | { "kind": "entry", entry: Entry, } | { "kind": "append", id: number, text: string, } | { "kind": "remove", id: number, } | { "kind": "turn", turn: Turn, };
+
+export interface MethodMap {
+  "initialize": { params: InitializeParams; output: InitializeResult };
+  "ping": { params: null; output: string };
+  "subscribe": { params: SubscribeParams; output: SubscribeResult };
+  "unsubscribe": { params: UnsubscribeParams; output: null };
+  "daemon/status": { params: null; output: Status };
+  "daemon/stop": { params: null; output: null };
+  "hosts/list": { params: null; output: Array<Host> };
+  "tailscale/enable": { params: TailscaleEnableParams; output: TailscaleStatus };
+  "tailscale/disable": { params: null; output: TailscaleStatus };
+  "settings/update": { params: SettingsChange; output: MachineSettings };
+  "agents/list": { params: AgentsListParams; output: Array<AgentCatalog> };
+  "projects/add": { params: ProjectsAddParams; output: Project };
+  "projects/branches": { params: ProjectParams; output: Array<string> };
+  "folders/list": { params: FoldersListParams; output: Folder };
+  "folders/create": { params: FoldersCreateParams; output: Folder };
+  "files/search": { params: FilesSearchParams; output: Array<FileMatch> };
+  "uploads/add": { params: UploadsAddParams; output: Attachment };
+  "uploads/read": { params: UploadsReadParams; output: string };
+  "sessions/start": { params: SessionsStartParams; output: Session };
+  "sessions/send": { params: SessionsSendParams; output: null };
+  "sessions/answer": { params: SessionsAnswerParams; output: null };
+  "sessions/stop": { params: SessionParams; output: Draft };
+  "sessions/undo": { params: SessionsUndoParams; output: Draft };
+  "sessions/read": { params: SessionParams; output: null };
+  "sessions/unread": { params: SessionsUnreadParams; output: null };
+  "sessions/archive": { params: SessionsArchiveParams; output: null };
+  "sessions/pin": { params: SessionsPinParams; output: null };
+  "sessions/queue/cancel": { params: SessionsQueueCancelParams; output: null };
+  "sessions/queue/edit": { params: SessionsQueueEditParams; output: null };
+  "sessions/revert": { params: SessionsRevertParams; output: null };
+  "sessions/rename": { params: SessionsRenameParams; output: null };
+  "sessions/delete": { params: SessionParams; output: Deleted };
+  "sessions/step": { params: SessionsStepParams; output: string };
+  "sessions/history": { params: SessionsHistoryParams; output: History };
+  "sessions/changes": { params: SessionsChangesParams; output: Array<FileDiff> };
+  "sessions/uncommitted": { params: SessionParams; output: Array<FileDiff> };
+  "terminals/open": { params: TerminalsOpenParams; output: Terminal };
+  "terminals/list": { params: TerminalsListParams; output: Array<Terminal> };
+  "terminals/write": { params: TerminalsWriteParams; output: null };
+  "terminals/resize": { params: TerminalsResizeParams; output: null };
+  "terminals/close": { params: TerminalParams; output: null };
+}
+
+export type MethodName = keyof MethodMap;

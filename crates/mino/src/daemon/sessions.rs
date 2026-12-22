@@ -11,7 +11,9 @@ use anyhow::{Context, Result, bail};
 use tokio::sync::{Mutex, watch};
 use uuid::Uuid;
 
-use mino_proto::{Checkout, Deleted, Draft, Session, SessionStatus, SessionsStartParams};
+use mino_proto::{
+    Checkout, Deleted, Draft, SendDelivery, Session, SessionStatus, SessionsStartParams,
+};
 
 use crate::daemon::agent::Agents;
 use crate::daemon::projects::{self, Projects};
@@ -118,6 +120,9 @@ impl Sessions {
             worktree_branch: place.worktree_branch,
             status: SessionStatus::Idle,
             is_unread: false,
+            is_archived: false,
+            is_pinned: false,
+            queued: Vec::new(),
             updated_at_ms: unix_now_ms(),
             working_since_ms: None,
         };
@@ -133,7 +138,8 @@ impl Sessions {
             .lock()
             .await
             .insert(id, Known::Live(Arc::clone(&live)));
-        live.send(params.draft, model, effort).await?;
+        live.send(params.draft, model, effort, SendDelivery::Steer)
+            .await?;
         Ok(live.session().await)
     }
 
@@ -516,7 +522,7 @@ mod tests {
 
     async fn send(session: &Arc<LiveSession>, text: &str) {
         session
-            .send(draft(text), "opus".into(), None)
+            .send(draft(text), "opus".into(), None, SendDelivery::Steer)
             .await
             .unwrap();
     }
@@ -727,13 +733,18 @@ mod tests {
             text: "And this".into(),
             attachments: vec![attachment.clone()],
         };
-        session.send(with_file, "opus".into(), None).await.unwrap();
+        session
+            .send(with_file, "opus".into(), None, SendDelivery::Steer)
+            .await
+            .unwrap();
 
         harness.sessions.delete(&started.id).await.unwrap();
         assert!(harness.sessions.subscribe().borrow().is_empty());
         assert!(harness.sessions.get(&started.id).await.is_err());
         assert!(uploads.attach(&attachment).await.is_err());
-        let late = session.send(draft("Late"), "opus".into(), None).await;
+        let late = session
+            .send(draft("Late"), "opus".into(), None, SendDelivery::Steer)
+            .await;
         assert!(late.is_err());
         session.mark_read().await;
         session.stop().await;
@@ -828,5 +839,90 @@ mod tests {
         let session = harness.sessions.get(&started.id).await.unwrap();
         send(&session, "Try again").await;
         assert_eq!(harness.agent().await.message().await.1, "Try again");
+    }
+
+    #[tokio::test]
+    async fn archive_pin_and_unread_persist_on_the_session() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, agent) = harness.start("Triage me").await;
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+
+        session.mark_read().await;
+        assert!(!session.session().await.is_unread);
+        session.mark_unread().await;
+        assert!(session.session().await.is_unread);
+
+        session.pin().await;
+        assert!(session.session().await.is_pinned);
+        assert!(!session.session().await.is_archived);
+
+        session.archive().await;
+        assert!(session.session().await.is_archived);
+        assert!(!session.session().await.is_pinned);
+
+        session.unarchive().await;
+        assert!(!session.session().await.is_archived);
+    }
+
+    #[tokio::test]
+    async fn queued_messages_can_be_edited_canceled_and_flushed_after_finish() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent) = harness.start("First").await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+
+        session
+            .send(draft("Second"), "opus".into(), None, SendDelivery::Queue)
+            .await
+            .unwrap();
+        session
+            .send(draft("Third"), "opus".into(), None, SendDelivery::Queue)
+            .await
+            .unwrap();
+        let queued = session.session().await.queued;
+        assert_eq!(queued.len(), 2);
+
+        session
+            .edit_queued(&queued[0].id, draft("Second edited"))
+            .await
+            .unwrap();
+        session.cancel_queued(&queued[1].id).await.unwrap();
+        assert_eq!(session.session().await.queued.len(), 1);
+        assert_eq!(
+            session.session().await.queued[0].draft.text,
+            "Second edited"
+        );
+
+        agent.finish().await;
+        assert_eq!(agent.message().await.1, "Second edited");
+        assert_eq!(session.session().await.queued, Vec::new());
+    }
+
+    #[tokio::test]
+    async fn revert_restores_only_requested_files() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let repository = git::tests::repository().await;
+        let projects = Arc::clone(&harness.sessions.shared.projects);
+        let project = projects
+            .add(&repository.display().to_string())
+            .await
+            .unwrap();
+        let (started, _agent) = harness.start_worktree(&project.id, "Revert test").await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        let folder = session.folder().await;
+        let original = std::fs::read_to_string(folder.join("a.txt")).unwrap();
+        std::fs::write(folder.join("a.txt"), "dirty a\n").unwrap();
+        std::fs::write(folder.join("b.txt"), "dirty b\n").unwrap();
+
+        session.revert(&["a.txt".into()]).await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(folder.join("a.txt")).unwrap(),
+            original
+        );
+        assert_eq!(
+            std::fs::read_to_string(folder.join("b.txt")).unwrap(),
+            "dirty b\n"
+        );
     }
 }

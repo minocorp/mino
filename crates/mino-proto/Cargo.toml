@@ -9,6 +9,11 @@ publish.workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+ts-rs.workspace = true
+
+[[bin]]
+name = "proto-export"
+path = "src/bin/proto-export.rs"
 
 [lints]
 workspace = true

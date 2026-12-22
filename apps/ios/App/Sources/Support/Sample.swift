@@ -50,6 +50,9 @@ enum Sample {
         worktreeBranch: nil,
         status: .working,
         isUnread: true,
+        isArchived: false,
+        isPinned: false,
+        queued: [],
         updatedAtMs: 0,
         workingSinceMs: nil,
     )

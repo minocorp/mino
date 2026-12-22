@@ -6,9 +6,10 @@ use serde_json::Value;
 
 use mino_proto::{
     AgentsList, DaemonStatus, FilesRoot, FilesSearch, FoldersCreate, FoldersList, HostsList,
-    Method, Ping, ProjectsAdd, ProjectsBranches, RpcError, SessionsAnswer, SessionsChanges,
-    SessionsDelete, SessionsHistory, SessionsRead, SessionsRename, SessionsSend, SessionsStart,
-    SessionsStep, SessionsStop, SessionsUncommitted, SessionsUndo, SettingsUpdate,
+    Method, Ping, ProjectsAdd, ProjectsBranches, RpcError, SessionsAnswer, SessionsArchive,
+    SessionsChanges, SessionsDelete, SessionsHistory, SessionsPin, SessionsQueueCancel,
+    SessionsQueueEdit, SessionsRead, SessionsRename, SessionsRevert, SessionsSend, SessionsStart,
+    SessionsStep, SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUnread, SettingsUpdate,
     TailscaleDisable, TailscaleEnable, TerminalsClose, TerminalsList, TerminalsOpen,
     TerminalsResize, TerminalsWrite, UploadsAdd, UploadsRead,
 };
@@ -50,7 +51,7 @@ async fn call_session(daemon: &Daemon, method: &str, params: Value) -> Result<Va
         SessionsSend::NAME => {
             let params = params_of::<SessionsSend>(params)?;
             let session = sessions.get(&params.id).await.map_err(failure)?;
-            let sent = session.send(params.draft, params.model, params.effort);
+            let sent = session.send(params.draft, params.model, params.effort, params.delivery);
             reply::<SessionsSend>(sent.await)
         }
         SessionsAnswer::NAME => {
@@ -102,6 +103,62 @@ async fn call_session(daemon: &Daemon, method: &str, params: Value) -> Result<Va
             let params = params_of::<SessionsUncommitted>(params)?;
             let session = sessions.get(&params.id).await.map_err(failure)?;
             reply::<SessionsUncommitted>(session.uncommitted().await)
+        }
+        _ => call_session_state(daemon, method, params).await,
+    }
+}
+
+async fn call_session_state(
+    daemon: &Daemon,
+    method: &str,
+    params: Value,
+) -> Result<Value, RpcError> {
+    let sessions = &daemon.sessions;
+    match method {
+        SessionsUnread::NAME => {
+            let params = params_of::<SessionsUnread>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            if params.unread {
+                session.mark_unread().await;
+            } else {
+                session.mark_read().await;
+            }
+            reply::<SessionsUnread>(Ok(()))
+        }
+        SessionsArchive::NAME => {
+            let params = params_of::<SessionsArchive>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            if params.archived {
+                session.archive().await;
+            } else {
+                session.unarchive().await;
+            }
+            reply::<SessionsArchive>(Ok(()))
+        }
+        SessionsPin::NAME => {
+            let params = params_of::<SessionsPin>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            if params.pinned {
+                session.pin().await;
+            } else {
+                session.unpin().await;
+            }
+            reply::<SessionsPin>(Ok(()))
+        }
+        SessionsQueueCancel::NAME => {
+            let params = params_of::<SessionsQueueCancel>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            reply::<SessionsQueueCancel>(session.cancel_queued(&params.queued_id).await)
+        }
+        SessionsQueueEdit::NAME => {
+            let params = params_of::<SessionsQueueEdit>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            reply::<SessionsQueueEdit>(session.edit_queued(&params.queued_id, params.draft).await)
+        }
+        SessionsRevert::NAME => {
+            let params = params_of::<SessionsRevert>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            reply::<SessionsRevert>(session.revert(&params.paths).await)
         }
         _ => Err(unknown(method)),
     }
