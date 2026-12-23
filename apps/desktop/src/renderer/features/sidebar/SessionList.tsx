@@ -5,9 +5,9 @@ import { keyOf, openSession } from "@/actions/sessions";
 import { ContextMenu } from "@/components/ui/menu";
 import { SessionMenuItems } from "@/features/session/SessionMenuItems";
 import { useActiveItem } from "@/state/activeItem";
+import { attentionOfItem, groupSessions, type HeldItem } from "@/state/groupSessions";
 import { minoStore, useMino } from "@/state/store";
 import { GroupHeader } from "./GroupHeader";
-import { attentionOfItem, groupSessions, type HeldItem } from "./groupSessions";
 import { SessionRow } from "./SessionRow";
 import { SidebarActions } from "./SidebarActions";
 
