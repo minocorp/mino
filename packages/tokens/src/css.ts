@@ -1,13 +1,13 @@
 import { type Oklch, type Palette, toHex } from "./color";
 import type { Mode } from "./modes";
 
-export const DESKTOP_CSS_PATH = "apps/desktop/src/renderer/styles/tokens.css";
+export const UI_CSS_PATH = "packages/ui/src/styles/tokens.css";
 export const WINDOW_COLORS_PATH = "apps/desktop/src/main/window-colors.ts";
 export const TS_PALETTES_PATH = "packages/tokens/src/generated/palettes.ts";
 
 export function webAndTs(palettes: Record<Mode, Palette>): Map<string, string> {
   const files = new Map<string, string>();
-  files.set(DESKTOP_CSS_PATH, css(palettes));
+  files.set(UI_CSS_PATH, css(palettes));
   files.set(WINDOW_COLORS_PATH, windowColors(palettes));
   files.set(TS_PALETTES_PATH, tsPalettes(palettes));
   return files;

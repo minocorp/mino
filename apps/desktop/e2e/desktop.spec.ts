@@ -42,7 +42,8 @@ test.describe("mino Desktop E2E (Chrome, IME, Review, Preview Leak, Memory Stres
       await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
       await page.locator('[data-testid="settings-modal"] button', { hasText: /^dark$/i }).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-      await page.locator('[data-testid="settings-modal"]').click({ position: { x: 5, y: 5 } });
+      await page.mouse.click(20, 400);
+      await expect(page.locator('[data-testid="settings-modal"]')).toBeHidden();
 
       // Open Side Panel & Browser Preview tab, then close it and assert zero zombie WebContents
       await page.locator('[data-testid="btn-open-panel"]').click();

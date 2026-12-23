@@ -43,7 +43,7 @@ test("toasts leave the composer and the side panel clickable", async () => {
   await page.getByTestId("btn-open-panel").click();
   await row("s-idle").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Archive" }).click();
-  await expect(page.getByRole("status")).toContainText("Archived");
+  await expect(page.locator('[data-slot="toast"]')).toContainText("Archived");
   await page.getByTestId("toggle-diff-mode").click({ timeout: 2000 });
   await page.getByTestId("btn-send").click({ timeout: 2000 });
 });

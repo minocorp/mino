@@ -1,0 +1,47 @@
+import type { InboxItem } from "@mino/client";
+import { sessionKey } from "@mino/state";
+
+import { rpc } from "@/shared/api/bridge";
+import { showError, showToast } from "@/shared/lib/toast";
+import { minoStore } from "@/shared/model/store";
+
+export const keyOf = (item: InboxItem) => sessionKey(item.host, item.session.id);
+
+export function openSession(item: InboxItem): void {
+  minoStore.getState().navigate({ kind: "session", host: item.host, sessionId: item.session.id });
+  if (item.session.is_unread && !item.isOffline) markRead(item);
+}
+
+export function markRead({ host, session }: InboxItem): void {
+  void rpc(host, "sessions/read", { id: session.id }).catch(showError);
+}
+
+export function markUnread({ host, session }: InboxItem): void {
+  void rpc(host, "sessions/unread", { id: session.id, unread: true }).catch(showError);
+}
+
+export function togglePinned({ host, session }: InboxItem): void {
+  void rpc(host, "sessions/pin", { id: session.id, pinned: !session.is_pinned }).catch(showError);
+}
+
+export async function toggleArchived({ host, session }: InboxItem): Promise<void> {
+  const archived = !session.is_archived;
+  try {
+    await rpc(host, "sessions/archive", { id: session.id, archived });
+    showToast({ title: `${archived ? "Archived" : "Restored"} “${session.title}”` });
+  } catch (error) {
+    showError(error);
+  }
+}
+
+export function startRenaming(item: InboxItem): void {
+  if (item.isOffline) return;
+  minoStore.getState().setSidebarShown(true);
+  minoStore.getState().setRenamingKey(keyOf(item));
+}
+
+export async function renameSession({ host, session }: InboxItem, title: string): Promise<void> {
+  const next = title.trim();
+  if (!next || next === session.title) return;
+  await rpc(host, "sessions/rename", { id: session.id, title: next }).catch(showError);
+}
