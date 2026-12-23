@@ -28,4 +28,7 @@ pub use outline::{
 pub use paths::{HOME_OVERRIDE_VAR, Paths};
 pub use transcript::{Changed, Transcript};
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = match option_env!("MINO_VERSION") {
+    Some(released) => released,
+    None => env!("CARGO_PKG_VERSION"),
+};

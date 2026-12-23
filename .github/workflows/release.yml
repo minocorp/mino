@@ -27,20 +27,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: check that the app, the daemon and the tag share one version
+      - name: read the app version, which a tag must match
         id: version
         run: |
-          app=$(jq -r .version apps/desktop/package.json)
-          daemon=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
-          if [ "$app" != "$daemon" ]; then
-            echo "::error::apps/desktop/package.json is $app but Cargo.toml is $daemon"
+          version=$(jq -r .version apps/desktop/package.json)
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::$GITHUB_REF_NAME does not match version $version"
             exit 1
           fi
-          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "v$app" ]; then
-            echo "::error::$GITHUB_REF_NAME does not match version $app"
-            exit 1
-          fi
-          echo "version=$app" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   macos:
     needs: version
@@ -58,6 +53,8 @@ jobs:
           install_args: rust bun
       - run: bun install --frozen-lockfile
       - run: cargo build --package mino --bin mino-daemon --release --locked
+        env:
+          MINO_VERSION: ${{ needs.version.outputs.version }}
       - name: write the notarization key
         env:
           API_KEY: ${{ secrets.APPLE_API_KEY }}
@@ -121,6 +118,8 @@ jobs:
           install_args: rust bun
       - run: bun install --frozen-lockfile
       - run: cargo build --package mino --bin mino-daemon --release --locked
+        env:
+          MINO_VERSION: ${{ needs.version.outputs.version }}
       - run: bun run package --publish never
         working-directory: apps/desktop
       - name: check that the daemon is inside the app
