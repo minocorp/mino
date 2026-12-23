@@ -1,39 +1,46 @@
-import type { ParsedFileDiff, RenderedMdBlock } from "./render.worker";
+import type { FileDiff } from "@mino/proto";
 
-export type { DiffSpan, ParsedDiffLine, ParsedFileDiff, RenderedMdBlock, SplitDiffRow } from "./render.worker";
+import type { ParsedFileDiff, RenderedMdBlock, WorkerRequest, WorkerResponse } from "./types";
+
+interface Waiter {
+  resolve: (output: never) => void;
+  reject: (error: Error) => void;
+}
 
 let worker: Worker | null = null;
-let nextReqId = 1;
-const pending = new Map<number, (data: unknown) => void>();
+let nextId = 1;
+const waiting = new Map<number, Waiter>();
 
 function getWorker(): Worker {
-  if (!worker) {
-    worker = new Worker(new URL("./render.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (event: MessageEvent<{ id: number; blocks?: RenderedMdBlock[]; files?: ParsedFileDiff[] }>) => {
-      const resolve = pending.get(event.data.id);
-      if (resolve) {
-        pending.delete(event.data.id);
-        resolve(event.data.blocks ?? event.data.files ?? []);
-      }
-    };
-  }
+  if (worker) return worker;
+  worker = new Worker(new URL("./render.worker.ts", import.meta.url), { type: "module" });
+  worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
+    const waiter = waiting.get(data.id);
+    waiting.delete(data.id);
+    if ("error" in data) waiter?.reject(new Error(data.error));
+    else waiter?.resolve(data.output as never);
+  };
+  worker.onerror = ({ message }) => {
+    for (const { reject } of waiting.values()) reject(new Error(message || "The renderer stopped"));
+    waiting.clear();
+    worker?.terminate();
+    worker = null;
+  };
   return worker;
 }
 
-export function renderMarkdownInWorker(text: string): Promise<RenderedMdBlock[]> {
-  const id = nextReqId++;
-  return new Promise((resolve) => {
-    pending.set(id, (data) => resolve(data as RenderedMdBlock[]));
-    getWorker().postMessage({ id, type: "markdown", text });
+function request<Output>(input: WorkerRequest["input"]): Promise<Output> {
+  const id = nextId++;
+  return new Promise<Output>((resolve, reject) => {
+    waiting.set(id, { resolve, reject });
+    getWorker().postMessage({ id, input } satisfies WorkerRequest);
   });
 }
 
-export function parseDiffsInWorker(
-  files: Array<{ path: string; added: number; removed: number; diff: string }>,
-): Promise<ParsedFileDiff[]> {
-  const id = nextReqId++;
-  return new Promise((resolve) => {
-    pending.set(id, (data) => resolve(data as ParsedFileDiff[]));
-    getWorker().postMessage({ id, type: "diff", files });
-  });
+export function renderMarkdownInWorker(text: string): Promise<RenderedMdBlock[]> {
+  return request({ kind: "markdown", text });
+}
+
+export function parseDiffsInWorker(files: FileDiff[]): Promise<ParsedFileDiff[]> {
+  return request({ kind: "diff", files });
 }

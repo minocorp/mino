@@ -12,13 +12,18 @@ import {
   type TurnOutline,
 } from "@mino/client";
 
-export type Route =
-  | { kind: "newSession" }
-  | { kind: "session"; host: string; sessionId: string };
+export type Route = { kind: "newSession" } | { kind: "session"; host: string; sessionId: string };
 
 export interface Place {
   host: string;
   project: string | null;
+}
+
+export const SIDEBAR_WIDTH = { min: 212, max: 340, initial: 240 };
+export const PANEL_WIDTH = { min: 280, max: 860, initial: 420 };
+
+export interface ComposerDraft extends Draft {
+  document?: Record<string, unknown>;
 }
 
 export type GroupBy = "status" | "project" | "host" | "none";
@@ -96,7 +101,7 @@ export interface MinoStoreState {
   notifyOnFinished: boolean;
 
   hydratedSessions: Record<string, SessionCacheEntry>;
-  drafts: Record<string, Draft>;
+  drafts: Record<string, ComposerDraft>;
   draftChoices: Record<string, ModelChoice>;
   reviewComments: Record<string, InlineReviewComment[]>;
   diffMode: DiffViewMode;
@@ -140,7 +145,7 @@ export interface MinoStoreState {
   applyHistory: (host: string, sessionId: string, history: Parameters<typeof prependHistory>[1]) => void;
   evictSessionCache: (keepKey: string) => void;
 
-  setDraft: (key: string, draft: Draft) => void;
+  setDraft: (key: string, draft: ComposerDraft) => void;
   giveBackDraft: (key: string, draft: Draft) => void;
   clearDraft: (key: string) => void;
   setDraftChoice: (key: string, choice: ModelChoice | null) => void;
@@ -157,6 +162,7 @@ export interface MinoStoreState {
   setPanelMaximized: (maximized: boolean) => void;
   setActivePanelTab: (tabId: string) => void;
   openPanelTab: (tab: PanelTab) => void;
+  setPreviewUrl: (tabId: string, previewUrl: string) => void;
   closePanelTab: (tabId: string) => void;
   syncTerminalsForSession: (sKey: string, terminals: Terminal[]) => void;
   dropTerminalTab: (sKey: string, terminalId: string) => void;
@@ -191,7 +197,10 @@ function updatePanelMap(
   state: MinoStoreState,
   key: string,
   next: SessionPanelState,
-): Pick<MinoStoreState, "sessionPanels" | "panelOrder" | "panelOpen" | "panelTabs" | "activePanelTabId" | "panelMaximized"> {
+): Pick<
+  MinoStoreState,
+  "sessionPanels" | "panelOrder" | "panelOpen" | "panelTabs" | "activePanelTabId" | "panelMaximized"
+> {
   const order = state.panelOrder.filter((k) => k !== key);
   order.push(key);
   const panels = { ...state.sessionPanels, [key]: next };
@@ -221,8 +230,8 @@ export function createMinoStore() {
     place: { host: "local", project: null },
     lastChoice: null,
     sidebarShown: true,
-    sidebarWidth: 240,
-    panelWidth: 420,
+    sidebarWidth: SIDEBAR_WIDTH.initial,
+    panelWidth: PANEL_WIDTH.initial,
 
     groupBy: "status",
     sortBy: "updated",
@@ -340,8 +349,10 @@ export function createMinoStore() {
     setPlace: (place) => set({ place }),
     setLastChoice: (lastChoice) => set({ lastChoice }),
     setSidebarShown: (sidebarShown) => set({ sidebarShown }),
-    setSidebarWidth: (width) => set({ sidebarWidth: Math.round(Math.max(212, Math.min(340, width))) }),
-    setPanelWidth: (width) => set({ panelWidth: Math.round(Math.max(280, Math.min(860, width))) }),
+    setSidebarWidth: (width) =>
+      set({ sidebarWidth: Math.round(Math.max(SIDEBAR_WIDTH.min, Math.min(SIDEBAR_WIDTH.max, width))) }),
+    setPanelWidth: (width) =>
+      set({ panelWidth: Math.round(Math.max(PANEL_WIDTH.min, Math.min(PANEL_WIDTH.max, width))) }),
     setRenamingKey: (renamingKey) => set({ renamingKey }),
 
     setGroupBy: (groupBy) => set({ groupBy }),
@@ -405,8 +416,7 @@ export function createMinoStore() {
         hydratedSessions: pruneLru(state.hydratedSessions, keepKey),
       })),
 
-    setDraft: (key, draft) =>
-      set((state) => ({ drafts: { ...state.drafts, [key]: draft } })),
+    setDraft: (key, draft) => set((state) => ({ drafts: { ...state.drafts, [key]: draft } })),
 
     giveBackDraft: (key, returned) =>
       set((state) => {
@@ -418,6 +428,7 @@ export function createMinoStore() {
 
     clearDraft: (key) =>
       set((state) => {
+        if (!(key in state.drafts)) return state;
         const next = { ...state.drafts };
         delete next[key];
         return { drafts: next };
@@ -437,9 +448,7 @@ export function createMinoStore() {
       set((state) => {
         const key = routeSessionKey(state.route);
         const current = getPanelFor(state, key);
-        const tabs = current.tabs.map((t) =>
-          t.kind === "review" ? { ...t, turn: diffTurnFilter, path: null } : t,
-        );
+        const tabs = current.tabs.map((t) => (t.kind === "review" ? { ...t, turn: diffTurnFilter, path: null } : t));
         return {
           diffTurnFilter,
           diffFocusPath: null,
@@ -538,6 +547,14 @@ export function createMinoStore() {
         return updatePanelMap(state, key, { isOpen: true, tabs, activeTabId: tab.id });
       }),
 
+    setPreviewUrl: (tabId, previewUrl) =>
+      set((state) => {
+        const key = routeSessionKey(state.route);
+        const current = getPanelFor(state, key);
+        const tabs = current.tabs.map((tab) => (tab.id === tabId ? { ...tab, previewUrl } : tab));
+        return updatePanelMap(state, key, { ...current, tabs });
+      }),
+
     closePanelTab: (tabId) =>
       set((state) => {
         const key = routeSessionKey(state.route);
@@ -546,8 +563,7 @@ export function createMinoStore() {
         if (remaining.length === 0) {
           return updatePanelMap(state, key, defaultClosedPanel());
         }
-        const nextActive =
-          current.activeTabId === tabId ? remaining[remaining.length - 1].id : current.activeTabId;
+        const nextActive = current.activeTabId === tabId ? remaining[remaining.length - 1].id : current.activeTabId;
         return updatePanelMap(state, key, { ...current, tabs: remaining, activeTabId: nextActive });
       }),
 
@@ -583,17 +599,13 @@ export function createMinoStore() {
         if (remaining.length === 0) {
           return updatePanelMap(state, sKey, defaultClosedPanel());
         }
-        const nextActive =
-          current.activeTabId === tabId ? remaining[remaining.length - 1].id : current.activeTabId;
+        const nextActive = current.activeTabId === tabId ? remaining[remaining.length - 1].id : current.activeTabId;
         return updatePanelMap(state, sKey, { ...current, tabs: remaining, activeTabId: nextActive });
       }),
   }));
 }
 
-function pruneLru(
-  map: Record<string, SessionCacheEntry>,
-  pinnedKey: string,
-): Record<string, SessionCacheEntry> {
+function pruneLru(map: Record<string, SessionCacheEntry>, pinnedKey: string): Record<string, SessionCacheEntry> {
   const entries = Object.values(map);
   if (entries.length <= MAX_HYDRATED_SESSIONS) return map;
   entries.sort((a, b) => b.lastVisitedAt - a.lastVisitedAt);

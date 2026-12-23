@@ -1,0 +1,103 @@
+import { MoreHorizontal, Pin } from "lucide-react";
+import { memo, useState } from "react";
+import type { InboxItem } from "@mino/client";
+
+import { keyOf, renameSession } from "@/actions/sessions";
+import { IconButton } from "@/components/ui/button";
+import { Menu } from "@/components/ui/menu";
+import { SessionMenuItems } from "@/features/session/SessionMenuItems";
+import { SessionStatus } from "@/features/session/SessionStatus";
+import { TitleField } from "@/features/session/TitleField";
+import { cn } from "@/lib/cn";
+import { minoStore, useMino } from "@/state/store";
+
+export const SessionRow = memo(function SessionRow({
+  item,
+  isCurrent,
+  isMenuOpen,
+  onOpen,
+}: {
+  item: InboxItem;
+  isCurrent: boolean;
+  isMenuOpen: boolean;
+  onOpen: (item: InboxItem) => void;
+}) {
+  const [hasActions, setHasActions] = useState(false);
+  const isRenaming = useMino((s) => s.renamingKey === keyOf(item));
+  const { session } = item;
+
+  if (isRenaming) {
+    const finish = (title: string) => {
+      minoStore.getState().setRenamingKey(null);
+      void renameSession(item, title);
+    };
+    return (
+      <div className="flex h-7.5 items-center px-0.5">
+        <TitleField title={session.title} onDone={finish} />
+      </div>
+    );
+  }
+
+  const isCalling = session.is_unread || session.status === "question";
+
+  return (
+    <div
+      data-session-key={keyOf(item)}
+      data-selected={isCurrent}
+      data-popup-open={isMenuOpen || undefined}
+      onPointerEnter={() => setHasActions(true)}
+      onFocus={() => setHasActions(true)}
+      className="row group/row relative h-7.5 shrink-0 pr-1 has-[[data-popup-open]]:bg-state-hover"
+    >
+      <button
+        type="button"
+        data-testid={`session-row-${session.id}`}
+        aria-current={isCurrent}
+        onClick={() => onOpen(item)}
+        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pr-2 pl-2 text-left -outline-offset-2"
+      >
+        {session.is_pinned && <Pin className="size-3 shrink-0 text-subtle-foreground" />}
+        <span
+          className={cn(
+            "truncate transition-colors",
+            isCalling && "font-medium",
+            !isCalling && !isCurrent && "text-foreground/80 group-hover/row:text-foreground",
+            item.isOffline && "text-muted-foreground",
+          )}
+        >
+          {session.title}
+        </span>
+      </button>
+      <TrailingSlot item={item} hasActions={hasActions} />
+    </div>
+  );
+});
+
+function TrailingSlot({ item, hasActions }: { item: InboxItem; hasActions: boolean }) {
+  return (
+    <div className="group/slot relative flex size-5.5 shrink-0 items-center justify-center">
+      <span className="flex transition-opacity group-hover/row:opacity-0 group-focus-within/slot:opacity-0 group-has-[[data-popup-open]]/slot:opacity-0">
+        <SessionStatus item={item} />
+      </span>
+      <div className="absolute inset-0 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100">
+        {hasActions && <SessionActions item={item} />}
+      </div>
+    </div>
+  );
+}
+
+function SessionActions({ item }: { item: InboxItem }) {
+  return (
+    <Menu
+      align="end"
+      className="w-49"
+      trigger={
+        <IconButton label="Session actions" size="sm">
+          <MoreHorizontal />
+        </IconButton>
+      }
+    >
+      <SessionMenuItems item={item} />
+    </Menu>
+  );
+}

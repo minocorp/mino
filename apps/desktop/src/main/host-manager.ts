@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { Connection, type KnownHost } from "@mino/client";
+import { Connection, type FrameTransport, type KnownHost } from "@mino/client";
 import type {
   AgentCatalog,
   MachineSettings,
@@ -24,6 +24,8 @@ import {
 } from "./daemon-transport";
 
 export const LOCAL_HOST_ID = "local";
+const DAEMON_WAIT_ATTEMPTS = 25;
+const DAEMON_WAIT_MS = 120;
 
 interface SavedHost {
   id: string;
@@ -37,6 +39,7 @@ interface LiveHost {
   settings: MachineSettings | null;
   connection: Connection | null;
   reconnectTimer: NodeJS.Timeout | null;
+  connecting: Promise<void>;
   disposed: boolean;
 }
 
@@ -154,20 +157,18 @@ export class HostManager {
   }
 
   async startLocalDaemon(): Promise<void> {
-    spawnLocalDaemon(this.paths);
     const local = this.hosts.get(LOCAL_HOST_ID);
-    if (local) {
-      await this.connectHost(local, false);
-    }
+    if (!local) return;
+    await this.connectHost(local, true);
+    if (!local.connection) throw new Error("The daemon did not start");
   }
 
   async restartLocalDaemon(): Promise<void> {
-    try {
-      await this.call(LOCAL_HOST_ID, "daemon/stop", null);
-    } catch {
-      // daemon may already be stopped
+    await this.call(LOCAL_HOST_ID, "daemon/stop", null).catch(() => {});
+    const local = this.hosts.get(LOCAL_HOST_ID);
+    for (let attempt = 0; attempt < DAEMON_WAIT_ATTEMPTS && local?.connection; attempt++) {
+      await sleep(DAEMON_WAIT_MS);
     }
-    await sleep(300);
     await this.startLocalDaemon();
   }
 
@@ -228,18 +229,23 @@ export class HostManager {
       settings: null,
       connection: null,
       reconnectTimer: null,
+      connecting: Promise.resolve(),
       disposed: false,
     });
     this.scheduleEmit();
   }
 
-  private async connectHost(entry: LiveHost, allowSpawn: boolean): Promise<void> {
-    if (entry.disposed) return;
-    entry.meta.state = "connecting";
-    this.scheduleEmit();
+  private connectHost(entry: LiveHost, allowSpawn: boolean): Promise<void> {
+    entry.connecting = entry.connecting.then(async () => {
+      if (!entry.disposed && !entry.connection) await this.openConnection(entry, allowSpawn);
+    });
+    return entry.connecting;
+  }
 
+  private async openConnection(entry: LiveHost, allowSpawn: boolean): Promise<void> {
+    let transport: FrameTransport | null = null;
     try {
-      const transport = entry.meta.isLocal
+      transport = entry.meta.isLocal
         ? await this.connectLocalWithSpawn(allowSpawn)
         : await NodeWsTransport.connect(entry.meta.address ?? "");
 
@@ -300,6 +306,8 @@ export class HostManager {
         })
         .catch(() => {});
     } catch {
+      entry.connection = null;
+      transport?.close();
       entry.meta.state = "offline";
       this.scheduleEmit();
       this.scheduleReconnect(entry);
@@ -312,8 +320,8 @@ export class HostManager {
     } catch (err) {
       if (!allowSpawn) throw err;
       spawnLocalDaemon(this.paths);
-      for (let attempt = 0; attempt < 25; attempt++) {
-        await sleep(120);
+      for (let attempt = 0; attempt < DAEMON_WAIT_ATTEMPTS; attempt++) {
+        await sleep(DAEMON_WAIT_MS);
         try {
           return await NodeSocketTransport.connect(this.paths.socketPath);
         } catch {

@@ -1,5 +1,5 @@
 import type { MinoBridgeApi } from "../../preload/index";
-import { createMockBridge } from "./mock";
+import { createMockBridge } from "./mock/bridge";
 
 declare global {
   interface Window {
@@ -53,3 +53,5 @@ export function bridgeSync(): MinoBridgeApi {
   }
   return window.__minoMock;
 }
+
+export const rpc: MinoBridgeApi["rpc"] = (hostId, method, params) => bridgeSync().rpc(hostId, method, params);

@@ -5,6 +5,7 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   root: resolve(__dirname, "src/renderer"),
+  resolve: { alias: { "@": resolve(__dirname, "src/renderer") } },
   plugins: [react(), tailwindcss()],
   worker: {
     format: "es",

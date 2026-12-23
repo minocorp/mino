@@ -93,7 +93,7 @@ private struct ComposerButton: View {
                 Image(systemName: "arrow.up")
                     .frame(width: TouchTarget.minimum, height: TouchTarget.minimum)
             }
-            .buttonStyle(.glassProminent)
+            .prominentAction()
             .disabled(!canSend)
             .accessibilityLabel(Text(.composerSend))
             .accessibilityIdentifier(AccessibilityID.composerSend)

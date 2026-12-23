@@ -52,6 +52,13 @@ export function toDisplayP3(value: Oklch): [number, number, number, number] {
   return [red, green, blue, value.alpha ?? 1];
 }
 
+export function toHex(value: Oklch): string {
+  return toColor(value)
+    .toGamut({ space: "srgb", method: "css" })
+    .to("srgb")
+    .toString({ format: "hex", collapse: false });
+}
+
 function parseValue(name: string, value: Oklch | string): Oklch | string {
   if (typeof value !== "string") {
     if (value.colorSpace !== "oklch") throw new Error(`${name} is not in oklch`);

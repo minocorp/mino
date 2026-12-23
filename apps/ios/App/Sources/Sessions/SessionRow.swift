@@ -8,10 +8,12 @@ struct SessionRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: Space.medium) {
             AgentAvatar(agent: item.session.choice.agent)
+                .opacity(item.isOffline ? Self.offlineOpacity : 1)
             VStack(alignment: .leading, spacing: Space.extraSmall / 2) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.small) {
                     Text(verbatim: item.session.title)
                         .font(.mino.body.weight(needsYou ? .semibold : .regular))
+                        .foregroundStyle(item.isOffline ? .mino.mutedForeground : .mino.foreground)
                         .lineLimit(1)
                     Spacer(minLength: Space.small)
                     AgeText(milliseconds: item.session.updatedAtMs)
@@ -26,7 +28,6 @@ struct SessionRow: View {
             }
         }
         .padding(.vertical, Space.extraSmall)
-        .opacity(item.isOffline ? Self.offlineOpacity : 1)
         .overlay(alignment: .topLeading) {
             if item.session.isUnread {
                 UnreadDot()
@@ -62,13 +63,21 @@ private struct SessionStatusLine: View {
     var body: some View {
         switch status {
         case .question:
-            Label(.statusQuestion, systemImage: "questionmark.bubble")
-                .foregroundStyle(.mino.warning)
-                .font(.mino.footnote)
+            HStack(spacing: Space.small) {
+                Image(systemName: "questionmark.bubble")
+                    .accessibilityHidden(true)
+                Text(.statusQuestion)
+            }
+            .foregroundStyle(.mino.warning)
+            .font(.mino.footnote)
         case .failed:
-            Label(.statusFailed, systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.mino.destructive)
-                .font(.mino.footnote)
+            HStack(spacing: Space.small) {
+                Image(systemName: "exclamationmark.triangle")
+                    .accessibilityHidden(true)
+                Text(.statusFailed)
+            }
+            .foregroundStyle(.mino.destructive)
+            .font(.mino.footnote)
         case .working:
             HStack(spacing: Space.small) {
                 ProgressView()
@@ -86,7 +95,7 @@ private struct SessionStatusLine: View {
 private struct UnreadDot: View {
     var body: some View {
         Circle()
-            .fill(.mino.primary)
+            .fill(.mino.signal)
             .frame(width: Space.small, height: Space.small)
             .accessibilityLabel(Text(.statusUnread))
     }

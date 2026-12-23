@@ -1,31 +1,24 @@
-import { spawn } from "node:child_process";
 import path from "node:path";
-import {
-  app,
-  BrowserWindow,
-  dialog,
-  ipcMain,
-  MessageChannelMain,
-  Notification,
-  type Rectangle,
-  shell,
-  webContents,
-} from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Notification, type Rectangle, shell, webContents } from "electron";
 
 import { buildInbox } from "@mino/client";
 import type { MethodMap, MethodName } from "@mino/proto";
 
+import { openInEditor } from "./editors";
 import { HostManager } from "./host-manager";
+import { keepOnApp, openWebLink } from "./links";
 import { installAppMenu } from "./menu";
+import { DEFAULT_NOTIFICATIONS, describeNotification, type NotificationPreferences } from "./notifications";
 import { PreviewManager } from "./preview";
-
-const DARK_SIDEBAR_HEX = "#1e1e20";
-const LIGHT_SIDEBAR_HEX = "#f3f3f5";
+import { WindowStreams } from "./streams";
+import { WINDOW_BACKGROUND } from "./window-colors";
 
 let hostManager: HostManager;
 const previewManager = new PreviewManager();
 const windows = new Set<BrowserWindow>();
-const windowSubscriptions = new Map<number, Map<string, () => Promise<void>>>();
+const windowStreams = new Map<number, WindowStreams>();
+let notificationPreferences = DEFAULT_NOTIFICATIONS;
+let pendingFocus: { host: string; sessionId: string } | null = null;
 
 function createMainWindow(): BrowserWindow {
   const isMac = process.platform === "darwin";
@@ -35,7 +28,7 @@ function createMainWindow(): BrowserWindow {
     minWidth: 760,
     minHeight: 520,
     show: false,
-    backgroundColor: DARK_SIDEBAR_HEX,
+    backgroundColor: WINDOW_BACKGROUND.dark,
     titleBarStyle: isMac ? "hiddenInset" : "default",
     ...(isMac ? { trafficLightPosition: { x: 14, y: 14 } } : {}),
     webPreferences: {
@@ -46,8 +39,10 @@ function createMainWindow(): BrowserWindow {
     },
   });
 
+  const { id } = win;
   windows.add(win);
-  windowSubscriptions.set(win.id, new Map());
+  windowStreams.set(id, new WindowStreams(win));
+  keepOnApp(win);
 
   win.once("ready-to-show", () => {
     win.show();
@@ -61,14 +56,9 @@ function createMainWindow(): BrowserWindow {
   });
 
   win.on("closed", () => {
-    const subs = windowSubscriptions.get(win.id);
-    if (subs) {
-      for (const unsub of subs.values()) {
-        void unsub().catch(() => {});
-      }
-      windowSubscriptions.delete(win.id);
-    }
-    previewManager.closeAllForWindow(null, win.id);
+    windowStreams.get(id)?.closeAll();
+    windowStreams.delete(id);
+    previewManager.closeAllForWindow(null, id);
     windows.delete(win);
   });
 
@@ -80,11 +70,26 @@ function createMainWindow(): BrowserWindow {
   return win;
 }
 
+function streamsOf(event: Electron.IpcMainInvokeEvent): WindowStreams | undefined {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  return win ? windowStreams.get(win.id) : undefined;
+}
+
+function showSession(target: { host: string; sessionId: string }): void {
+  const [win] = windows;
+  if (!win) {
+    pendingFocus = target;
+    createMainWindow();
+    return;
+  }
+  win.show();
+  win.focus();
+  win.webContents.send("mino:focus-session", target);
+}
+
 function registerIpc(): void {
   ipcMain.handle("mino:hosts:snapshot", () => hostManager.snapshot());
-  ipcMain.handle("mino:hosts:add", (_e, address: string, name?: string) =>
-    hostManager.addRemoteHost(address, name),
-  );
+  ipcMain.handle("mino:hosts:add", (_e, address: string, name?: string) => hostManager.addRemoteHost(address, name));
   ipcMain.handle("mino:hosts:remove", (_e, hostId: string) => hostManager.removeRemoteHost(hostId));
   ipcMain.handle("mino:hosts:machine", (_e, hostId: string) => hostManager.machineStatus(hostId));
   ipcMain.handle("mino:daemon:start", () => hostManager.startLocalDaemon());
@@ -100,78 +105,21 @@ function registerIpc(): void {
     ) => hostManager.call(hostId, method, params),
   );
 
-  ipcMain.handle("mino:session:subscribe", async (event, hostId: string, sessionId: string) => {
-    const win = BrowserWindow.fromWebContents(event.sender);
-    if (!win) return null;
-    const key = `session::${hostId}::${sessionId}`;
-    const subs = windowSubscriptions.get(win.id);
-    const prev = subs?.get(key);
-    if (prev) {
-      await prev().catch(() => {});
-      subs?.delete(key);
-    }
-
-    const { port1, port2 } = new MessageChannelMain();
-    port1.start();
-
-    const unsub = await hostManager.subscribeSession(hostId, sessionId, (ev) => {
-      if (!win.isDestroyed()) {
-        port1.postMessage(ev);
-      }
-    });
-
-    const cleanup = async () => {
-      port1.close();
-      await unsub();
-    };
-    subs?.set(key, cleanup);
-    event.sender.postMessage("mino:port", { key }, [port2]);
-    return key;
-  });
-
-  ipcMain.handle("mino:session:unsubscribe", async (event, key: string) => {
-    const win = BrowserWindow.fromWebContents(event.sender);
-    if (!win) return;
-    const subs = windowSubscriptions.get(win.id);
-    const unsub = subs?.get(key);
-    if (unsub) {
-      subs?.delete(key);
-      await unsub().catch(() => {});
-    }
-  });
-
-  ipcMain.handle("mino:terminal:subscribe", async (event, hostId: string, terminalId: string) => {
-    const win = BrowserWindow.fromWebContents(event.sender);
-    if (!win) return null;
-    const key = `terminal::${hostId}::${terminalId}`;
-    const subs = windowSubscriptions.get(win.id);
-    const prev = subs?.get(key);
-    if (prev) {
-      await prev().catch(() => {});
-      subs?.delete(key);
-    }
-
-    const { port1, port2 } = new MessageChannelMain();
-    port1.start();
-
-    const unsub = await hostManager.subscribeTerminal(hostId, terminalId, (ev) => {
-      if (win.isDestroyed()) return;
-      if (ev.kind === "exited") {
-        port1.postMessage({ kind: "exited" });
-      } else {
-        const bytes = Buffer.from(ev.data, "base64");
-        port1.postMessage({ kind: ev.kind, bytes });
-      }
-    });
-
-    const cleanup = async () => {
-      port1.close();
-      await unsub();
-    };
-    subs?.set(key, cleanup);
-    event.sender.postMessage("mino:port", { key }, [port2]);
-    return key;
-  });
+  ipcMain.handle("mino:stream:session", (event, key: string, hostId: string, sessionId: string) =>
+    streamsOf(event)?.open(event.sender, key, (post) => hostManager.subscribeSession(hostId, sessionId, post)),
+  );
+  ipcMain.handle("mino:stream:terminal", (event, key: string, hostId: string, terminalId: string) =>
+    streamsOf(event)?.open(event.sender, key, (post) =>
+      hostManager.subscribeTerminal(hostId, terminalId, (output) =>
+        post(
+          output.kind === "exited"
+            ? { kind: "exited" }
+            : { kind: output.kind, bytes: Buffer.from(output.data, "base64") },
+        ),
+      ),
+    ),
+  );
+  ipcMain.handle("mino:stream:close", (event, key: string) => streamsOf(event)?.close(key));
 
   ipcMain.handle("mino:dialog:pick-folder", async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
@@ -182,16 +130,17 @@ function registerIpc(): void {
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
 
-  ipcMain.handle("mino:shell:open-external", (_e, target: string) => shell.openExternal(target));
-  ipcMain.handle("mino:shell:open-path", (_e, target: string) => shell.openPath(target));
-  ipcMain.handle("mino:shell:open-editor", (_e, editor: string, targetPath: string) => {
-    if (editor === "finder") {
-      shell.showItemInFolder(targetPath);
-      return;
-    }
-    const cmd = editor === "vscode" ? "code" : editor;
-    const child = spawn(cmd, [targetPath], { detached: true, stdio: "ignore" });
-    child.unref();
+  ipcMain.handle("mino:shell:open-external", (_e, target: string) => openWebLink(target));
+  ipcMain.handle("mino:shell:open-log", () => shell.openPath(hostManager.paths.logFile));
+  ipcMain.handle("mino:shell:open-editor", (_e, editor: string, target: string) => openInEditor(editor, target));
+
+  ipcMain.handle("mino:notifications:set", (_e, preferences: NotificationPreferences) => {
+    notificationPreferences = preferences;
+  });
+  ipcMain.on("mino:focus-session:ready", (event) => {
+    if (!pendingFocus) return;
+    event.sender.send("mino:focus-session", pendingFocus);
+    pendingFocus = null;
   });
 
   ipcMain.handle("mino:window:new", () => {
@@ -200,7 +149,7 @@ function registerIpc(): void {
 
   ipcMain.handle("mino:window:set-theme-bg", (event, mode: "dark" | "light") => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    win?.setBackgroundColor(mode === "dark" ? DARK_SIDEBAR_HEX : LIGHT_SIDEBAR_HEX);
+    win?.setBackgroundColor(WINDOW_BACKGROUND[mode]);
   });
 
   ipcMain.handle("mino:preview:open", (event, tabId: string, url: string, bounds: Rectangle) => {
@@ -266,29 +215,11 @@ app.whenReady().then(async () => {
     }
   });
 
-  hostManager.onNotification(({ host, session, reason }) => {
-    const focused = BrowserWindow.getFocusedWindow();
-    if (focused) return;
-    if (!Notification.isSupported()) return;
-    const title =
-      reason === "question"
-        ? `Question · ${session.title}`
-        : reason === "failed"
-          ? `Failed · ${session.title}`
-          : `Finished · ${session.title}`;
-    const body =
-      reason === "question"
-        ? "Waiting for your answer"
-        : reason === "failed"
-          ? "The turn failed and needs attention"
-          : "Agent finished its turn";
-    const note = new Notification({ title, body });
-    note.on("click", () => {
-      const win = [...windows][0] ?? createMainWindow();
-      win.show();
-      win.focus();
-      win.webContents.send("mino:focus-session", { host, sessionId: session.id });
-    });
+  hostManager.onNotification((event) => {
+    if (!notificationPreferences[event.reason]) return;
+    if (BrowserWindow.getFocusedWindow() || !Notification.isSupported()) return;
+    const note = new Notification(describeNotification(event));
+    note.on("click", () => showSession({ host: event.host, sessionId: event.session.id }));
     note.show();
   });
 

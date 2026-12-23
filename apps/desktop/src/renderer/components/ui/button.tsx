@@ -1,94 +1,85 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
-import { cn } from "../../lib/utils";
+import { cn } from "@/lib/cn";
+import { Tooltip } from "./tooltip";
 
-export const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap font-medium transition-colors duration-100 ease-out cursor-pointer select-none disabled:opacity-35 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+const buttonVariants = cva(
+  "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-medium select-none cursor-pointer transition-[background-color,color,opacity,transform] active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none",
   {
     variants: {
       variant: {
-        primary: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80",
-        inverted: "bg-foreground text-background hover:bg-foreground/90 active:bg-foreground/80",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        outline: "border border-input bg-transparent text-foreground hover:bg-accent/65 active:bg-accent",
-        ghost: "bg-transparent text-muted-foreground hover:bg-accent/65 hover:text-foreground active:bg-accent",
-        destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90 active:bg-destructive/80",
-        surface: "bg-transparent text-foreground hover:bg-accent/60 active:bg-accent",
-        sidebarSurface: "bg-transparent text-foreground hover:bg-sidebar-accent/60 active:bg-sidebar-accent",
+        primary:
+          "bg-primary text-primary-foreground hover:bg-primary/88 disabled:bg-state-active disabled:text-subtle-foreground disabled:opacity-100",
+        secondary: "bg-state-selected text-foreground hover:bg-state-active",
+        ghost: "text-muted-foreground hover:bg-state-hover hover:text-foreground",
+        destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/88",
       },
       size: {
-        xs: "h-[24px] px-2 text-xs",
-        compact: "h-[28px] px-3 text-[13px]",
-        sm: "h-[32px] px-3 text-[14px]",
-        default: "h-[36px] px-4 text-[14px]",
-        icon: "h-[28px] w-[28px] p-0",
-      },
-      contour: {
-        rounded: "rounded-md",
-        circle: "rounded-full",
-        capsule: "rounded-full",
+        xs: "h-5.5 px-2.5 text-label",
+        sm: "h-7 px-3 text-ui",
+        md: "h-8 px-3.5 text-ui",
       },
     },
-    defaultVariants: {
-      variant: "ghost",
-      size: "sm",
-      contour: "rounded",
-    },
+    defaultVariants: { variant: "ghost", size: "sm" },
   },
 );
 
-export interface ButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
-  isActive?: boolean;
+type ButtonProps = ComponentProps<"button"> & VariantProps<typeof buttonVariants>;
+
+export function Button({ className, variant, size, ...props }: ButtonProps) {
+  return <button type="button" className={cn(buttonVariants({ variant, size }), className)} {...props} />;
 }
 
-export function Button({ className, variant, size, contour, isActive, ...props }: ButtonProps) {
-  return (
-    <button
-      type="button"
-      className={cn(
-        buttonVariants({ variant, size, contour }),
-        isActive && variant === "ghost" && "bg-accent text-foreground",
-        isActive && variant === "surface" && "bg-accent",
-        isActive && variant === "sidebarSurface" && "bg-sidebar-accent",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+const iconButtonVariants = cva(
+  "inline-flex shrink-0 items-center justify-center rounded-full select-none cursor-pointer transition-[background-color,color,opacity,transform] active:scale-[0.94] disabled:opacity-35 disabled:pointer-events-none data-[popup-open]:bg-state-active data-[popup-open]:text-foreground",
+  {
+    variants: {
+      variant: {
+        ghost: "text-muted-foreground hover:bg-state-hover hover:text-foreground active:bg-state-active",
+        primary:
+          "bg-primary text-primary-foreground hover:bg-primary/88 disabled:bg-state-active disabled:text-subtle-foreground disabled:opacity-100",
+      },
+      size: {
+        xs: "size-4.5 [&_svg]:size-3",
+        sm: "size-5.5 [&_svg]:size-3.5",
+        md: "size-7 [&_svg]:size-4",
+      },
+      isActive: { true: "bg-state-selected text-foreground hover:bg-state-active", false: "" },
+    },
+    defaultVariants: { variant: "ghost", size: "md", isActive: false },
+  },
+);
+
+type IconButtonProps = Omit<ComponentProps<"button">, "children" | "title"> &
+  VariantProps<typeof iconButtonVariants> & {
+    children: ReactNode;
+    label: string;
+    keys?: string;
+  };
 
 export function IconButton({
   children,
   label,
-  side = 28,
-  isActive = false,
+  keys,
+  variant,
+  size,
+  isActive,
   className,
+  disabled,
   ...props
-}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
-  children: ReactNode;
-  label: string;
-  side?: number;
-  isActive?: boolean;
-}) {
+}: IconButtonProps) {
   return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      style={{ width: side, height: side }}
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full transition-colors duration-100 ease-out cursor-pointer select-none disabled:opacity-35 disabled:pointer-events-none",
-        isActive
-          ? "bg-accent text-foreground"
-          : "text-muted-foreground hover:bg-accent/65 hover:text-foreground active:bg-accent",
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </button>
+    <Tooltip label={label} keys={keys}>
+      <button
+        type="button"
+        aria-label={label}
+        disabled={disabled}
+        className={cn(iconButtonVariants({ variant, size, isActive }), className)}
+        {...props}
+      >
+        {children}
+      </button>
+    </Tooltip>
   );
 }

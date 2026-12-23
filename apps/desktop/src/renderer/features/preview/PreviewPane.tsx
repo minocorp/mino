@@ -1,108 +1,98 @@
-import { Camera, Monitor, RefreshCw, Smartphone, TerminalSquare } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Camera, Code, Monitor, RefreshCw, Smartphone } from "lucide-react";
+import { type FormEvent, useRef, useState } from "react";
+import type { InboxItem } from "@mino/client";
 
-import { bridgeSync } from "../../client/bridge";
-import { Button, IconButton } from "../../components/ui/button";
+import { attachFiles } from "@/actions/attachments";
+import { keyOf } from "@/actions/sessions";
+import { bridgeSync } from "@/client/bridge";
+import { IconButton } from "@/components/ui/button";
+import { TextField } from "@/components/ui/text-field";
+import { useOverlay } from "@/state/overlay";
+import { minoStore } from "@/state/store";
+import { showToast } from "@/state/toasts";
+import { toPreviewUrl } from "./previewUrl";
+import { usePreviewBounds, type Viewport } from "./usePreviewBounds";
+
+function pngFile(base64: string): File {
+  const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+  return new File([bytes], "preview-screenshot.png", { type: "image/png" });
+}
 
 export function PreviewPane({
   tabId,
+  item,
   initialUrl,
   isVisible,
-  onCaptureScreenshot,
-  onToast,
 }: {
   tabId: string;
+  item: InboxItem;
   initialUrl: string;
   isVisible: boolean;
-  onCaptureScreenshot: (base64Png: string) => void;
-  onToast: (title: string, detail?: string, tone?: "default" | "error") => void;
 }) {
-  const [urlInput, setUrlInput] = useState(initialUrl);
-  const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
+  const [firstUrl] = useState(initialUrl);
+  const [address, setAddress] = useState(initialUrl);
+  const [viewport, setViewport] = useState<Viewport>("desktop");
+  const isCovered = useOverlay((s) => s.overlay !== null || s.isMenuOverPanel);
   const containerRef = useRef<HTMLDivElement>(null);
+  const { preview } = bridgeSync();
+  usePreviewBounds(containerRef, { tabId, url: firstUrl, viewport, isVisible: isVisible && !isCovered });
 
-  const syncBounds = () => {
-    const el = containerRef.current;
-    if (!el || !isVisible) return;
-    const rect = el.getBoundingClientRect();
-    const width = viewport === "mobile" ? Math.min(390, Math.round(rect.width)) : Math.round(rect.width);
-    const x = Math.round(rect.left + (rect.width - width) / 2);
-    void bridgeSync().preview.open(tabId, urlInput, {
-      x,
-      y: Math.round(rect.top),
-      width: Math.max(100, width),
-      height: Math.max(100, Math.round(rect.height)),
-    });
-  };
-
-  useEffect(() => {
-    if (!isVisible) {
-      void bridgeSync().preview.hide();
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const url = toPreviewUrl(address);
+    if (!url) {
+      showToast({ title: "Preview opens localhost addresses only", tone: "error" });
       return;
     }
-    syncBounds();
-    const el = containerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => syncBounds());
-    ro.observe(el);
-    window.addEventListener("resize", syncBounds);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", syncBounds);
-      void bridgeSync().preview.hide();
-    };
-  }, [tabId, isVisible, viewport]);
-
-  const handleNavigate = (e: React.FormEvent) => {
-    e.preventDefault();
-    void bridgeSync().preview.navigate(tabId, urlInput);
+    setAddress(url);
+    minoStore.getState().setPreviewUrl(tabId, url);
+    void preview.navigate(tabId, url);
   };
 
-  const handleScreenshot = async () => {
-    const png = await bridgeSync().preview.screenshot(tabId);
+  const attachScreenshot = async () => {
+    const png = await preview.screenshot(tabId);
     if (!png) {
-      onToast("Preview capture unavailable", undefined, "error");
+      showToast({ title: "Could not capture the preview", tone: "error" });
       return;
     }
-    onCaptureScreenshot(png);
-    onToast("Attached preview screenshot to composer");
+    await attachFiles(item.host, keyOf(item), [pngFile(png)]);
   };
 
   return (
-    <div data-testid={`preview-pane-${tabId}`} className="flex-1 min-h-0 flex flex-col bg-background">
-      <form
-        onSubmit={handleNavigate}
-        className="h-[34px] px-2.5 flex items-center gap-1.5 border-b border-border shrink-0"
-      >
-        <input
-          type="text"
-          value={urlInput}
-          onChange={(e) => setUrlInput(e.target.value)}
-          className="flex-1 min-w-0 h-[24px] px-2 rounded-sm bg-card border border-border text-foreground mino-mono text-[12px] outline-none"
-          placeholder="http://localhost:3000"
+    <div data-testid={`preview-pane-${tabId}`} className="flex min-h-0 flex-1 flex-col">
+      <form onSubmit={handleSubmit} className="flex h-9 shrink-0 items-center gap-0.5 border-b border-border px-2">
+        <TextField
+          size="sm"
+          isMono
+          aria-label="Preview address"
+          value={address}
+          onChange={(event) => setAddress(event.target.value)}
+          placeholder="localhost:3000"
+          className="mr-1 flex-1"
         />
-        <IconButton label="Reload" side={24} onClick={() => void bridgeSync().preview.reload(tabId)}>
-          <RefreshCw size={12} />
+        <IconButton label="Reload" size="sm" onClick={() => void preview.reload(tabId)}>
+          <RefreshCw />
         </IconButton>
         <IconButton
-          label="Toggle Mobile/Desktop viewport"
-          side={24}
-          onClick={() => setViewport((v) => (v === "desktop" ? "mobile" : "desktop"))}
+          label={viewport === "desktop" ? "Use mobile width" : "Use full width"}
+          size="sm"
+          onClick={() => setViewport(viewport === "desktop" ? "mobile" : "desktop")}
         >
-          {viewport === "desktop" ? <Smartphone size={12} /> : <Monitor size={12} />}
+          {viewport === "desktop" ? <Smartphone /> : <Monitor />}
         </IconButton>
-        <IconButton label="Toggle Preview DevTools" side={24} onClick={() => void bridgeSync().preview.toggleDevTools(tabId)}>
-          <TerminalSquare size={12} />
+        <IconButton label="Developer tools" size="sm" onClick={() => void preview.toggleDevTools(tabId)}>
+          <Code />
         </IconButton>
-        <Button variant="inverted" size="xs" data-testid="btn-preview-screenshot" onClick={() => void handleScreenshot()} className="gap-1">
-          <Camera size={11} />
-          <span>Snap</span>
-        </Button>
+        <IconButton
+          label="Attach screenshot to message"
+          size="sm"
+          data-testid="btn-preview-screenshot"
+          onClick={() => void attachScreenshot()}
+        >
+          <Camera />
+        </IconButton>
       </form>
-
-      <div ref={containerRef} className="flex-1 min-h-0 flex items-center justify-center bg-card text-[12px] text-muted-foreground">
-        Localhost Preview ({urlInput})
-      </div>
+      <div ref={containerRef} className="min-h-0 flex-1 bg-card" />
     </div>
   );
 }
