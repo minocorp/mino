@@ -1,6 +1,8 @@
 import type { Editor } from "@tiptap/react";
 import { useEffect, useRef } from "react";
 
+import { focusEnd } from "./focusEnd";
+
 const BLOCKING_POPUPS = '[role="dialog"], [role="alertdialog"], [role="menu"]';
 
 function isTextField(element: Element | null): boolean {
@@ -19,7 +21,7 @@ export function useTypeAnywhere(editor: Editor, pickDigit: (digit: number) => bo
         event.preventDefault();
         return;
       }
-      if (event.key.length === 1 && event.key !== " ") editor.commands.focus("end");
+      if (event.key.length === 1 && event.key !== " ") focusEnd(editor);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);

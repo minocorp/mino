@@ -3,6 +3,7 @@ import { togglePanel, openTerminal } from "@/actions/panel";
 import { requestProject } from "@/actions/projects";
 import { openSession, startRenaming, stopSession } from "@/actions/sessions";
 import { bridgeSync } from "@/client/bridge";
+import { focusedTitleField } from "@/lib/titleField";
 import { getActiveItem } from "@/state/activeItem";
 import { closeOverlay, openOverlay, toggleSearch, useOverlay } from "@/state/overlay";
 import { getNextNeededItem, getNumberedItem } from "@/state/sidebar";
@@ -17,6 +18,7 @@ const COMMANDS: Record<Command, () => void> = {
   "open-search": toggleSearch,
   "toggle-sidebar": () => {
     const { sidebarShown, setSidebarShown } = minoStore.getState();
+    focusedTitleField()?.blur();
     setSidebarShown(!sidebarShown);
   },
   "nav-back": () => minoStore.getState().goBack(),

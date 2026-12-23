@@ -3,7 +3,7 @@ import { buildInbox, type KnownHost } from "@mino/client";
 import type { Session } from "@mino/proto";
 import { sessionKey } from "@mino/state";
 
-import { groupSessions } from "./groupSessions";
+import { groupSessions, type HeldItem } from "./groupSessions";
 
 const session = (id: string, fields: Partial<Session> = {}): Session => ({
   id,
@@ -31,7 +31,7 @@ const host = (sessions: Session[]): KnownHost => ({
   agents: [],
 });
 
-const options = { groupBy: "status", sortBy: "updated", held: null } as const;
+const options = { groupBy: "status", sortBy: "updated", held: [] as HeldItem[] } as const;
 const outline = (groups: ReturnType<typeof groupSessions>) =>
   groups.map((group) => [group.label, group.items.map((item) => item.session.id)]);
 
@@ -45,8 +45,16 @@ test("orders status groups by urgency and drops empty ones", () => {
 
 test("keeps an opened session in the group it was opened from", () => {
   const items = inbox([session("read")]);
-  const held = { key: sessionKey("local", "read"), attention: "needs_you" } as const;
+  const held: HeldItem[] = [{ key: sessionKey("local", "read"), attention: "needs_you" }];
   expect(outline(groupSessions(items, { ...options, held }))).toEqual([["Needs you", ["read"]]]);
+});
+
+test("moves an opened session once it starts working, unless it is being renamed", () => {
+  const items = inbox([session("busy", { status: "working" })]);
+  const place: HeldItem = { key: sessionKey("local", "busy"), attention: "idle" };
+  expect(outline(groupSessions(items, { ...options, held: [place] }))).toEqual([["Working", ["busy"]]]);
+  const held = [{ ...place, isRenaming: true }];
+  expect(outline(groupSessions(items, { ...options, held }))).toEqual([["Sessions", ["busy"]]]);
 });
 
 test("lists archived sessions last and only on request", () => {
