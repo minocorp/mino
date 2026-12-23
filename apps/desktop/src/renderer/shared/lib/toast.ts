@@ -10,12 +10,20 @@ interface ToastMessage {
   action?: { label: string; run: () => void };
 }
 
+const shown = new Map<string, string>();
+
 export function showToast({ title, detail, tone = "default", action }: ToastMessage): void {
-  const id = toast.add({
+  const key = [tone, title, detail].join("\n");
+  const repeated = shown.get(key);
+  if (repeated) toast.close(repeated);
+  const id: string = toast.add({
     title,
     description: detail,
     type: tone,
     timeout: LIFETIME_MS,
+    onRemove: () => {
+      if (shown.get(key) === id) shown.delete(key);
+    },
     actionProps: action && {
       children: action.label,
       onClick: () => {
@@ -24,6 +32,7 @@ export function showToast({ title, detail, tone = "default", action }: ToastMess
       },
     },
   });
+  shown.set(key, id);
 }
 
 export function showError(error: unknown): void {

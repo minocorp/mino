@@ -23,6 +23,7 @@ import { DEFAULT_NOTIFICATIONS, type NotificationPreferences } from "./notificat
 import { PreviewManager } from "./preview";
 import { SessionNotifications } from "./session-notifications";
 import { WindowStreams } from "./streams";
+import { openTailscale } from "./tailscale";
 import { Updates } from "./updates";
 import { loadWindow, saveWindow } from "./window-bounds";
 import { WINDOW_BACKGROUND } from "./window-colors";
@@ -221,6 +222,7 @@ function registerIpc(): void {
   ipcMain.handle("mino:shell:open-log", () => shell.openPath(hostManager.paths.logFile));
   ipcMain.handle("mino:shell:open-editor", (_e, editor: string, target: string) => openInEditor(editor, target));
 
+  ipcMain.handle("mino:tailscale:open", () => openTailscale());
   ipcMain.handle("mino:image:jpeg", (_e, file: string) => imageAsJpeg(file));
   ipcMain.handle("mino:image:download", (_e, url: string) => downloadImage(url));
 

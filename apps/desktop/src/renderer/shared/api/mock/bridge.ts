@@ -436,6 +436,7 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
     downloadImage: async () => {
       throw new Error("Not available in the mock.");
     },
+    openTailscale: async () => {},
     openExternal: async () => {},
     openLogFile: async () => "",
     openInEditor: async () => {},

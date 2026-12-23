@@ -103,6 +103,7 @@ const minoApi = {
     return filePath ? ipcRenderer.invoke("mino:image:jpeg", filePath) : null;
   },
   downloadImage: (url: string): Promise<DownloadedImage> => ipcRenderer.invoke("mino:image:download", url),
+  openTailscale: (): Promise<void> => ipcRenderer.invoke("mino:tailscale:open"),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke("mino:shell:open-external", url),
   openLogFile: (): Promise<string> => ipcRenderer.invoke("mino:shell:open-log"),
   openInEditor: (editor: string, targetPath: string): Promise<void> =>

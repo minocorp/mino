@@ -16,10 +16,12 @@ export function SettingGroup({ title, children }: { title?: string; children: Re
 export function SettingField({
   title,
   detail,
+  error,
   children,
 }: {
   title: string;
   detail?: string;
+  error?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -29,6 +31,11 @@ export function SettingField({
         {detail && (
           <div title={detail} className="truncate text-xs text-muted-foreground">
             {detail}
+          </div>
+        )}
+        {error && (
+          <div role="alert" className="pt-0.5 text-xs text-destructive">
+            {error}
           </div>
         )}
       </div>
