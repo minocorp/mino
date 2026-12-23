@@ -158,6 +158,8 @@ test("empty sidebar space has no menu", async () => {
 test("row actions are reachable from the keyboard", async () => {
   await row("s-running").focus();
   await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Archive", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.getByLabel("Session actions")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitem", { name: "Archive" })).toBeVisible();
@@ -240,10 +242,17 @@ test("hovering a row archives it in one click, and undo brings it back", async (
   await expect(row("s-idle")).toBeVisible();
 });
 
-test("working sessions keep their pull request on hover and offer no quick archive", async () => {
-  const running = page.locator("[data-session-key]", { has: row("s-running") });
-  await row("s-running").hover();
-  await expect(running.getByLabel("Session actions")).toBeVisible();
-  await expect(running.getByRole("img", { name: "Pull request #35, draft" })).toBeVisible();
-  await expect(running.getByRole("button", { name: "Archive", exact: true })).toHaveCount(0);
+test("every session on a connected computer archives from its row, and offline ones do not", async () => {
+  const quickArchive = (id: string) =>
+    page.locator("[data-session-key]", { has: row(id) }).getByRole("button", { name: "Archive", exact: true });
+  await row("s-offline").hover();
+  await expect(
+    page.locator("[data-session-key]", { has: row("s-offline") }).getByLabel("Session actions"),
+  ).toBeVisible();
+  await expect(quickArchive("s-offline")).toHaveCount(0);
+  for (const id of ["s-running", "s-question"]) {
+    await row(id).hover();
+    await quickArchive(id).click();
+    await expect(row(id)).toHaveCount(0);
+  }
 });
