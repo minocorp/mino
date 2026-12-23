@@ -118,6 +118,7 @@ export function spawnLocalDaemon(paths: DaemonPaths): void {
     stdio: "ignore",
     env,
   });
+  child.on("error", (error) => console.error("Could not start the daemon", error));
   child.unref();
 }
 
