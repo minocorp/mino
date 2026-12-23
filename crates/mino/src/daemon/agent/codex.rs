@@ -579,7 +579,11 @@ fn command_step(item: &Value, folder: &Path) -> Step {
     let queries = || {
         let queries: Vec<&str> = actions
             .iter()
-            .filter_map(|action| action["query"].as_str().or(action["path"].as_str()))
+            .filter_map(|action| {
+                ["query", "path", "command"]
+                    .iter()
+                    .find_map(|key| action[*key].as_str())
+            })
             .collect();
         queries.join(", ")
     };
@@ -859,6 +863,15 @@ mod tests {
             "commandActions": [{"type": "read", "command": "cat a.ts", "path": "/work/shop/a.ts"}]});
         let step = command_step(&item, Path::new("/work/shop"));
         assert_eq!((step.action, step.target.as_str()), (Action::Read, "a.ts"));
+    }
+
+    #[test]
+    fn listing_the_folder_itself_is_shown_by_its_command() {
+        let item = json!({"type": "commandExecution", "id": "c", "status": "completed", "exitCode": 0,
+            "command": "/bin/zsh -lc ls",
+            "commandActions": [{"type": "listFiles", "command": "ls", "path": null}]});
+        let step = command_step(&item, Path::new("/work/shop"));
+        assert_eq!((step.action, step.target.as_str()), (Action::Search, "ls"));
     }
 
     #[test]
