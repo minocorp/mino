@@ -193,6 +193,19 @@ export function createMockHosts(): KnownHost[] {
   ];
 }
 
+export function createMockSubagent(id: string): TranscriptEvent {
+  return {
+    kind: "snapshot",
+    entries: [
+      { id: 1, turn: 1, kind: "message", text: `Work on ${id} and report back.`, is_read: true },
+      { id: 2, turn: 1, kind: "text", text: "Starting with the exposed channels." },
+      { id: 3, turn: 1, kind: "step", action: "run", target: "rg ipcMain.handle", status: "done" },
+      { id: 4, turn: 1, kind: "step", action: "read", target: "apps/desktop/src/preload/index.ts", status: "running" },
+    ],
+    turns: [{ id: 1, started_at_ms: Date.now() - 18_000 }],
+  };
+}
+
 export function createMockTranscripts(): Map<string, TranscriptEvent> {
   return new Map<string, TranscriptEvent>([
     [
@@ -252,6 +265,33 @@ export function createMockTranscripts(): Map<string, TranscriptEvent> {
             action: "run",
             target: "playwright test e2e/stress.spec.ts",
             status: "running",
+          },
+          {
+            id: 7,
+            turn: 2,
+            kind: "step",
+            action: "use",
+            target: "Audit IPC channels",
+            status: "running",
+            subagent: {
+              id: "mock-audit",
+              role: "Explore",
+              started_at_ms: Date.now() - 18_000,
+              doing: { action: "read", target: "apps/desktop/src/preload/index.ts" },
+            },
+          },
+          {
+            id: 8,
+            turn: 2,
+            kind: "step",
+            action: "use",
+            target: "Measure renderer memory",
+            status: "running",
+            subagent: {
+              id: "mock-memory",
+              started_at_ms: Date.now() - 11_000,
+              doing: { action: "run", target: "bun run bench:memory" },
+            },
           },
         ],
         turns: [

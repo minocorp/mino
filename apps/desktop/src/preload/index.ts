@@ -33,15 +33,15 @@ ipcRenderer.on("mino:port", (event, payload: { key: string }) => {
 });
 
 async function openStream<Event>(
-  channel: "mino:stream:session" | "mino:stream:terminal",
+  channel: "mino:stream:session" | "mino:stream:subagent" | "mino:stream:terminal",
   hostId: string,
-  id: string,
+  target: string | { session: string; id: string },
   onEvent: (event: Event) => void,
 ): Promise<() => Promise<void>> {
   const key = crypto.randomUUID();
   const received = new Promise<MessagePort>((resolve) => portWaiters.set(key, resolve));
   try {
-    await ipcRenderer.invoke(channel, key, hostId, id);
+    await ipcRenderer.invoke(channel, key, hostId, target);
   } catch (error) {
     portWaiters.delete(key);
     throw error;
@@ -84,6 +84,11 @@ const minoApi = {
     sessionId: string,
     onEvent: (event: unknown) => void,
   ): Promise<() => Promise<void>> => openStream("mino:stream:session", hostId, sessionId, onEvent),
+  subscribeSubagent: (
+    hostId: string,
+    target: { session: string; id: string },
+    onEvent: (event: unknown) => void,
+  ): Promise<() => Promise<void>> => openStream("mino:stream:subagent", hostId, target, onEvent),
   subscribeTerminal: (
     hostId: string,
     terminalId: string,

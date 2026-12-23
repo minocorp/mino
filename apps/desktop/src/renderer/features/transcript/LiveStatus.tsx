@@ -1,17 +1,12 @@
-import { useEffect, useState } from "react";
 import type { Step } from "@mino/proto";
 
 import { Spinner } from "@/components/ui/status";
 import { formatElapsed } from "@/lib/format";
 import { describeProgress } from "./stepText";
+import { useNow } from "./useNow";
 
 export function LiveStatus({ step, sinceMs }: { step: Step | null; sinceMs: number }) {
-  const [nowMs, setNowMs] = useState(Date.now);
-
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const nowMs = useNow(true);
 
   return (
     <div className="flex items-center gap-2 text-muted-foreground">

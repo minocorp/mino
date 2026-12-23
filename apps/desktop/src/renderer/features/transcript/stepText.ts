@@ -1,5 +1,5 @@
 import type { StepSummary, WorkLabel } from "@mino/client";
-import type { Action, Step } from "@mino/proto";
+import type { Action, Activity, Step } from "@mino/proto";
 
 import { formatCount, formatElapsed } from "@/lib/format";
 import { fileName } from "@/lib/path";
@@ -28,15 +28,20 @@ export function stepVerb(action: Action): string {
   return PAST[action];
 }
 
-export function stepTarget({ action, target }: Step): string {
+export function stepTarget({ action, target }: Activity): string {
   return action === "read" || action === "edit" ? fileName(target) : target;
 }
 
 export function describeProgress(step: Step | null): string {
-  return step ? `${PRESENT[step.action]} ${stepTarget(step)}` : "Thinking…";
+  if (!step) return "Thinking…";
+  return step.subagent ? `Running agent: ${step.target}` : describeActivity(step);
 }
 
-function describeSummary({ edited, ran, read, searched, browsed, used }: StepSummary): string {
+export function describeActivity(activity: Activity): string {
+  return `${PRESENT[activity.action]} ${stepTarget(activity)}`;
+}
+
+function describeSummary({ edited, ran, read, searched, browsed, used, delegated }: StepSummary): string {
   const parts = [
     edited > 0 && `edited ${formatCount(edited, "file")}`,
     ran > 0 && `ran ${formatCount(ran, "command")}`,
@@ -44,6 +49,7 @@ function describeSummary({ edited, ran, read, searched, browsed, used }: StepSum
     searched > 0 && "searched",
     browsed > 0 && "browsed",
     used > 0 && `used ${formatCount(used, "tool")}`,
+    delegated > 0 && `ran ${formatCount(delegated, "agent")}`,
   ].filter((part) => part !== false);
   const text = LIST_FORMAT.format(parts) || "worked";
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -59,6 +65,7 @@ export function describeSteps(steps: Step[]): string {
     searched: targets("search").length,
     browsed: targets("browse").length,
     used: distinct("use"),
+    delegated: 0,
   });
 }
 

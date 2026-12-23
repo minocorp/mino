@@ -6,6 +6,7 @@ import { keyOf } from "@/actions/sessions";
 import { FilesPanel } from "@/features/files/FilesPanel";
 import { PreviewPane } from "@/features/preview/PreviewPane";
 import { ReviewPanel } from "@/features/review/ReviewPanel";
+import { SubagentPane } from "@/features/subagent/SubagentPane";
 import { TerminalPane } from "@/features/terminal/TerminalPane";
 import { cn } from "@/lib/cn";
 import { minoStore, useMino } from "@/state/store";
@@ -47,6 +48,8 @@ function PanelContent({ tab, item, isVisible }: { tab: PanelTab; item: InboxItem
           isVisible={isVisible}
         />
       );
+    case "subagent":
+      return tab.subagentId ? <SubagentPane item={item} subagentId={tab.subagentId} /> : null;
     case "terminal": {
       const { terminalId } = tab;
       if (!terminalId) return null;

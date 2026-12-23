@@ -182,6 +182,11 @@ function registerIpc(): void {
   ipcMain.handle("mino:stream:session", (event, key: string, hostId: string, sessionId: string) =>
     streamsOf(event)?.open(event.sender, key, (post) => hostManager.subscribeSession(hostId, sessionId, post)),
   );
+  ipcMain.handle(
+    "mino:stream:subagent",
+    (event, key: string, hostId: string, target: { session: string; id: string }) =>
+      streamsOf(event)?.open(event.sender, key, (post) => hostManager.subscribeSubagent(hostId, target, post)),
+  );
   ipcMain.handle("mino:stream:terminal", (event, key: string, hostId: string, terminalId: string) =>
     streamsOf(event)?.open(event.sender, key, (post) =>
       hostManager.subscribeTerminal(hostId, terminalId, (output) =>

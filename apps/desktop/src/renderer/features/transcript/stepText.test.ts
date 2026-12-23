@@ -20,4 +20,6 @@ test("summarizes steps by distinct file and by run", () => {
 test("names the running step by file name", () => {
   expect(describeProgress(step("edit", "src/deep/a.ts"))).toBe("Editing a.ts");
   expect(describeProgress(null)).toBe("Thinking…");
+  const agent = { ...step("use", "Read the docs"), subagent: { id: "a1", started_at_ms: 1 } };
+  expect(describeProgress(agent)).toBe("Running agent: Read the docs");
 });
