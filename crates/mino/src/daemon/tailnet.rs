@@ -25,6 +25,8 @@ const RECONCILE_INTERVAL: Duration = Duration::from_secs(30);
 const WHOIS_TIMEOUT: Duration = Duration::from_secs(2);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
+const BIND_ATTEMPTS: u32 = 10;
+const STARTING_CHILD_HOLDS_PORT: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Default)]
 pub struct Listeners {
@@ -200,7 +202,7 @@ async fn listen(
     let mut addresses = Vec::new();
     let mut failures = Vec::new();
     for &address in &own {
-        match TcpListener::bind((address, port)).await {
+        match bind(address, port).await {
             Ok(listener) => {
                 addresses.push(address);
                 let task = accept(listener, Arc::clone(&shared_own), Arc::clone(daemon));
@@ -224,6 +226,18 @@ async fn listen(
     listeners.owners = owners;
     listeners.status.clone_from(&status);
     status
+}
+
+async fn bind(address: IpAddr, port: u16) -> io::Result<TcpListener> {
+    for _ in 1..BIND_ATTEMPTS {
+        match TcpListener::bind((address, port)).await {
+            Err(err) if err.kind() == io::ErrorKind::AddrInUse => {
+                tokio::time::sleep(STARTING_CHILD_HOLDS_PORT).await;
+            }
+            bound => return bound,
+        }
+    }
+    TcpListener::bind((address, port)).await
 }
 
 async fn accept(listener: TcpListener, own: Arc<[IpAddr]>, daemon: Arc<Daemon>) {
