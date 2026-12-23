@@ -1,20 +1,29 @@
 import Foundation
 import MinoCore
-import OSLog
-import PhotosUI
-import SwiftUI
-import UIKit
 
 @Observable
 final class ComposerModel {
-    var text = ""
+    var text: String {
+        didSet {
+            UserDefaults.standard.set(text.isEmpty ? nil : text, forKey: draftKey)
+        }
+    }
     var choice: ModelChoice?
-    private(set) var attachments: [Attachment] = []
-    private(set) var uploading = 0
-    private(set) var failure: CoreError?
+    var failure: CoreError?
+    private(set) var attachments: [ComposerAttachment] = []
+    @ObservationIgnored private let draftKey: String
+
+    init(draftKey: String) {
+        self.draftKey = draftKey
+        text = UserDefaults.standard.string(forKey: draftKey) ?? ""
+    }
+
+    var isEmpty: Bool {
+        text.trimmed.isEmpty && attachments.isEmpty
+    }
 
     var canSend: Bool {
-        !text.trimmed.isEmpty && uploading == 0 && choice != nil
+        !text.trimmed.isEmpty && choice != nil && attachments.allSatisfy { $0.uploaded != nil }
     }
 
     func adopt(_ choice: ModelChoice?, catalogs: [AgentCatalog]) {
@@ -23,7 +32,7 @@ final class ComposerModel {
     }
 
     func take() -> Draft {
-        let draft = Draft(text: text.trimmed, attachments: attachments)
+        let draft = Draft(text: text.trimmed, attachments: attachments.compactMap(\.uploaded))
         text = ""
         attachments = []
         return draft
@@ -32,82 +41,53 @@ final class ComposerModel {
     func restore(_ draft: Draft) {
         guard !draft.text.isEmpty || !draft.attachments.isEmpty else { return }
         text = text.isEmpty ? draft.text : draft.text + "\n\n" + text
-        attachments = draft.attachments + attachments
+        attachments = draft.attachments.map(ComposerAttachment.init(uploaded:)) + attachments
     }
 
-    func remove(_ attachment: Attachment) {
+    func remove(_ attachment: ComposerAttachment) {
         attachments.removeAll { $0.id == attachment.id }
     }
 
-    func attach(_ items: [PhotosPickerItem], store: HomeStore, computer: ComputerID) async {
-        uploading += items.count
-        for item in items {
-            defer { uploading -= 1 }
-            guard let upload = await Photo.upload(from: item) else { continue }
+    func attach(_ uploads: [Upload], to target: ComposerTarget, store: HomeStore?) async {
+        let added = uploads.map(ComposerAttachment.init(source:))
+        attachments += added
+        await upload(added, to: target, store: store)
+    }
+
+    func move(to target: ComposerTarget, store: HomeStore?) async {
+        attachments.removeAll { $0.source == nil }
+        for index in attachments.indices {
+            attachments[index].uploaded = nil
+        }
+        await upload(attachments, to: target, store: store)
+    }
+
+    private func upload(
+        _ waiting: [ComposerAttachment],
+        to target: ComposerTarget,
+        store: HomeStore?,
+    ) async {
+        guard let store else { return }
+        for attachment in waiting {
+            guard let source = attachment.source else { continue }
             do throws(CoreError) {
-                let attachment = try await store.upload(upload, to: computer)
-                attachments.append(attachment)
+                let uploaded = try await store.upload(source, to: target.computer)
+                finish(attachment, with: uploaded)
             } catch {
+                remove(attachment)
                 failure = error
             }
         }
     }
+
+    private func finish(_ attachment: ComposerAttachment, with uploaded: Attachment) {
+        guard let index = attachments.firstIndex(where: { $0.id == attachment.id }) else { return }
+        attachments[index].uploaded = uploaded
+    }
 }
 
-nonisolated enum Photo {
-    static func upload(from item: PhotosPickerItem) async -> Upload? {
-        let data: Data?
-        do {
-            data = try await item.loadTransferable(type: Data.self)
-        } catch {
-            Logger.app.error("photo failed to load: \(error.localizedDescription)")
-            return nil
-        }
-        guard let data, let jpeg = await jpeg(from: data) else { return nil }
-        return Upload(name: fileName, mediaType: mediaType, data: jpeg)
-    }
-
-    @concurrent
-    private static func jpeg(from data: Data) async -> Data? {
-        guard let image = UIImage(data: data) else { return nil }
-        let scale = min(1, longestSide / max(image.size.width, image.size.height))
-        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        let resized = image.preparingThumbnail(of: size) ?? image
-        return resized.jpegData(compressionQuality: quality)
-    }
-
-    private static let fileName = "photo.jpg"
-    private static let mediaType = "image/jpeg"
-    private static let longestSide: CGFloat = 2048
-    private static let quality: CGFloat = 0.8
-}
-
-enum ModelChoices {
-    static func model(for choice: ModelChoice?, in catalogs: [AgentCatalog]) -> Model? {
-        guard let choice else { return nil }
-        let catalog = catalogs.first { $0.agent == choice.agent }
-        return catalog?.models.first { $0.id == choice.model }
-    }
-
-    static func choose(_ model: Model, agent: Agent, effort: String?) -> ModelChoice {
-        ModelChoice(agent: agent, model: model.id, effort: fit(model, effort))
-    }
-
-    static func starting(in catalogs: [AgentCatalog], last: ModelChoice?) -> ModelChoice? {
-        if let last, let known = model(for: last, in: catalogs) {
-            return choose(known, agent: last.agent, effort: last.effort)
-        }
-        guard let catalog = catalogs.first(where: { !$0.models.isEmpty }) else { return nil }
-        guard let model = catalog.models.first(where: \.isDefault) ?? catalog.models.first else {
-            return nil
-        }
-        return choose(model, agent: catalog.agent, effort: nil)
-    }
-
-    private static func fit(_ model: Model, _ effort: String?) -> String? {
-        let wanted = effort ?? model.defaultEffort ?? usualEffort
-        return model.efforts.contains(wanted) ? wanted : model.efforts.last
-    }
-
-    private static let usualEffort = "high"
+struct ComposerTarget: Equatable {
+    let computer: ComputerID
+    let project: String?
+    let files: FilesRoot?
 }

@@ -32,6 +32,7 @@ pub struct Sessions {
     shared: Arc<Shared>,
     worktrees: PathBuf,
     known: Mutex<HashMap<String, Known>>,
+    started_keys: Mutex<HashMap<String, String>>,
 }
 
 #[derive(Debug)]
@@ -86,6 +87,7 @@ impl Sessions {
             shared: Arc::new(shared),
             worktrees,
             known: Mutex::new(known),
+            started_keys: Mutex::default(),
         }
     }
 
@@ -102,6 +104,19 @@ impl Sessions {
         };
         let session = LiveSession::load(Arc::clone(&self.shared), summary).await?;
         *entry = Known::Live(Arc::clone(&session));
+        Ok(session)
+    }
+
+    pub async fn start_once(&self, params: SessionsStartParams) -> Result<Session> {
+        let Some(key) = params.key.clone() else {
+            return self.start(params).await;
+        };
+        let mut started_keys = self.started_keys.lock().await;
+        if let Some(id) = started_keys.get(&key) {
+            return Ok(self.get(id).await?.session().await);
+        }
+        let session = self.start(params).await?;
+        started_keys.insert(key, session.id.clone());
         Ok(session)
     }
 
@@ -125,6 +140,7 @@ impl Sessions {
             queued: Vec::new(),
             updated_at_ms: unix_now_ms(),
             working_since_ms: None,
+            latest: None,
         };
         Store::new(&self.shared.root, &id).create().await?;
         let summary = Summary {
@@ -322,8 +338,8 @@ mod tests {
     use tokio::sync::mpsc;
 
     use mino_proto::{
-        Agent, Entry, EntryBody, ModelChoice, Outcome, Question, TranscriptEvent, UndoScope,
-        UploadsAddParams,
+        Agent, ChangeTotals, Entry, EntryBody, Latest, ModelChoice, Outcome, Question,
+        SessionsSendParams, TranscriptEvent, UndoScope, UploadsAddParams,
     };
 
     use super::*;
@@ -440,6 +456,7 @@ mod tests {
 
         async fn start(&mut self, text: &str) -> (Session, FakeAgent) {
             let params = SessionsStartParams {
+                key: None,
                 project: None,
                 checkout: Checkout::Current,
                 choice: ModelChoice {
@@ -457,6 +474,7 @@ mod tests {
 
         async fn start_worktree(&mut self, project: &str, text: &str) -> (Session, FakeAgent) {
             let params = SessionsStartParams {
+                key: None,
                 project: Some(project.into()),
                 checkout: Checkout::Worktree,
                 choice: ModelChoice {
@@ -599,6 +617,70 @@ mod tests {
             harness.texts(&started.id).await,
             ["me:Start", "First", "me:Also this"]
         );
+    }
+
+    #[tokio::test]
+    async fn a_repeated_request_is_carried_out_once() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let params = SessionsStartParams {
+            key: Some("start".into()),
+            project: None,
+            checkout: Checkout::Current,
+            choice: ModelChoice {
+                agent: Agent::Claude,
+                model: "opus".into(),
+                effort: None,
+            },
+            draft: draft("Start"),
+        };
+        let first = harness.sessions.start_once(params.clone()).await.unwrap();
+        let again = harness.sessions.start_once(params).await.unwrap();
+        assert_eq!(first.id, again.id);
+        assert_eq!(harness.sessions.subscribe().borrow().len(), 1);
+
+        let mut agent = harness.agent().await;
+        agent.message().await;
+        let session = harness.sessions.get(&first.id).await.unwrap();
+        for _ in 0..2 {
+            let params = SessionsSendParams {
+                id: first.id.clone(),
+                key: Some("send".into()),
+                model: "opus".into(),
+                effort: None,
+                delivery: SendDelivery::Steer,
+                draft: draft("Once"),
+            };
+            session.send_once(params).await.unwrap();
+        }
+        assert_eq!(harness.texts(&first.id).await, ["me:Start", "me:Once"]);
+    }
+
+    #[tokio::test]
+    async fn the_list_tells_what_each_session_waits_for() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, agent) = harness.start("Start").await;
+        agent.say("Fixed").await;
+        agent.finish().await;
+        let ended = harness.until(&started.id, is_idle).await;
+        let reply = Latest::Reply {
+            text: "Fixed".into(),
+            changes: ChangeTotals::default(),
+        };
+        assert_eq!(ended.latest, Some(reply.clone()));
+
+        let file = harness.root.join("sessions").join(&started.id);
+        let file = file.join("session.json");
+        let mut saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        saved.as_object_mut().unwrap().remove("latest");
+        std::fs::write(&file, saved.to_string()).unwrap();
+        let reopened = Harness::new(harness.root.clone()).await;
+        let listed = reopened.sessions.subscribe().borrow().clone();
+        assert_eq!(listed[0].latest, Some(reply));
+
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        session.mark_read().await;
+        assert_eq!(session.session().await.latest, None);
     }
 
     #[tokio::test]

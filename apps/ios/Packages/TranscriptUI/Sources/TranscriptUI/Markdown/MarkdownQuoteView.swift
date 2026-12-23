@@ -8,7 +8,7 @@ struct MarkdownQuoteView: View {
     var body: some View {
         HStack(alignment: .top, spacing: Space.medium) {
             Rectangle()
-                .fill(.mino.border)
+                .fill(.mino.input)
                 .frame(width: 2)
             MarkdownBlocksView(blocks: blocks)
                 .foregroundStyle(.mino.mutedForeground)

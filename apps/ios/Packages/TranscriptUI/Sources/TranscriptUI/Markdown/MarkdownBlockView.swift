@@ -12,11 +12,12 @@ public struct MarkdownBlockView: View {
     public var body: some View {
         switch block {
         case .paragraph(let runs):
-            Text(MarkdownText(runs: runs).attributed)
-                .font(.mino.body)
+            ProseText(runs: runs)
+                .textSelection(.enabled)
         case .heading(let level, let runs):
-            Text(MarkdownText(runs: runs).attributed)
-                .font(headingFont(level: level))
+            ProseText(runs: runs, style: .heading(level: level))
+                .textSelection(.enabled)
+                .padding(.top, Space.small)
                 .accessibilityAddTraits(.isHeader)
         case .list(let start, let items):
             MarkdownListView(start: start, items: items)
@@ -27,19 +28,8 @@ public struct MarkdownBlockView: View {
         case .table(let alignments, let header, let rows):
             MarkdownTableView(alignments: alignments, header: header, rows: rows)
         case .rule:
-            Rectangle()
-                .fill(.mino.border)
-                .frame(height: 1)
+            Hairline()
+                .padding(.vertical, Space.small)
         }
-    }
-
-    private func headingFont(level: UInt8) -> Font {
-        if level == 1 {
-            return .mino.title.weight(.semibold)
-        }
-        if level == 2 {
-            return .mino.headline
-        }
-        return .mino.body.weight(.semibold)
     }
 }

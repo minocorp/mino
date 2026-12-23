@@ -207,6 +207,36 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(type = "number | null")]
     pub working_since_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest: Option<Latest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Latest {
+    Step {
+        #[serde(flatten)]
+        step: Step,
+    },
+    Question {
+        #[ts(type = "number")]
+        entry: u64,
+        questions: Vec<Question>,
+    },
+    Reply {
+        text: String,
+        changes: ChangeTotals,
+    },
+    Failure {
+        message: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ChangeTotals {
+    pub files: u32,
+    pub added: u32,
+    pub removed: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -270,6 +300,9 @@ pub enum Checkout {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SessionsStartParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     pub checkout: Checkout,
     #[serde(flatten)]
@@ -281,6 +314,9 @@ pub struct SessionsStartParams {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SessionsSendParams {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub key: Option<String>,
     pub model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
@@ -597,6 +633,9 @@ mod tests {
             queued: Vec::new(),
             updated_at_ms: 1,
             working_since_ms: Some(1),
+            latest: Some(Latest::Failure {
+                message: "out of credits".into(),
+            }),
         };
         assert_eq!(
             serde_json::to_value(&session).unwrap(),
@@ -609,7 +648,8 @@ mod tests {
                 "status": "working",
                 "is_unread": false,
                 "updated_at_ms": 1,
-                "working_since_ms": 1
+                "working_since_ms": 1,
+                "latest": {"kind": "failure", "message": "out of credits"}
             })
         );
     }

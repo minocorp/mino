@@ -66,32 +66,4 @@ extension HomeStore {
     public func readUpload(_ id: String, on computer: ComputerID) async throws(CoreError) -> Data {
         try await CoreCall.run { try await core.readUpload(host: computer.rawValue, id: id) }
     }
-
-    public func rename(_ session: SessionRef, to title: String) async throws(CoreError) {
-        try await CoreCall.run {
-            try await core.renameSession(
-                host: session.computer.rawValue,
-                session: session.session.rawValue,
-                title: title,
-            )
-        }
-    }
-
-    public func delete(_ session: SessionRef) async throws(CoreError) -> Deleted {
-        try await CoreCall.run {
-            try await core.deleteSession(
-                host: session.computer.rawValue,
-                session: session.session.rawValue,
-            )
-        }
-    }
-
-    public func markRead(_ session: SessionRef) async throws(CoreError) {
-        try await CoreCall.run {
-            try await core.markRead(
-                host: session.computer.rawValue,
-                session: session.session.rawValue,
-            )
-        }
-    }
 }

@@ -26,14 +26,31 @@ nonisolated public enum TypeScale {
 }
 #else
 public struct MinoFonts: Sendable {
-    public var largeTitle: Font { .largeTitle.bold() }
-    public var title: Font { .title3 }
-    public var headline: Font { .headline }
-    public var body: Font { .body }
-    public var callout: Font { .callout }
-    public var footnote: Font { .footnote }
-    public var caption: Font { .caption }
-    public var code: Font { .callout.monospaced() }
+    public var largeTitle: Font { sans(.semibold, size: 28, relativeTo: .title) }
+    public var title: Font { sans(.semibold, size: 22, relativeTo: .title2) }
+    public var subtitle: Font { sans(.semibold, size: 19, relativeTo: .title3) }
+    public var headline: Font { sans(.semibold, size: 17, relativeTo: .headline) }
+    public var body: Font { sans(.regular, size: 17, relativeTo: .body) }
+    public var bodyMedium: Font { sans(.medium, size: 17, relativeTo: .body) }
+    public var callout: Font { sans(.regular, size: 15, relativeTo: .callout) }
+    public var calloutMedium: Font { sans(.medium, size: 15, relativeTo: .callout) }
+    public var footnote: Font { sans(.regular, size: 13, relativeTo: .footnote) }
+    public var footnoteMedium: Font { sans(.medium, size: 13, relativeTo: .footnote) }
+    public var code: Font { .system(.footnote, design: .monospaced) }
+
+    private func sans(
+        _ weight: SansWeight,
+        size: CGFloat,
+        relativeTo style: Font.TextStyle,
+    ) -> Font {
+        .custom(weight.rawValue, size: size, relativeTo: style)
+    }
+}
+
+nonisolated private enum SansWeight: String {
+    case regular = "Pretendard-Regular"
+    case medium = "Pretendard-Medium"
+    case semibold = "Pretendard-SemiBold"
 }
 #endif
 

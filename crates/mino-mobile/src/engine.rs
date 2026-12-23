@@ -12,16 +12,18 @@ use tokio::task::JoinHandle;
 
 use mino_client::{
     Connection, Endpoint, Error, Hosts, HostsConfig, KnownHost, LOCAL_HOST, Link, Paths, VERSION,
-    inbox, open_or_spawn, wait_until_stopped,
+    archived, inbox, open_or_spawn, wait_until_stopped,
 };
 use mino_proto::{
     AgentCatalog, AgentsList, AgentsListParams, Attachment, DaemonStop, Deleted, FileMatch,
     FilesRoot, FilesSearch, FilesSearchParams, Folder, FoldersCreate, FoldersCreateParams,
     FoldersList, FoldersListParams, MachineSettings, Method, Peer, Project, ProjectParams,
     ProjectsAdd, ProjectsAddParams, ProjectsBranches, Session, SessionParams, SessionStatus,
-    SessionsDelete, SessionsRead, SessionsRename, SessionsRenameParams, SessionsStart,
-    SessionsStartParams, SettingsChange, SettingsUpdate, TailscaleDisable, TailscaleEnable,
-    TailscaleEnableParams, UploadsAdd, UploadsAddParams, UploadsRead, UploadsReadParams,
+    SessionsArchive, SessionsArchiveParams, SessionsDelete, SessionsPin, SessionsPinParams,
+    SessionsRead, SessionsRename, SessionsRenameParams, SessionsStart, SessionsStartParams,
+    SessionsUnread, SessionsUnreadParams, SettingsChange, SettingsUpdate, TailscaleDisable,
+    TailscaleEnable, TailscaleEnableParams, UploadsAdd, UploadsAddParams, UploadsRead,
+    UploadsReadParams,
 };
 
 use crate::error::CoreError;
@@ -168,6 +170,7 @@ impl Core {
     ) -> Result<Session, CoreError> {
         let link = self.link(&host)?;
         let params = SessionsStartParams {
+            key: Some(request.key),
             project: request.project,
             checkout: request.checkout,
             choice: request.choice,
@@ -314,6 +317,46 @@ impl Core {
             .await
     }
 
+    pub async fn mark_unread(&self, host: String, session: String) -> Result<(), CoreError> {
+        let params = SessionsUnreadParams {
+            id: session,
+            unread: true,
+        };
+        self.request::<SessionsUnread>(&host, params).await
+    }
+
+    pub async fn archive(&self, host: String, session: String) -> Result<(), CoreError> {
+        let params = SessionsArchiveParams {
+            id: session,
+            archived: true,
+        };
+        self.request::<SessionsArchive>(&host, params).await
+    }
+
+    pub async fn unarchive(&self, host: String, session: String) -> Result<(), CoreError> {
+        let params = SessionsArchiveParams {
+            id: session,
+            archived: false,
+        };
+        self.request::<SessionsArchive>(&host, params).await
+    }
+
+    pub async fn pin(&self, host: String, session: String) -> Result<(), CoreError> {
+        let params = SessionsPinParams {
+            id: session,
+            pinned: true,
+        };
+        self.request::<SessionsPin>(&host, params).await
+    }
+
+    pub async fn unpin(&self, host: String, session: String) -> Result<(), CoreError> {
+        let params = SessionsPinParams {
+            id: session,
+            pinned: false,
+        };
+        self.request::<SessionsPin>(&host, params).await
+    }
+
     pub async fn update_settings(
         &self,
         host: String,
@@ -425,6 +468,7 @@ fn home_of(hosts: &[KnownHost]) -> Home {
     Home {
         computers: hosts.iter().map(computer_of).collect(),
         sections: inbox(hosts),
+        archived: archived(hosts),
     }
 }
 

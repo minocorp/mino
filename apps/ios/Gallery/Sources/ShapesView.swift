@@ -15,6 +15,7 @@ struct ShapesView: View {
         Measure(name: "medium", value: Radius.medium),
         Measure(name: "large", value: Radius.large),
         Measure(name: "extraLarge", value: Radius.extraLarge),
+        Measure(name: "dock", value: Radius.dock),
     ]
 
     var body: some View {

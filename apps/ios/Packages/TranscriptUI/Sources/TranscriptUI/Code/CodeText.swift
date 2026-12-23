@@ -21,6 +21,12 @@ struct CodeText {
     }
 }
 
+extension CodeLine {
+    var text: String {
+        spans.map(\.text).joined()
+    }
+}
+
 extension SyntaxRole {
     var color: Color {
         switch self {

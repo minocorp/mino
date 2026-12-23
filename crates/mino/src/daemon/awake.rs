@@ -98,6 +98,7 @@ mod tests {
             queued: Vec::new(),
             updated_at_ms: 0,
             working_since_ms: None,
+            latest: None,
         }
     }
 

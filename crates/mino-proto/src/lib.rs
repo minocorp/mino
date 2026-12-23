@@ -23,11 +23,11 @@ pub use project::{
 };
 pub use rpc::{EVENT, JsonRpc, Method, Notification, Request, Response, RpcError};
 pub use session::{
-    Action, Attachment, Checkout, Deleted, Draft, Entry, EntryBody, FileChange, FileDiff, History,
-    ModelChoice, Outcome, Question, QuestionOption, QueuedMessage, SendDelivery, Session,
-    SessionParams, SessionStatus, SessionsAnswer, SessionsAnswerParams, SessionsArchive,
-    SessionsArchiveParams, SessionsChanges, SessionsChangesParams, SessionsDelete, SessionsHistory,
-    SessionsHistoryParams, SessionsPin, SessionsPinParams, SessionsQueueCancel,
+    Action, Attachment, ChangeTotals, Checkout, Deleted, Draft, Entry, EntryBody, FileChange,
+    FileDiff, History, Latest, ModelChoice, Outcome, Question, QuestionOption, QueuedMessage,
+    SendDelivery, Session, SessionParams, SessionStatus, SessionsAnswer, SessionsAnswerParams,
+    SessionsArchive, SessionsArchiveParams, SessionsChanges, SessionsChangesParams, SessionsDelete,
+    SessionsHistory, SessionsHistoryParams, SessionsPin, SessionsPinParams, SessionsQueueCancel,
     SessionsQueueCancelParams, SessionsQueueEdit, SessionsQueueEditParams, SessionsRead,
     SessionsRename, SessionsRenameParams, SessionsRevert, SessionsRevertParams, SessionsSend,
     SessionsSendParams, SessionsStart, SessionsStartParams, SessionsStep, SessionsStepParams,

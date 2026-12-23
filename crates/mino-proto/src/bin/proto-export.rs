@@ -7,21 +7,21 @@ use std::process::ExitCode;
 use ts_rs::{Config, TS};
 
 use mino_proto::{
-    Action, Agent, AgentCatalog, AgentsListParams, Attachment, Checkout, Deleted, Draft, Endpoint,
-    Entry, EntryBody, Event, FileChange, FileDiff, FileMatch, FilesRoot, FilesSearchParams, Folder,
-    FoldersCreateParams, FoldersListParams, History, Host, InitializeParams, InitializeResult,
-    JsonRpc, MIN_REVISION, MachineSettings, Model, ModelChoice, Notification, Outcome, Peer,
-    Project, ProjectParams, ProjectsAddParams, Question, QuestionOption, QueuedMessage, REVISION,
-    Request, Response, RevisionRange, RpcError, SendDelivery, Session, SessionParams,
-    SessionStatus, SessionsAnswerParams, SessionsArchiveParams, SessionsChangesParams,
-    SessionsHistoryParams, SessionsPinParams, SessionsQueueCancelParams, SessionsQueueEditParams,
-    SessionsRenameParams, SessionsRevertParams, SessionsSendParams, SessionsStartParams,
-    SessionsStepParams, SessionsUndoParams, SessionsUnreadParams, SettingsChange, SlashCommand,
-    Status, Step, StepStatus, Subfolder, SubscribeParams, SubscribeResult, TAILNET_PORT,
-    TailscaleEnableParams, TailscaleState, TailscaleStatus, Terminal, TerminalEvent,
-    TerminalParams, TerminalSize, TerminalsListParams, TerminalsOpenParams, TerminalsResizeParams,
-    TerminalsWriteParams, Topic, TranscriptEvent, Turn, TurnEnd, UndoScope, UnsubscribeParams,
-    UploadsAddParams, UploadsReadParams,
+    Action, Agent, AgentCatalog, AgentsListParams, Attachment, ChangeTotals, Checkout, Deleted,
+    Draft, Endpoint, Entry, EntryBody, Event, FileChange, FileDiff, FileMatch, FilesRoot,
+    FilesSearchParams, Folder, FoldersCreateParams, FoldersListParams, History, Host,
+    InitializeParams, InitializeResult, JsonRpc, Latest, MIN_REVISION, MachineSettings, Model,
+    ModelChoice, Notification, Outcome, Peer, Project, ProjectParams, ProjectsAddParams, Question,
+    QuestionOption, QueuedMessage, REVISION, Request, Response, RevisionRange, RpcError,
+    SendDelivery, Session, SessionParams, SessionStatus, SessionsAnswerParams,
+    SessionsArchiveParams, SessionsChangesParams, SessionsHistoryParams, SessionsPinParams,
+    SessionsQueueCancelParams, SessionsQueueEditParams, SessionsRenameParams, SessionsRevertParams,
+    SessionsSendParams, SessionsStartParams, SessionsStepParams, SessionsUndoParams,
+    SessionsUnreadParams, SettingsChange, SlashCommand, Status, Step, StepStatus, Subfolder,
+    SubscribeParams, SubscribeResult, TAILNET_PORT, TailscaleEnableParams, TailscaleState,
+    TailscaleStatus, Terminal, TerminalEvent, TerminalParams, TerminalSize, TerminalsListParams,
+    TerminalsOpenParams, TerminalsResizeParams, TerminalsWriteParams, Topic, TranscriptEvent, Turn,
+    TurnEnd, UndoScope, UnsubscribeParams, UploadsAddParams, UploadsReadParams,
 };
 
 fn main() -> ExitCode {
@@ -132,6 +132,8 @@ fn session_decls(cfg: &Config) -> Vec<String> {
     vec![
         Session::decl(cfg),
         QueuedMessage::decl(cfg),
+        Latest::decl(cfg),
+        ChangeTotals::decl(cfg),
         SendDelivery::decl(cfg),
         SessionStatus::decl(cfg),
         ModelChoice::decl(cfg),

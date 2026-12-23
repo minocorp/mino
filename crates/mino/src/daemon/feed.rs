@@ -1,26 +1,37 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Result;
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::{broadcast, watch};
+use tokio::time::Instant;
 
 use mino_proto::{
-    MachineSettings, Project, Session, Status, TerminalEvent, Topic, TranscriptEvent,
+    Latest, MachineSettings, Project, Session, Status, TerminalEvent, Topic, TranscriptEvent,
 };
 
 use crate::daemon::Daemon;
 use crate::daemon::sessions::LiveSession;
 use crate::daemon::terminals::LiveTerminal;
 
+const STEP_PAUSE: Duration = Duration::from_secs(2);
+
 #[derive(Debug)]
 pub enum Feed {
     Daemon(watch::Receiver<Status>),
     Projects(watch::Receiver<Vec<Project>>),
-    Sessions(watch::Receiver<Vec<Session>>),
+    Sessions(SessionList),
     Settings(watch::Receiver<MachineSettings>),
     Transcript(Transcript),
     Terminal(TerminalOutput),
+}
+
+#[derive(Debug)]
+pub struct SessionList {
+    receiver: watch::Receiver<Vec<Session>>,
+    sent: Vec<Session>,
+    sent_at: Instant,
 }
 
 #[derive(Debug)]
@@ -46,7 +57,9 @@ impl Feed {
                 daemon.projects.refresh().await;
                 Ok(Self::Projects(from_now(daemon.projects.subscribe())))
             }
-            Topic::Sessions => Ok(Self::Sessions(from_now(daemon.sessions.subscribe()))),
+            Topic::Sessions => Ok(Self::Sessions(SessionList::new(
+                daemon.sessions.subscribe(),
+            ))),
             Topic::Settings => Ok(Self::Settings(from_now(daemon.machine.subscribe()))),
             Topic::Session(id) => {
                 let session = daemon.sessions.get(&id).await?;
@@ -74,11 +87,40 @@ impl Feed {
         match self {
             Self::Daemon(receiver) => next_of(receiver).await,
             Self::Projects(receiver) => next_of(receiver).await,
-            Self::Sessions(receiver) => next_of(receiver).await,
+            Self::Sessions(list) => Some(to_value(&list.next().await?)),
             Self::Settings(receiver) => next_of(receiver).await,
             Self::Transcript(transcript) => Some(to_value(&transcript.next().await?)),
             Self::Terminal(output) => Some(to_value(&output.next().await?)),
         }
+    }
+}
+
+impl SessionList {
+    fn new(receiver: watch::Receiver<Vec<Session>>) -> Self {
+        Self {
+            receiver: from_now(receiver),
+            sent: Vec::new(),
+            sent_at: Instant::now(),
+        }
+    }
+
+    async fn next(&mut self) -> Option<&[Session]> {
+        self.receiver.changed().await.ok()?;
+        loop {
+            let list = self.receiver.borrow_and_update().clone();
+            if !only_steps_differ(&self.sent, &list) {
+                self.sent = list;
+                break;
+            }
+            let pause = self.sent_at + STEP_PAUSE;
+            let Ok(changed) = tokio::time::timeout_at(pause, self.receiver.changed()).await else {
+                self.sent = list;
+                break;
+            };
+            changed.ok()?;
+        }
+        self.sent_at = Instant::now();
+        Some(&self.sent)
     }
 }
 
@@ -122,6 +164,26 @@ impl TerminalOutput {
     }
 }
 
+fn only_steps_differ(known: &[Session], list: &[Session]) -> bool {
+    known.len() == list.len()
+        && known.iter().zip(list).all(|(known, session)| {
+            known == session
+                || (is_at_a_step(known) || is_at_a_step(session))
+                    && without_latest(known) == without_latest(session)
+        })
+}
+
+fn is_at_a_step(session: &Session) -> bool {
+    matches!(session.latest, Some(Latest::Step { .. }))
+}
+
+fn without_latest(session: &Session) -> Session {
+    Session {
+        latest: None,
+        ..session.clone()
+    }
+}
+
 fn from_now<T>(mut receiver: watch::Receiver<T>) -> watch::Receiver<T> {
     receiver.mark_changed();
     receiver
@@ -134,4 +196,61 @@ async fn next_of<T: Serialize>(receiver: &mut watch::Receiver<T>) -> Option<Valu
 
 fn to_value(value: &impl Serialize) -> Value {
     serde_json::to_value(value).expect("topic values always serialize")
+}
+
+#[cfg(test)]
+mod tests {
+    use mino_proto::{Action, Agent, ModelChoice, SessionStatus, Step, StepStatus};
+
+    use super::*;
+
+    fn at_step(target: &str) -> Session {
+        Session {
+            id: "s1".into(),
+            title: "Fix it".into(),
+            choice: ModelChoice {
+                agent: Agent::Claude,
+                model: "opus".into(),
+                effort: None,
+            },
+            project: None,
+            worktree_branch: None,
+            status: SessionStatus::Working,
+            is_unread: false,
+            is_archived: false,
+            is_pinned: false,
+            queued: Vec::new(),
+            updated_at_ms: 0,
+            working_since_ms: None,
+            latest: Some(Latest::Step {
+                step: Step {
+                    action: Action::Run,
+                    target: target.into(),
+                    status: StepStatus::Running,
+                    added: 0,
+                    removed: 0,
+                },
+            }),
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn steps_wait_their_turn_and_everything_else_goes_at_once() {
+        let sender = watch::Sender::new(vec![at_step("one")]);
+        let mut list = SessionList::new(sender.subscribe());
+        assert_eq!(list.next().await.unwrap(), [at_step("one")]);
+
+        let started = Instant::now();
+        sender.send_replace(vec![at_step("two")]);
+        assert_eq!(list.next().await.unwrap(), [at_step("two")]);
+        assert_eq!(started.elapsed(), STEP_PAUSE);
+
+        let asked = Session {
+            status: SessionStatus::Question,
+            ..at_step("two")
+        };
+        sender.send_replace(vec![asked.clone()]);
+        assert_eq!(list.next().await.unwrap(), [asked]);
+        assert_eq!(started.elapsed(), STEP_PAUSE);
+    }
 }

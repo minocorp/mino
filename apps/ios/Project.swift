@@ -1,5 +1,10 @@
 import ProjectDescription
 
+let fontNames = ["Pretendard-Regular.otf", "Pretendard-Medium.otf", "Pretendard-SemiBold.otf"]
+let fonts: ResourceFileElements = .resources(
+    fontNames.map { "../desktop/src/renderer/assets/fonts/\($0)" }
+)
+
 let project = Project(
     name: "Mino",
     options: .options(
@@ -10,6 +15,10 @@ let project = Project(
         .local(path: "Packages/DesignSystem"),
         .local(path: "Packages/MinoCore"),
         .local(path: "Packages/TranscriptUI"),
+        .remote(
+            url: "https://github.com/migueldeicaza/SwiftTerm",
+            requirement: .exact("1.99.6"),
+        ),
     ],
     settings: .settings(
         base: [
@@ -43,9 +52,14 @@ let project = Project(
                     "UILaunchScreen": [:],
                     "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"],
                     "CADisableMinimumFrameDurationOnPhone": true,
-                    "NSCameraUsageDescription": "Scan the code mino shows on your computer.",
+                    "NSCameraUsageDescription":
+                        "Scan the code mino shows on your computer, and take photos to send.",
+                    "UIAppFonts": .array(fontNames.map { .string($0) }),
+                    "UIBackgroundModes": ["fetch"],
+                    "BGTaskSchedulerPermittedIdentifiers": ["ai.minocorp.mino.check"],
                 ]
             ),
+            resources: fonts,
             buildableFolders: [
                 "App/Sources",
                 "App/Resources",
@@ -54,6 +68,7 @@ let project = Project(
                 .package(product: "DesignSystem"),
                 .package(product: "MinoCore"),
                 .package(product: "TranscriptUI"),
+                .package(product: "SwiftTerm"),
             ],
             settings: .settings(base: ["ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": ""]),
         ),
@@ -66,9 +81,11 @@ let project = Project(
             infoPlist: .extendingDefault(
                 with: [
                     "CFBundleDisplayName": "Mino Gallery",
+                    "UIAppFonts": .array(fontNames.map { .string($0) }),
                     "UILaunchScreen": [:],
                 ]
             ),
+            resources: fonts,
             buildableFolders: ["Gallery/Sources"],
             dependencies: [
                 .package(product: "DesignSystem"),

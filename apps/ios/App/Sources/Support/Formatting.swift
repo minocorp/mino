@@ -17,6 +17,13 @@ enum Age {
         return .ageDays(hours / hoursPerDay)
     }
 
+    static func sentence(since date: Date, now: Date = .now) -> String {
+        guard now.timeIntervalSince(date) >= secondsPerMinute else {
+            return String(localized: .ageJustNow)
+        }
+        return String(localized: .ageAgo(String(localized: resource(since: date, now: now))))
+    }
+
     private static let secondsPerMinute = 60.0
     private static let minutesPerHour = 60
     private static let hoursPerDay = 24

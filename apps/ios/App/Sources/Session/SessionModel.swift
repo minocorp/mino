@@ -1,20 +1,5 @@
 import Foundation
 import MinoCore
-import OSLog
-
-struct TurnContent: Identifiable, Equatable {
-    let outline: TurnOutline
-    let texts: [UInt64: [MarkdownBlock]]
-
-    var id: UInt64 {
-        outline.id
-    }
-}
-
-struct ParsedText: Sendable {
-    let source: String
-    let blocks: [MarkdownBlock]
-}
 
 @Observable
 final class SessionModel {
@@ -23,6 +8,7 @@ final class SessionModel {
     private(set) var hasEarlier = false
     private(set) var isLoaded = false
     private(set) var isLoadingEarlier = false
+    private(set) var unsent: [UnsentMessage] = []
     var failure: CoreError?
     @ObservationIgnored private(set) var store: SessionStore?
     @ObservationIgnored private var parsed: [UInt64: ParsedText] = [:]
@@ -36,9 +22,8 @@ final class SessionModel {
         turns.last?.outline.question
     }
 
-    var isWorking: Bool {
-        guard let last = turns.last?.outline else { return false }
-        return last.ending == nil && last.question == nil
+    var runningStep: Step? {
+        turns.last?.outline.running?.step
     }
 
     func follow(_ home: HomeStore?) async {
@@ -63,10 +48,25 @@ final class SessionModel {
         store.close()
     }
 
-    func send(_ draft: Draft, choice: ModelChoice) async -> Bool {
-        await perform { store throws(CoreError) in
-            try await store.send(draft, choice: choice)
-        } != nil
+    func send(_ draft: Draft, choice: ModelChoice, delivery: SendDelivery) async {
+        let message = OutgoingMessage(
+            key: SendKey(rawValue: UUID().uuidString),
+            draft: draft,
+            choice: choice,
+            delivery: delivery,
+        )
+        unsent.append(UnsentMessage(message: message))
+        await deliver(message)
+    }
+
+    func resend(_ unsentMessage: UnsentMessage) async {
+        guard let index = unsent.firstIndex(where: { $0.id == unsentMessage.id }) else { return }
+        unsent[index].failure = nil
+        await deliver(unsentMessage.message)
+    }
+
+    func discard(_ message: UnsentMessage) {
+        unsent.removeAll { $0.id == message.id }
     }
 
     func stop() async -> Draft? {
@@ -75,19 +75,27 @@ final class SessionModel {
         }
     }
 
-    func answer(_ answers: [String], to entry: UInt64) async {
-        _ = await perform { store throws(CoreError) in
+    func answer(_ answers: [String], to entry: UInt64) async -> Bool {
+        await perform { store throws(CoreError) in
             try await store.answer(answers, to: entry)
+        } != nil
+    }
+
+    func undo(_ turn: UInt64, scope: UndoScope) async -> Draft? {
+        await perform { store throws(CoreError) in
+            try await store.undo(turn, scope: scope)
         }
     }
 
-    func markRead() async {
-        guard let store else { return }
-        do {
-            try await store.markRead()
-        } catch {
-            Logger.app.error("mark read failed: \(error.localizedDescription)")
-        }
+    func cancelQueued(_ message: QueuedMessage) async -> Bool {
+        await perform { store throws(CoreError) in
+            try await store.cancelQueued(message)
+        } != nil
+    }
+
+    func changedFiles(since turn: UInt64) -> Int {
+        let changes = turns.filter { $0.id >= turn }.flatMap(\.outline.changes)
+        return Set(changes.map(\.path)).count
     }
 
     func loadEarlier() async {
@@ -97,6 +105,24 @@ final class SessionModel {
             try await store.loadEarlier()
         }
         isLoadingEarlier = false
+    }
+
+    private func deliver(_ message: OutgoingMessage) async {
+        guard let store else {
+            fail(message, with: .Offline)
+            return
+        }
+        do throws(CoreError) {
+            try await store.send(message)
+            unsent.removeAll { $0.id == message.key }
+        } catch {
+            fail(message, with: error)
+        }
+    }
+
+    private func fail(_ message: OutgoingMessage, with error: CoreError) {
+        guard let index = unsent.firstIndex(where: { $0.id == message.key }) else { return }
+        unsent[index].failure = error
     }
 
     private func perform<T>(_ work: (SessionStore) async throws(CoreError) -> T) async -> T? {
@@ -140,29 +166,6 @@ final class SessionModel {
                 source: source.text,
                 blocks: parser.blocks(in: source.text),
             )
-        }
-    }
-}
-
-nonisolated struct TextSource: Sendable {
-    let id: UInt64
-    let text: String
-}
-
-extension TurnOutline {
-    nonisolated var textSources: [TextSource] {
-        rows.flatMap { row -> [TextSource] in
-            switch row {
-            case .text(let id, let text):
-                [TextSource(id: id, text: text)]
-            case .work(_, _, let blocks):
-                blocks.compactMap { block in
-                    guard case .text(let id, let text) = block else { return nil }
-                    return TextSource(id: id, text: text)
-                }
-            case .message, .steps, .asked:
-                []
-            }
         }
     }
 }

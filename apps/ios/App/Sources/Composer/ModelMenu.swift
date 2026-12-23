@@ -59,33 +59,28 @@ struct ModelMenu: View {
     }
 }
 
-struct ModelChip: View {
+private struct ModelChip: View {
     let choice: ModelChoice?
     let model: Model?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: Space.extraSmall) {
-            if let choice {
+        ToolChip(title: title, note: note) {
+            if let choice, !typeSize.isAccessibilitySize {
                 AgentMark(agent: choice.agent)
                     .frame(width: Space.large, height: Space.large)
-                Text(verbatim: model?.name ?? choice.model)
-                if let effort = choice.effort {
-                    Text(verbatim: EffortText.name(effort))
-                        .foregroundStyle(.mino.mutedForeground)
-                }
-            } else {
-                Text(.composerNoModel)
             }
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.mino.caption)
-                .foregroundStyle(.mino.mutedForeground)
         }
-        .font(.mino.footnote)
-        .lineLimit(1)
-        .padding(.horizontal, Space.medium)
-        .padding(.vertical, Space.small)
-        .background(.mino.muted, in: .capsule)
-        .foregroundStyle(.mino.foreground)
+    }
+
+    private var title: Text {
+        guard let choice else { return Text(.composerNoModel) }
+        return Text(verbatim: model?.name ?? choice.model)
+    }
+
+    private var note: Text? {
+        guard let effort = choice?.effort, !typeSize.isAccessibilitySize else { return nil }
+        return Text(verbatim: EffortText.name(effort))
     }
 }
 

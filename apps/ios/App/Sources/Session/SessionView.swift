@@ -3,134 +3,99 @@ import MinoCore
 import SwiftUI
 
 struct SessionView: View {
+    @Bindable var model: SessionModel
+    @State private var height: CGFloat = 0
     @Environment(HomeModel.self) private var home
-    @State private var model: SessionModel
-    @State private var composer = ComposerModel()
-
-    init(ref: SessionRef) {
-        _model = State(initialValue: SessionModel(ref: ref))
-    }
+    @Environment(ComposersModel.self) private var composers
 
     var body: some View {
-        TranscriptList(model: model)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                SessionComposer(model: model, composer: composer, catalogs: catalogs)
+        TranscriptView(model: model, startsAtTop: startsAtTop) { turn, scope in
+            Task {
+                await undo(turn, scope: scope)
             }
-            .navigationTitle(Text(verbatim: item?.session.title ?? ""))
-            .navigationSubtitle(Text(verbatim: item?.place ?? ""))
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: ChangesRoute.self) { route in
-                if let store = model.store {
-                    ChangesView { () async throws(CoreError) in
-                        try await store.changes(in: route.turn)
-                    }
-                }
+        }
+        .scrollEdgeEffectStyle(.soft, for: .all)
+        .safeAreaBar(edge: .bottom) {
+            if let item {
+                SessionDock(
+                    model: model,
+                    item: item,
+                    composer: composers.reply(to: model.ref),
+                    room: height * Self.dockShare,
+                )
             }
-            .navigationDestination(for: StepRow.self) { step in
-                if let store = model.store {
-                    StepOutputView(step: step) { () async throws(CoreError) in
-                        try await store.output(of: step.id)
-                    }
-                }
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { newHeight in
+            height = newHeight
+        }
+        .background(.mino.background)
+        .navigationTitle(Text(verbatim: item?.session.title ?? ""))
+        .navigationSubtitle(Text(verbatim: item?.place ?? ""))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let item {
+                SessionToolbar(item: item)
             }
-            .alert(isPresented: hasFailure, error: model.failure.map(FailureAlert.init)) {}
-            .task {
-                await model.follow(home.store)
-            }
-            .task(id: isUnread) {
-                if isUnread {
-                    await model.markRead()
-                }
-            }
-            .onChange(of: item?.session.choice, initial: true) { _, choice in
-                composer.adopt(choice, catalogs: catalogs)
-            }
+        }
+        .failureAlert($model.failure)
     }
 
     private var item: InboxItem? {
         home.item(model.ref)
     }
 
-    private var isUnread: Bool {
-        item?.session.isUnread ?? false
+    private var startsAtTop: Bool {
+        item?.tone == .unread
     }
 
-    private var catalogs: [AgentCatalog] {
-        let agent = item?.session.choice.agent
-        let all = home.computer(model.ref.computer)?.agents ?? []
-        return all.filter { $0.agent == agent }
+    private func undo(_ turn: UInt64, scope: UndoScope) async {
+        guard let draft = await model.undo(turn, scope: scope) else { return }
+        composers.reply(to: model.ref).restore(draft)
     }
 
-    private var hasFailure: Binding<Bool> {
-        Binding {
-            model.failure != nil
-        } set: { isShown in
-            if !isShown {
-                model.failure = nil
-            }
+    private static let dockShare = 0.55
+}
+
+private struct SessionToolbar: ToolbarContent {
+    let item: InboxItem
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            SessionToolbarMenu(item: item)
         }
     }
 }
 
-struct FailureAlert: LocalizedError {
-    let failure: CoreError
-
-    var errorDescription: String? {
-        failure.message
-    }
-}
-
-private struct SessionComposer: View {
-    let model: SessionModel
-    let composer: ComposerModel
-    let catalogs: [AgentCatalog]
-    @Environment(HomeModel.self) private var home
+private struct SessionToolbarMenu: View {
+    let item: InboxItem
+    @State private var renaming: String?
+    @State private var isDeleting = false
 
     var body: some View {
-        Group {
-            if let question = model.question {
-                QuestionCard(question: question) { answers in
-                    await model.answer(answers, to: question.entry)
-                }
-                .id(question.entry)
-            } else {
-                ComposerView(
-                    composer: composer,
-                    catalogs: catalogs,
-                    isWorking: model.isWorking,
-                    actions: actions,
-                )
+        Menu {
+            NavigationLink(value: Route.review(.uncommitted)) {
+                Label(.changesUncommitted, systemImage: "plusminus")
             }
+            NavigationLink(value: Route.terminal) {
+                Label(.terminalTitle, systemImage: "terminal")
+            }
+            SessionMenuItems(item: item, renaming: $renaming, isDeleting: $isDeleting)
+        } label: {
+            Label(.sessionMore, systemImage: "ellipsis")
         }
-        .padding(.horizontal, Space.medium)
-        .padding(.bottom, Space.small)
-    }
-
-    private var actions: ComposerActions {
-        ComposerActions(
-            send: {
-                guard let choice = composer.choice else { return }
-                let draft = composer.take()
-                if await !model.send(draft, choice: choice) {
-                    composer.restore(draft)
-                }
-            },
-            stop: {
-                if let draft = await model.stop() {
-                    composer.restore(draft)
-                }
-            },
-            attach: { items in
-                guard let store = home.store else { return }
-                await composer.attach(items, store: store, computer: model.ref.computer)
-            },
-        )
+        .disabled(item.isOffline)
+        .modifier(SessionMenuPrompts(item: item, renaming: $renaming, isDeleting: $isDeleting))
+        .accessibilityIdentifier(AccessibilityID.sessionMore)
     }
 }
 
 #Preview {
     NavigationStack {
-        SessionView(ref: Sample.ref)
+        SessionView(model: SessionModel(ref: Sample.ref))
     }
-    .environment(HomeModel(computers: [Sample.computer], sections: Sample.sections))
+    .environment(HomeModel(computers: [Sample.computer], items: Sample.items))
+    .environment(NavigationModel())
+    .environment(ComposersModel())
 }
