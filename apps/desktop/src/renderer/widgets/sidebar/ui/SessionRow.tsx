@@ -52,7 +52,6 @@ export const SessionRow = memo(function SessionRow({
   }
 
   const isCalling = session.is_unread || session.status === "question";
-  const canArchive = !item.isOffline && session.status === "idle";
 
   return (
     <div
@@ -86,7 +85,7 @@ export const SessionRow = memo(function SessionRow({
         </span>
         {place && <span className="max-w-2/5 shrink-0 truncate text-xs text-subtle-foreground">{place}</span>}
       </button>
-      <Slot action={hasActions && canArchive && <ArchiveButton item={item} />}>
+      <Slot action={hasActions && !item.isOffline && <ArchiveButton item={item} />}>
         {session.pull_request && <PullRequestMark pullRequest={session.pull_request} />}
       </Slot>
       <Slot action={hasActions && <SessionActions item={item} />} number={number}>
