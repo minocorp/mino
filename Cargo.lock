@@ -1077,7 +1077,7 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
 name = "mino"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -1101,7 +1101,7 @@ dependencies = [
 
 [[package]]
 name = "mino-client"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "dirs",
  "interprocess",
@@ -1114,7 +1114,7 @@ dependencies = [
 
 [[package]]
 name = "mino-mobile"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "mino-client",
@@ -1145,7 +1145,7 @@ dependencies = [
 
 [[package]]
 name = "mino-proto"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
