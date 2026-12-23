@@ -12,7 +12,7 @@
     "package": "electron-vite build && electron-builder",
     "typecheck": "tsc --noEmit",
     "test": "bun test src",
-    "test:e2e": "playwright test"
+    "test:e2e": "install-electron && playwright test"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
