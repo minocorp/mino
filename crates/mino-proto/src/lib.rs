@@ -2,6 +2,7 @@ mod agent;
 mod connection;
 mod host;
 mod project;
+mod pull_request;
 mod rpc;
 mod session;
 mod terminal;
@@ -22,6 +23,7 @@ pub use project::{
     FoldersList, FoldersListParams, Project, ProjectParams, ProjectsAdd, ProjectsAddParams,
     ProjectsBranches, Subfolder, UnavailableReason,
 };
+pub use pull_request::{PullRequest, PullRequestState, PullRequestsCheck};
 pub use rpc::{EVENT, JsonRpc, Method, Notification, Request, Response, RpcError};
 pub use session::{
     Action, Activity, Attachment, ChangeTotals, Checkout, Deleted, Draft, Entry, EntryBody,

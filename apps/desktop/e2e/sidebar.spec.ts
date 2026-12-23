@@ -222,3 +222,28 @@ test("the menu opens a session by number", async () => {
   });
   await expect(row("s-running")).toHaveAttribute("aria-current", "true");
 });
+
+test("rows show the pull request instead of the project when grouped by status", async () => {
+  const idle = page.locator("[data-session-key]", { has: row("s-idle") });
+  await expect(idle.getByRole("img", { name: "Pull request #28, merged" })).toBeVisible();
+  await expect(idle).not.toContainText("mino");
+  await page.getByLabel("Customize Sidebar").click({ force: true });
+  await page.getByRole("menuitemradio", { name: "None" }).click();
+  await expect(idle).toContainText("mino");
+});
+
+test("hovering a row archives it in one click, and undo brings it back", async () => {
+  await row("s-idle").hover();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(row("s-idle")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row("s-idle")).toBeVisible();
+});
+
+test("working sessions keep their pull request on hover and offer no quick archive", async () => {
+  const running = page.locator("[data-session-key]", { has: row("s-running") });
+  await row("s-running").hover();
+  await expect(running.getByLabel("Session actions")).toBeVisible();
+  await expect(running.getByRole("img", { name: "Pull request #35, draft" })).toBeVisible();
+  await expect(running.getByRole("button", { name: "Archive", exact: true })).toHaveCount(0);
+});

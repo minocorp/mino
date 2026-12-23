@@ -53,6 +53,19 @@ export function useViewedSession(isReady: boolean): void {
   }, [isReady, route]);
 }
 
+export function useFreshPullRequests(isReady: boolean): void {
+  useEffect(() => {
+    if (!isReady) return;
+    const check = () => {
+      for (const { id, state } of minoStore.getState().hosts) {
+        if (state === "connected") void rpc(id, "pull_requests/check", null).catch(() => {});
+      }
+    };
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [isReady]);
+}
+
 export function useSessionStream(isReady: boolean): void {
   const route = useMino((s) => s.route);
   const isConnected = useIsConnected(route.kind === "session" ? route.host : null);

@@ -1,11 +1,21 @@
 import { cn } from "cn";
-import { MoreHorizontal, Pin } from "lucide-react";
-import { memo, useState } from "react";
+import { Archive, ArchiveRestore, MoreHorizontal, Pin } from "lucide-react";
+import { memo, type ReactNode, useState } from "react";
 import type { InboxItem } from "@mino/client";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@mino/ui/components/dropdown-menu";
 import { Kbd } from "@mino/ui/components/kbd";
-import { keyOf, openSession, renameSession, SessionStatus, startRenaming, TitleField } from "@/entities/session";
+import {
+  describePullRequest,
+  keyOf,
+  openSession,
+  PullRequestMark,
+  renameSession,
+  SessionStatus,
+  startRenaming,
+  TitleField,
+  toggleArchived,
+} from "@/entities/session";
 import { SessionMenuItems } from "@/features/session-menu";
 import { minoStore, useMino } from "@/shared/model/store";
 import { IconButton } from "@/shared/ui/IconButton";
@@ -42,6 +52,7 @@ export const SessionRow = memo(function SessionRow({
   }
 
   const isCalling = session.is_unread || session.status === "question";
+  const canArchive = !item.isOffline && session.status === "idle";
 
   return (
     <div
@@ -57,6 +68,7 @@ export const SessionRow = memo(function SessionRow({
         autoFocus={returnsFocus}
         data-testid={`session-row-${session.id}`}
         aria-current={isCurrent}
+        title={describe(item)}
         onClick={() => openSession(item)}
         onDoubleClick={() => startRenaming(item)}
         className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pr-2 pl-2 text-left -outline-offset-2"
@@ -72,13 +84,14 @@ export const SessionRow = memo(function SessionRow({
         >
           {session.title}
         </span>
-        {place && (
-          <span title={place} className="max-w-2/5 shrink-0 truncate text-xs text-subtle-foreground">
-            {place}
-          </span>
-        )}
+        {place && <span className="max-w-2/5 shrink-0 truncate text-xs text-subtle-foreground">{place}</span>}
       </button>
-      <TrailingSlot item={item} hasActions={hasActions} number={number} />
+      <Slot action={hasActions && canArchive && <ArchiveButton item={item} />}>
+        {session.pull_request && <PullRequestMark pullRequest={session.pull_request} />}
+      </Slot>
+      <Slot action={hasActions && <SessionActions item={item} />} number={number}>
+        <SessionStatus item={item} />
+      </Slot>
     </div>
   );
 });
@@ -90,11 +103,18 @@ function PinMark() {
 function usePlaceLabel({ project, hostName, host }: InboxItem): string | null {
   const groupBy = useMino((s) => s.groupBy);
   const isRemote = useMino((s) => s.hosts.some((known) => known.id === host && !known.isLocal));
+  if (groupBy === "status") return null;
   const parts = [groupBy !== "project" && project, groupBy !== "host" && isRemote && hostName];
   return parts.filter(Boolean).join(" · ") || null;
 }
 
-function TrailingSlot({ item, hasActions, number }: { item: InboxItem; hasActions: boolean; number: number | null }) {
+function describe({ project, hostName, session }: InboxItem): string {
+  const place = [project, hostName].filter(Boolean).join(" · ");
+  const pullRequest = session.pull_request && describePullRequest(session.pull_request);
+  return [session.title, place, pullRequest].filter(Boolean).join("\n");
+}
+
+function Slot({ children, action, number = null }: { children: ReactNode; action: ReactNode; number?: number | null }) {
   return (
     <div className="group/slot relative flex size-6 shrink-0 items-center justify-center">
       <div
@@ -103,17 +123,32 @@ function TrailingSlot({ item, hasActions, number }: { item: InboxItem; hasAction
           number !== null && "opacity-0 delay-300",
         )}
       >
-        <span className="flex transition-opacity group-hover/row:opacity-0 group-focus-within/slot:opacity-0 group-has-[[data-popup-open]]/slot:opacity-0">
-          <SessionStatus item={item} />
+        <span
+          className={cn(
+            "flex transition-opacity",
+            action &&
+              "group-hover/row:opacity-0 group-focus-within/slot:opacity-0 group-has-[[data-popup-open]]/slot:opacity-0",
+          )}
+        >
+          {children}
         </span>
         <div className="absolute inset-0 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100">
-          {hasActions && <SessionActions item={item} />}
+          {action}
         </div>
       </div>
       {number !== null && (
         <Kbd className="pointer-events-none absolute transition-opacity delay-300 starting:opacity-0">{number}</Kbd>
       )}
     </div>
+  );
+}
+
+function ArchiveButton({ item }: { item: InboxItem }) {
+  const isArchived = item.session.is_archived;
+  return (
+    <IconButton label={isArchived ? "Unarchive" : "Archive"} size="icon-xs" onClick={() => void toggleArchived(item)}>
+      {isArchived ? <ArchiveRestore /> : <Archive />}
+    </IconButton>
   );
 }
 

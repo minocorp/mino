@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::agent::Agent;
+use crate::pull_request::PullRequest;
 use crate::rpc::Method;
 
 #[derive(Debug)]
@@ -203,6 +204,8 @@ pub struct Session {
     pub project: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pull_request: Option<PullRequest>,
     pub status: SessionStatus,
     pub is_unread: bool,
     #[serde(default, skip_serializing_if = "is_false")]
@@ -673,6 +676,7 @@ mod tests {
             },
             project: None,
             worktree_branch: None,
+            pull_request: None,
             status: SessionStatus::Working,
             is_unread: false,
             is_archived: false,

@@ -53,6 +53,8 @@
   --mino-info: var(--info);
   --info-foreground: oklch(0.99 0 0);
   --mino-info-foreground: var(--info-foreground);
+  --merged: oklch(0.55 0.19 300);
+  --mino-merged: var(--merged);
   --border: oklch(0.21 0.015 264 / 0.1);
   --mino-border: var(--border);
   --input: oklch(0.21 0.015 264 / 0.17);
@@ -183,6 +185,8 @@
   --mino-info: var(--info);
   --info-foreground: oklch(0.18 0.03 215);
   --mino-info-foreground: var(--info-foreground);
+  --merged: oklch(0.72 0.14 300);
+  --mino-merged: var(--merged);
   --border: oklch(1 0 0 / 0.08);
   --mino-border: var(--border);
   --input: oklch(1 0 0 / 0.14);
@@ -313,6 +317,8 @@
   --mino-info: var(--info);
   --info-foreground: oklch(0.99 0 0);
   --mino-info-foreground: var(--info-foreground);
+  --merged: oklch(0.46 0.19 300);
+  --mino-merged: var(--merged);
   --border: oklch(0.21 0.015 264 / 0.3);
   --mino-border: var(--border);
   --input: oklch(0.21 0.015 264 / 0.51);
@@ -443,6 +449,8 @@
   --mino-info: var(--info);
   --info-foreground: oklch(0.18 0.03 215);
   --mino-info-foreground: var(--info-foreground);
+  --merged: oklch(0.72 0.14 300);
+  --mino-merged: var(--merged);
   --border: oklch(1 0 0 / 0.24);
   --mino-border: var(--border);
   --input: oklch(1 0 0 / 0.42);
@@ -546,6 +554,7 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
+  --color-merged: var(--merged);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
