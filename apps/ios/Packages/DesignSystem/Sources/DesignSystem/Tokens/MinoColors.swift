@@ -28,6 +28,7 @@ public enum MinoColorToken: String, CaseIterable, Sendable {
     case warningForeground
     case info
     case infoForeground
+    case merged
     case border
     case input
     case ring
@@ -94,6 +95,7 @@ public struct MinoColors: Sendable {
     public var warningForeground: Color { MinoColorToken.warningForeground.color }
     public var info: Color { MinoColorToken.info.color }
     public var infoForeground: Color { MinoColorToken.infoForeground.color }
+    public var merged: Color { MinoColorToken.merged.color }
     public var border: Color { MinoColorToken.border.color }
     public var input: Color { MinoColorToken.input.color }
     public var ring: Color { MinoColorToken.ring.color }

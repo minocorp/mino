@@ -99,7 +99,6 @@ function Group({
           onClick={() => onShow(session.id)}
         >
           <span class={css.name}>{session.title}</span>
-          <span class={css.computer}>{session.computer}</span>
           <span class={css.slot}>
             <StatusMark tone={toneOf(session)} />
           </span>

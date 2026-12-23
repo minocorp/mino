@@ -12,18 +12,18 @@ use mino_proto::{
     FileMatch, FilesListParams, FilesReadParams, FilesRoot, FilesSearchParams, Folder,
     FoldersCreateParams, FoldersListParams, History, Host, InitializeParams, InitializeResult,
     JsonRpc, Latest, MIN_REVISION, MachineSettings, Model, ModelChoice, Notification, Outcome,
-    Peer, Project, ProjectParams, ProjectsAddParams, Question, QuestionOption, QueuedMessage,
-    REVISION, Request, Response, RevisionRange, RpcError, SendDelivery, Session, SessionParams,
-    SessionStatus, SessionsAnswerParams, SessionsArchiveParams, SessionsChangesParams,
-    SessionsHistoryParams, SessionsPinParams, SessionsQueueCancelParams, SessionsQueueEditParams,
-    SessionsRenameParams, SessionsRevertParams, SessionsSendParams, SessionsStartParams,
-    SessionsStepParams, SessionsUndoParams, SessionsUndoPreviewParams, SessionsUnreadParams,
-    SettingsChange, SlashCommand, Status, Step, StepStatus, Subagent, Subfolder, SubscribeParams,
-    SubscribeResult, TAILNET_PORT, TailscaleEnableParams, TailscaleState, TailscaleStatus,
-    Terminal, TerminalEvent, TerminalParams, TerminalSize, TerminalsListParams,
-    TerminalsOpenParams, TerminalsResizeParams, TerminalsWriteParams, Topic, TranscriptEvent, Turn,
-    TurnEnd, UnavailableReason, UndoPreview, UndoScope, UnsubscribeParams, UploadsAddParams,
-    UploadsReadParams,
+    Peer, Project, ProjectParams, ProjectsAddParams, PullRequest, PullRequestState, Question,
+    QuestionOption, QueuedMessage, REVISION, Request, Response, RevisionRange, RpcError,
+    SendDelivery, Session, SessionParams, SessionStatus, SessionsAnswerParams,
+    SessionsArchiveParams, SessionsChangesParams, SessionsHistoryParams, SessionsPinParams,
+    SessionsQueueCancelParams, SessionsQueueEditParams, SessionsRenameParams, SessionsRevertParams,
+    SessionsSendParams, SessionsStartParams, SessionsStepParams, SessionsUndoParams,
+    SessionsUndoPreviewParams, SessionsUnreadParams, SettingsChange, SlashCommand, Status, Step,
+    StepStatus, Subagent, Subfolder, SubscribeParams, SubscribeResult, TAILNET_PORT,
+    TailscaleEnableParams, TailscaleState, TailscaleStatus, Terminal, TerminalEvent,
+    TerminalParams, TerminalSize, TerminalsListParams, TerminalsOpenParams, TerminalsResizeParams,
+    TerminalsWriteParams, Topic, TranscriptEvent, Turn, TurnEnd, UnavailableReason, UndoPreview,
+    UndoScope, UnsubscribeParams, UploadsAddParams, UploadsReadParams,
 };
 
 fn main() -> ExitCode {
@@ -138,6 +138,8 @@ fn core_decls(cfg: &Config) -> Vec<String> {
 fn session_decls(cfg: &Config) -> Vec<String> {
     vec![
         Session::decl(cfg),
+        PullRequest::decl(cfg),
+        PullRequestState::decl(cfg),
         QueuedMessage::decl(cfg),
         Latest::decl(cfg),
         ChangeTotals::decl(cfg),
@@ -208,6 +210,7 @@ const METHOD_MAP: &str = r#"export interface MethodMap {
   "files/read": { params: FilesReadParams; output: FileContent };
   "uploads/add": { params: UploadsAddParams; output: Attachment };
   "uploads/read": { params: UploadsReadParams; output: string };
+  "pull_requests/check": { params: null; output: null };
   "sessions/start": { params: SessionsStartParams; output: Session };
   "sessions/send": { params: SessionsSendParams; output: null };
   "sessions/answer": { params: SessionsAnswerParams; output: null };

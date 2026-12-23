@@ -6,13 +6,13 @@ use serde_json::Value;
 
 use mino_proto::{
     AgentsList, DaemonStatus, FilesList, FilesRead, FilesRoot, FilesSearch, FoldersCreate,
-    FoldersList, HostsList, Method, Ping, ProjectsAdd, ProjectsBranches, RpcError, SessionsAnswer,
-    SessionsArchive, SessionsChanges, SessionsDelete, SessionsHistory, SessionsPin,
-    SessionsQueueCancel, SessionsQueueEdit, SessionsRead, SessionsRename, SessionsRevert,
-    SessionsSend, SessionsStart, SessionsStep, SessionsStop, SessionsUncommitted, SessionsUndo,
-    SessionsUndoPreview, SessionsUnread, SettingsUpdate, TailscaleDisable, TailscaleEnable,
-    TerminalsClose, TerminalsList, TerminalsOpen, TerminalsResize, TerminalsWrite, UploadsAdd,
-    UploadsRead,
+    FoldersList, HostsList, Method, Ping, ProjectsAdd, ProjectsBranches, PullRequestsCheck,
+    RpcError, SessionsAnswer, SessionsArchive, SessionsChanges, SessionsDelete, SessionsHistory,
+    SessionsPin, SessionsQueueCancel, SessionsQueueEdit, SessionsRead, SessionsRename,
+    SessionsRevert, SessionsSend, SessionsStart, SessionsStep, SessionsStop, SessionsUncommitted,
+    SessionsUndo, SessionsUndoPreview, SessionsUnread, SettingsUpdate, TailscaleDisable,
+    TailscaleEnable, TerminalsClose, TerminalsList, TerminalsOpen, TerminalsResize, TerminalsWrite,
+    UploadsAdd, UploadsRead,
 };
 
 use crate::daemon::{Daemon, files, git, projects, settings, tailnet};
@@ -35,6 +35,10 @@ pub async fn call(daemon: &Arc<Daemon>, method: &str, params: Value) -> Result<V
             let params = params_of::<AgentsList>(params)?;
             let folder = project_folder(daemon, params.project.as_deref()).map_err(failure)?;
             reply::<AgentsList>(Ok(daemon.catalogs.list(folder).await))
+        }
+        PullRequestsCheck::NAME => {
+            daemon.sessions.request_pull_request_check();
+            reply::<PullRequestsCheck>(Ok(()))
         }
         _ if method.starts_with("sessions/") => call_session(daemon, method, params).await,
         _ if method.starts_with("terminals/") => call_terminal(daemon, method, params).await,

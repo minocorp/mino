@@ -91,6 +91,7 @@ mod tests {
             },
             project: None,
             worktree_branch: None,
+            pull_request: None,
             status,
             is_unread: false,
             is_archived: false,

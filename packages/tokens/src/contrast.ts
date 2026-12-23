@@ -52,6 +52,8 @@ const TEXT_PAIRS: readonly (readonly [text: string, surface: string])[] = [
   ["warning", "card"],
   ["info", "background"],
   ["info", "card"],
+  ["merged", "background"],
+  ["merged", "sidebar"],
   ["syntax-keyword", "background"],
   ["syntax-keyword", "card"],
   ["syntax-string", "background"],

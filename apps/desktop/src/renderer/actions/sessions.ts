@@ -31,9 +31,16 @@ export function togglePinned({ host, session }: InboxItem): void {
 
 export async function toggleArchived({ host, session }: InboxItem): Promise<void> {
   const archived = !session.is_archived;
+  const undo = () =>
+    session.is_pinned
+      ? rpc(host, "sessions/pin", { id: session.id, pinned: true })
+      : rpc(host, "sessions/archive", { id: session.id, archived: !archived });
   try {
     await rpc(host, "sessions/archive", { id: session.id, archived });
-    showToast({ title: `${archived ? "Archived" : "Restored"} “${session.title}”` });
+    showToast({
+      title: `${archived ? "Archived" : "Restored"} “${session.title}”`,
+      action: { label: "Undo", run: () => void undo().catch(showError) },
+    });
   } catch (error) {
     showError(error);
   }

@@ -515,6 +515,12 @@ pub mod tests {
         folder
     }
 
+    pub async fn create_branch(folder: &Path, branch: &str) {
+        git(folder, ["switch", "--quiet", "--create", branch])
+            .await
+            .unwrap();
+    }
+
     async fn commit(folder: &Path) {
         git(folder, ["add", "."]).await.unwrap();
         let identity = ["-c", "user.name=mino", "-c", "user.email=mino@example.com"];

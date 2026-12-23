@@ -7,6 +7,7 @@ import {
   toggleArchived,
   togglePinned,
 } from "@/actions/sessions";
+import { bridgeSync } from "@/client/bridge";
 import { MenuDivider, MenuItem } from "@/components/ui/menu";
 import { copyText } from "@/lib/clipboard";
 import { openOverlay } from "@/state/overlay";
@@ -16,10 +17,20 @@ export function SessionMenuItems({ item }: { item: InboxItem }) {
   if (item.isOffline) return <CopyItems item={item} />;
 
   const { host, project, session } = item;
+  const pullRequest = session.pull_request;
   const startBeside = () => minoStore.getState().startBeside(host, session.project ?? null);
 
   return (
     <>
+      {pullRequest && (
+        <>
+          <MenuItem
+            title={`Open Pull Request #${pullRequest.number}`}
+            onClick={() => void bridgeSync().openExternal(pullRequest.url)}
+          />
+          <MenuDivider />
+        </>
+      )}
       <MenuItem title={project ? `New Session in ${project}` : "New Session"} onClick={startBeside} />
       <MenuDivider />
       {session.is_unread ? (
