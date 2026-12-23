@@ -91,7 +91,7 @@ function SingleStep({ id, step }: StepRow) {
   };
 
   const viewButton = canViewFiles && (step.action === "read" || step.action === "edit") && (
-    <IconButton label="View File" size="icon-xs" className="size-5" onClick={() => void openFileReference(step.target)}>
+    <IconButton label="View File" size="icon-xs" onClick={() => void openFileReference(step.target)}>
       <FileText />
     </IconButton>
   );
@@ -123,7 +123,7 @@ function StepLabel({ step }: { step: Step }) {
 
 function Details({ children }: { children: ReactNode }) {
   return (
-    <div className="surface mt-2 max-h-80 overflow-auto px-3.5 py-2.5 font-mono text-xs/5 whitespace-pre select-text">
+    <div className="surface mt-2 max-h-80 overflow-auto px-3 py-2 font-mono text-xs/5 whitespace-pre select-text">
       {children}
     </div>
   );

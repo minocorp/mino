@@ -105,7 +105,7 @@ function Answers({ answered }: { answered: AnsweredQuestion[] }) {
 
 function Failure({ message }: { message: string }) {
   return (
-    <div className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3.5 py-2.5 text-destructive select-text">
+    <div className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-destructive select-text">
       <CircleAlert className="mt-0.25 size-4 shrink-0" />
       <span className="min-w-0 break-words">{message}</span>
     </div>

@@ -31,7 +31,7 @@ export function PlaceBar({
   const { host, project } = place;
 
   return (
-    <div className="flex items-center gap-0.5 px-2">
+    <div className="flex items-center gap-2 px-1">
       <ProjectMenu place={place} />
       {hasSeveralHosts && <HostMenu place={place} />}
       {project?.branch && (

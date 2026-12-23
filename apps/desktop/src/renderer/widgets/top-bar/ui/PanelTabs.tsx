@@ -144,13 +144,13 @@ function PanelTabButton({
           <div
             data-testid={`panel-tab-${tab.id}`}
             data-selected={isActive}
-            className="row group/tab relative h-7 shrink-0 rounded-full text-muted-foreground hover:text-foreground data-[selected=true]:text-foreground"
+            className="row group/tab relative h-7 shrink-0 rounded-md text-muted-foreground hover:text-foreground data-[selected=true]:text-foreground"
           >
             <button
               type="button"
               aria-current={isActive}
               onClick={() => minoStore.getState().setActivePanelTab(tab.id)}
-              className="flex h-full cursor-pointer items-center gap-1.5 rounded-full pr-3 pl-2.5 font-medium has-[>span]:pr-1.5"
+              className="flex h-full cursor-pointer items-center gap-1.5 rounded-md pr-3 pl-2 font-medium has-[>span]:pr-1.5"
             >
               <Icon className="size-3.5 group-hover/tab:invisible group-has-[[data-close]:focus-visible]/tab:invisible" />
               {tab.label}
@@ -166,7 +166,7 @@ function PanelTabButton({
               data-close
               data-testid={`close-tab-${tab.id}`}
               onClick={onClose}
-              className="absolute left-2 size-4.5 opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100"
+              className="absolute left-2 size-4.5 opacity-0 after:absolute after:-inset-1 group-hover/tab:opacity-100 focus-visible:opacity-100"
             >
               <X />
             </IconButton>

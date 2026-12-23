@@ -47,7 +47,7 @@ export function FolderBrowser({ host }: { host: KnownHost }) {
 
   return (
     <>
-      <div className="px-5 pb-2.5">
+      <div className="px-4 pb-2">
         <InputGroup>
           <InputGroupInput
             autoFocus
@@ -80,7 +80,7 @@ export function FolderBrowser({ host }: { host: KnownHost }) {
         ))}
         {folder && !failure && shown.length === 0 && <p className="p-2 text-muted-foreground">No folders</p>}
       </div>
-      <div className="flex items-center justify-between gap-2 border-t border-border px-5 py-3">
+      <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-3">
         <Button variant="ghost" size="sm" disabled={!folder} onClick={() => setIsNaming(true)} className="-ml-2.5">
           New Folder
         </Button>

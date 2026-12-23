@@ -14,7 +14,7 @@ import { SidePanel } from "@/widgets/side-panel";
 import { Sidebar } from "@/widgets/sidebar";
 import { TopBar } from "@/widgets/top-bar";
 import { SubagentPane } from "@/widgets/transcript";
-import { useBridge, useFreshPullRequests, useSessionStream, useViewedSession } from "../model/useBridge";
+import { useBridge, useFreshPullRequests, useSessionStream, useReportedView } from "../model/useBridge";
 import { usePanelWidth } from "../model/usePanelWidth";
 import { useShortcuts } from "../model/useShortcuts";
 import { Overlays } from "./Overlays";
@@ -45,7 +45,7 @@ function useNotificationPreferences(isReady: boolean): void {
 export function MainWindow() {
   const { isReady, isFullscreen } = useBridge();
   useSessionStream(isReady);
-  useViewedSession(isReady);
+  useReportedView(isReady);
   useFreshPullRequests(isReady);
   useShortcuts();
   useAppliedTheme(isReady);
@@ -79,7 +79,7 @@ export function MainWindow() {
         <main className={cn("min-w-0 flex-1 pr-2 pb-2", !isSidebarShown && "pl-2")}>
           <div
             ref={contentRef}
-            className="relative flex h-full overflow-hidden rounded-lg border border-border bg-background"
+            className="relative flex h-full overflow-hidden rounded-lg bg-background"
           >
             {!isPanelMaximized && (
               <section className="flex h-full min-w-0 flex-1 flex-col">

@@ -5,6 +5,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useRef } from "react";
 
 import { minoStore, useMino } from "@/shared/model/store";
+import { draggedImageUrl } from "../lib/draggedImage";
 import { documentOf, draftOf, readText } from "../lib/draftDocument";
 
 const IME_KEY_CODE = 229;
@@ -14,6 +15,7 @@ interface ComposerEditorOptions {
   placeholder: string;
   onKeyDown: (event: KeyboardEvent) => boolean;
   onPasteFiles: (files: File[]) => boolean;
+  onDropImage: (url: string) => boolean;
 }
 
 export function useComposerEditor(options: ComposerEditorOptions): { editor: Editor; isEmpty: boolean } {
@@ -50,6 +52,10 @@ export function useComposerEditor(options: ComposerEditorOptions): { editor: Edi
       handlePaste: (_view, event) => {
         const files = [...(event.clipboardData?.files ?? [])];
         return files.length > 0 && latest.current.onPasteFiles(files);
+      },
+      handleDrop: (_view, event) => {
+        const url = draggedImageUrl(event.dataTransfer);
+        return url !== null && latest.current.onDropImage(url);
       },
     },
     onUpdate: ({ editor: updated }) => {

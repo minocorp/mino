@@ -42,7 +42,7 @@ export function ReviewPacket({ item }: { item: InboxItem }) {
             className="group/comment flex items-start gap-2 rounded-md py-1.5 pr-1.5 pl-2 hover:bg-state-hover"
           >
             <div className="min-w-0 flex-1">
-              <div title={file} className="truncate font-mono text-2xs text-muted-foreground">
+              <div title={file} className="truncate font-mono text-xs text-muted-foreground">
                 {fileName(file)}:{line}
               </div>
               <div className="mt-0.5 break-words select-text">{text}</div>
@@ -58,7 +58,7 @@ export function ReviewPacket({ item }: { item: InboxItem }) {
           </div>
         ))}
       </div>
-      <div className="flex items-center justify-between py-2 pr-2.5 pl-3.5">
+      <div className="flex items-center justify-between py-2 pr-2 pl-3">
         <span className="text-muted-foreground">{formatCount(comments.length, "comment")}</span>
         <Button size="sm" data-testid="send-review-packet" onClick={() => void send()}>
           Send Review

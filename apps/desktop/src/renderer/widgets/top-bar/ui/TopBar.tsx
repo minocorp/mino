@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, MoreHorizontal, PanelLeft, PanelRight, Search } from "lucide-react";
+import { CircleAlert, MessageCircleQuestion, ChevronLeft, ChevronRight, MoreHorizontal, PanelLeft, PanelRight, Search } from "lucide-react";
 import { useState } from "react";
 import type { InboxItem } from "@mino/client";
 
@@ -107,6 +107,7 @@ function SessionTitleBar({ item, isPanelOpen }: { item: InboxItem; isPanelOpen: 
           </>
         )}
         <SessionTitle item={item} />
+        <StatusChip item={item} />
       </div>
       <div className="app-no-drag flex shrink-0 items-center gap-0.5">
         <DropdownMenu>
@@ -136,6 +137,22 @@ function SessionTitleBar({ item, isPanelOpen }: { item: InboxItem; isPanelOpen: 
   );
 }
 
+const CHIPS = {
+  question: { label: "Needs you", tone: "bg-warning/14", icon: MessageCircleQuestion, color: "text-warning" },
+  failed: { label: "Failed", tone: "bg-destructive/12", icon: CircleAlert, color: "text-destructive" },
+} as const;
+
+function StatusChip({ item: { isOffline, session } }: { item: InboxItem }) {
+  if (isOffline || session.status === "idle" || session.status === "working") return null;
+  const { label, tone, icon: Icon, color } = CHIPS[session.status];
+  return (
+    <span className={`ml-1.5 flex h-5 shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs font-semibold ${tone}`}>
+      <Icon className={`size-3 ${color}`} />
+      {label}
+    </span>
+  );
+}
+
 function SessionTitle({ item }: { item: InboxItem }) {
   const [isEditing, setIsEditing] = useState(false);
 
@@ -157,7 +174,7 @@ function SessionTitle({ item }: { item: InboxItem }) {
       title="Rename session"
       disabled={item.isOffline}
       onClick={() => setIsEditing(true)}
-      className="row h-6 min-w-0 px-1.5 font-medium disabled:opacity-100"
+      className="row h-6 min-w-0 px-1.5 text-sm font-semibold disabled:opacity-100"
     >
       <span className="truncate">{item.session.title}</span>
     </button>

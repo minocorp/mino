@@ -40,7 +40,7 @@ export function SessionList() {
         render={
           <div
             onContextMenuCapture={pickMenuItem}
-            className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-2"
+            className="no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pt-3"
           >
             {groups.length === 0 && <GroupHeader title="Sessions" actions={<SidebarActions />} />}
             {groups.map((group, index) => {
@@ -49,6 +49,8 @@ export function SessionList() {
                 <section key={group.key} className="flex flex-col gap-px">
                   <GroupHeader
                     title={group.label}
+                    count={group.items.length}
+                    tone={group.key === "needs_you" ? "warning" : undefined}
                     isCollapsed={isCollapsed}
                     onToggle={
                       group.isCollapsible ? () => minoStore.getState().toggleGroupCollapsed(group.key) : undefined

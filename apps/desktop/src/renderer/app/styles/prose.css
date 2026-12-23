@@ -8,29 +8,29 @@
 }
 
 .mino-prose p {
-  margin: 10px 0;
+  margin: 12px 0;
 }
 
 .mino-prose h1,
 .mino-prose h2,
 .mino-prose h3,
 .mino-prose h4 {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 600;
-  line-height: 22px;
-  margin: 20px 0 6px;
+  line-height: var(--text-base--line-height);
+  margin: 24px 0 8px;
 }
 
 .mino-prose h1 {
-  font-size: 18px;
-  line-height: 26px;
-  letter-spacing: -0.015em;
+  font-size: var(--text-xl);
+  line-height: var(--text-xl--line-height);
+  letter-spacing: var(--text-xl--letter-spacing);
 }
 
 .mino-prose h2 {
-  font-size: 16px;
-  line-height: 24px;
-  letter-spacing: -0.01em;
+  font-size: var(--text-lg);
+  line-height: var(--text-lg--line-height);
+  letter-spacing: var(--text-lg--letter-spacing);
 }
 
 .mino-prose :is(p, h1, h2, h3, h4, ul, ol, table, blockquote):first-child {
@@ -117,6 +117,37 @@
   vertical-align: top;
 }
 
+.mino-prose :is(th, td) {
+  overflow-wrap: break-word;
+}
+
+.mino-prose :is(th, td)[align="right"] {
+  text-align: right;
+}
+
+.mino-prose :is(th, td)[align="center"] {
+  text-align: center;
+}
+
+.mino-prose :is(th, td):last-child {
+  padding-right: 0;
+}
+
+.mino-prose div:has(> table) {
+  overflow-x: auto;
+}
+
+.mino-prose li:has(> input[type="checkbox"], > p > input[type="checkbox"]) {
+  margin-left: -20px;
+  list-style: none;
+}
+
+.mino-prose li input[type="checkbox"] {
+  margin: 0 6px 0 0;
+  vertical-align: -1px;
+  accent-color: var(--foreground);
+}
+
 .mino-prose th {
   padding-top: 0;
   font-size: var(--text-xs);
@@ -163,4 +194,8 @@
 .mino-code-wrap pre.shiki {
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.mino-prose :is(p, ul, ol, blockquote) {
+  max-width: 35em;
 }

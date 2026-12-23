@@ -103,6 +103,34 @@ test("answers a question and continues", async () => {
   await expect(page.getByTestId("question-dock")).toBeHidden();
 });
 
+async function recordNotifications(isFocused: boolean): Promise<() => Promise<string[]>> {
+  await launched.app.evaluate(({ BrowserWindow, Notification }, isFocused) => {
+    const shown: string[] = [];
+    Object.assign(globalThis, { shown });
+    const [win = null] = BrowserWindow.getAllWindows();
+    BrowserWindow.getFocusedWindow = () => (isFocused ? win : null);
+    Notification.prototype.show = function show() {
+      shown.push(this.body);
+    };
+  }, isFocused);
+  return () => launched.app.evaluate(() => (globalThis as unknown as { shown: string[] }).shown);
+}
+
+test("a notification carries the question itself", async () => {
+  const shown = await recordNotifications(false);
+  await startSession("ask");
+  const question = page.getByTestId("question-dock");
+  await expect.poll(shown).toHaveLength(1);
+  await expect(question).toContainText((await shown())[0] ?? "no notification");
+});
+
+test("nothing pops up for a session that is already in sight", async () => {
+  const shown = await recordNotifications(true);
+  await startSession("ask");
+  await expect(page.getByTestId("question-dock")).toBeVisible();
+  expect(await shown()).toEqual([]);
+});
+
 test("keeps working while agents run and shows what they reported", async () => {
   await startSession("delegate 2500");
   const agents = conversation().getByRole("button", { name: /^Agent/ });
@@ -284,7 +312,10 @@ test("shows a sent image in the conversation", async () => {
   writeFileSync(image, Buffer.from(RED_PIXEL, "base64"));
   await page.locator("input[type=file]").setInputFiles(image);
   await startSession("run");
-  await expect(conversation().getByRole("img", { name: "shot.png" })).toBeVisible();
+  const sent = conversation().getByRole("button", { name: "View shot.png" });
+  await expect(sent.locator("img")).toBeVisible();
+  await sent.click();
+  await expect(page.getByTestId("image-viewer").getByRole("img", { name: "shot.png" })).toBeVisible();
 });
 
 test("starts the daemon again when it dies", async () => {

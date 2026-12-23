@@ -11,7 +11,7 @@ export function CodeBlock({ lang, raw, html }: { lang: string; raw: string; html
   return (
     <div className="surface group/code relative overflow-hidden">
       <div className="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 rounded-lg bg-popover p-0.5 opacity-0 shadow-sm transition-opacity group-hover/code:opacity-100 focus-within:opacity-100">
-        {lang !== "text" && <span className="px-2 text-2xs font-medium text-muted-foreground">{lang}</span>}
+        {lang !== "text" && <span className="px-2 text-xs font-medium text-muted-foreground">{lang}</span>}
         <IconButton
           label={isWrapped ? "Scroll long lines" : "Wrap long lines"}
           size="icon-xs"

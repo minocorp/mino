@@ -13,7 +13,7 @@ export function AddProjectModal({ isOpen }: { isOpen: boolean }) {
   return (
     <Dialog open={isOpen} onOpenChange={(next) => !next && closeOverlay()}>
       <DialogContent data-testid="add-project-modal" className="gap-3 overflow-hidden p-0 sm:max-w-125">
-        <DialogHeader className="px-5 pt-4">
+        <DialogHeader className="px-4 pt-4">
           <DialogTitle>Add Project</DialogTitle>
         </DialogHeader>
         <AddProject />
@@ -38,7 +38,7 @@ function AddProject() {
 function HostFolders({ host }: { host: KnownHost | null }) {
   if (!host || isHostOffline(host.state)) {
     return (
-      <div className="px-5 pb-5">
+      <div className="px-4 pb-4">
         <OfflineNotice host={host} />
       </div>
     );

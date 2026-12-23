@@ -39,14 +39,14 @@ test("orders status groups by urgency and drops empty ones", () => {
   const items = inbox([session("idle"), session("asks", { status: "question" })]);
   expect(outline(groupSessions(items, options))).toEqual([
     ["Needs you", ["asks"]],
-    ["Sessions", ["idle"]],
+    ["Idle", ["idle"]],
   ]);
 });
 
 test("keeps an opened session in the group it was opened from", () => {
   const items = inbox([session("read")]);
   const held: HeldItem[] = [{ key: sessionKey("local", "read"), attention: "needs_you" }];
-  expect(outline(groupSessions(items, { ...options, held }))).toEqual([["Needs you", ["read"]]]);
+  expect(outline(groupSessions(items, { ...options, held }))).toEqual([["Finished", ["read"]]]);
 });
 
 test("moves an opened session once it starts working, unless it is being renamed", () => {
@@ -54,14 +54,14 @@ test("moves an opened session once it starts working, unless it is being renamed
   const place: HeldItem = { key: sessionKey("local", "busy"), attention: "idle" };
   expect(outline(groupSessions(items, { ...options, held: [place] }))).toEqual([["Working", ["busy"]]]);
   const held = [{ ...place, isRenaming: true }];
-  expect(outline(groupSessions(items, { ...options, held }))).toEqual([["Sessions", ["busy"]]]);
+  expect(outline(groupSessions(items, { ...options, held }))).toEqual([["Idle", ["busy"]]]);
 });
 
 test("lists archived sessions last and only on request", () => {
   const sessions = [session("old", { is_archived: true, is_unread: true }), session("new")];
-  expect(outline(groupSessions(inbox(sessions), options))).toEqual([["Sessions", ["new"]]]);
+  expect(outline(groupSessions(inbox(sessions), options))).toEqual([["Idle", ["new"]]]);
   expect(outline(groupSessions(inbox(sessions, true), options))).toEqual([
-    ["Sessions", ["new"]],
+    ["Idle", ["new"]],
     ["Archived", ["old"]],
   ]);
 });

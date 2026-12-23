@@ -13,20 +13,23 @@
   --text-xs: 12px;
   --text-xs--line-height: 16px;
   --text-sm: 13px;
-  --text-sm--line-height: 18px;
-  --text-base: 14px;
-  --text-base--line-height: 22px;
-  --text-lg: 15px;
-  --text-lg--line-height: 22px;
-  --text-lg--letter-spacing: -0.01em;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 26px;
+  --text-lg: 18px;
+  --text-lg--line-height: 26px;
+  --text-lg--letter-spacing: -0.012em;
+  --text-xl: 24px;
+  --text-xl--line-height: 32px;
+  --text-xl--letter-spacing: -0.02em;
 
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 10px;
-  --radius-xl: 14px;
-  --radius-2xl: 20px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
 
-  --shadow-sm: 0 0 0 0.5px var(--border), 0 1px 2px var(--shadow);
+  --shadow-sm: 0 0 0 1px var(--border), 0 1px 2px var(--shadow);
   --shadow-md: inset 0 1px 0 var(--highlight), 0 2px 6px -1px var(--shadow), 0 12px 28px -8px var(--shadow);
   --shadow-lg: inset 0 1px 0 var(--highlight), 0 8px 20px -6px var(--shadow), 0 32px 64px -16px var(--shadow);
 

@@ -3,6 +3,7 @@ import type { KnownHost } from "@mino/client";
 import type { MethodMap, MethodName } from "@mino/proto";
 
 import type { MachineStatus } from "../main/host-manager";
+import type { DownloadedImage } from "../main/images";
 import type { NotificationPreferences } from "../main/notifications";
 import type { UpdateState } from "../main/updates";
 
@@ -97,6 +98,12 @@ const minoApi = {
 
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke("mino:dialog:pick-folder"),
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
+  imageAsJpeg: async (file: File): Promise<Uint8Array<ArrayBuffer> | null> => {
+    const filePath = webUtils.getPathForFile(file);
+    return filePath ? ipcRenderer.invoke("mino:image:jpeg", filePath) : null;
+  },
+  downloadImage: (url: string): Promise<DownloadedImage> => ipcRenderer.invoke("mino:image:download", url),
+  openTailscale: (): Promise<void> => ipcRenderer.invoke("mino:tailscale:open"),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke("mino:shell:open-external", url),
   openLogFile: (): Promise<string> => ipcRenderer.invoke("mino:shell:open-log"),
   openInEditor: (editor: string, targetPath: string): Promise<void> =>
@@ -105,8 +112,10 @@ const minoApi = {
   setNotificationPreferences: (preferences: NotificationPreferences): Promise<void> =>
     ipcRenderer.invoke("mino:notifications:set", preferences),
 
-  setViewedSession: (target: { host: string; sessionId: string } | null): Promise<void> =>
-    ipcRenderer.invoke("mino:window:viewing", target),
+  setView: (view: {
+    session: { host: string; sessionId: string } | null;
+    isSidebarShown: boolean;
+  }): Promise<void> => ipcRenderer.invoke("mino:window:viewing", view),
 
   updateState: (): Promise<UpdateState> => ipcRenderer.invoke("mino:update:snapshot"),
   onUpdate: (listener: (state: UpdateState) => void): (() => void) => {

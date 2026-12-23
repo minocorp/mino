@@ -5,12 +5,14 @@ import type { CodeSpan } from "@/shared/lib/render/types";
 
 export function CodeLine({
   number,
+  sign,
   spans,
   className,
   changedClassName,
   onComment,
 }: {
   number: number | null;
+  sign?: string;
   spans: CodeSpan[];
   className?: string;
   changedClassName?: string;
@@ -28,12 +30,19 @@ export function CodeLine({
             data-testid={`comment-line-${number}`}
             aria-label={`Comment on line ${number}`}
             onClick={onComment}
-            className="absolute top-0.5 right-2.5 flex size-4 cursor-pointer items-center justify-center rounded-sm bg-primary text-primary-foreground opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100"
+            className="pointer-events-none absolute inset-0 flex cursor-pointer items-center justify-end pr-2 opacity-0 group-hover/line:pointer-events-auto group-hover/line:opacity-100 focus-visible:opacity-100"
           >
-            <Plus className="size-3" />
+            <span className="flex size-4 items-center justify-center rounded-sm bg-primary text-primary-foreground">
+              <Plus className="size-3" />
+            </span>
           </button>
         )}
       </div>
+      {sign !== undefined && (
+        <span aria-hidden className="w-4 shrink-0 text-muted-foreground select-none">
+          {sign}
+        </span>
+      )}
       <div className="pr-3">
         {spans.map((span, index) => (
           <span key={index} style={{ color: span.color }} className={cn(span.changed && changedClassName)}>

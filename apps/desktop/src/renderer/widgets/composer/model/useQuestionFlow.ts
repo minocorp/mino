@@ -19,6 +19,7 @@ export interface QuestionFlow {
   picks: string[];
   goBack: () => void;
   togglePick: (label: string) => void;
+  setPicks: (labels: string[]) => void;
   submit: (answer: string, picked?: string[]) => Promise<void>;
 }
 
@@ -52,6 +53,10 @@ export function useQuestionFlow(target: ComposerTarget): QuestionFlow | null {
     setSaved({ ...progress, picks: { ...progress.picks, [step]: next } });
   };
 
+  const setPicks = (labels: string[]) => {
+    setSaved({ ...progress, picks: { ...progress.picks, [step]: labels } });
+  };
+
   const submit = async (answer: string, picked = picks) => {
     const answers = [...progress.answers, answer];
     const isLast = answers.length === questions.length;
@@ -72,6 +77,7 @@ export function useQuestionFlow(target: ComposerTarget): QuestionFlow | null {
     picks,
     goBack: () => setSaved({ ...progress, answers: progress.answers.slice(0, step - 1) }),
     togglePick,
+    setPicks,
     submit,
   };
 }

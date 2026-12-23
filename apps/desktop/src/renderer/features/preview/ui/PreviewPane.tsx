@@ -79,11 +79,11 @@ export function PreviewPane({
         >
           {viewport === "desktop" ? <Smartphone /> : <Monitor />}
         </IconButton>
-        <IconButton label="Developer tools" size="icon-xs" onClick={() => void preview.toggleDevTools(tabId)}>
+        <IconButton label="Developer Tools" size="icon-xs" onClick={() => void preview.toggleDevTools(tabId)}>
           <Code />
         </IconButton>
         <IconButton
-          label="Attach screenshot to message"
+          label="Attach Screenshot to Message"
           size="icon-xs"
           data-testid="btn-preview-screenshot"
           onClick={() => void attachScreenshot()}

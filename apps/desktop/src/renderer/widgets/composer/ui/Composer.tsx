@@ -1,23 +1,32 @@
 import { EditorContent } from "@tiptap/react";
-import { type CSSProperties, type DragEvent, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 
-import { attachFiles, removeAttachment, useAttachments } from "@/entities/draft";
+import {
+  attachFiles,
+  attachImageFromWeb,
+  removeAttachment,
+  retryAttachment,
+  useAttachments,
+} from "@/entities/draft";
 import { focusedTitleField } from "@/entities/session";
 import { stopSession } from "@/features/stop-session";
-import { showError } from "@/shared/lib/toast";
+import { showError, showToast } from "@/shared/lib/toast";
 import { minoStore } from "@/shared/model/store";
 import { type Delivery, sendMessage } from "../api/sendMessage";
 import { readText } from "../lib/draftDocument";
+import { namePastedFiles } from "../lib/pastedFiles";
 import { focusEnd } from "../model/focusEnd";
 import { attachmentKeyOf, composerKeyOf, type ComposerTarget, projectIdOf } from "../model/target";
 import { useAgentChoice } from "../model/useAgentChoice";
 import { useComposerEditor } from "../model/useComposerEditor";
+import { useFileDrop } from "../model/useFileDrop";
 import { composeAnswer, type QuestionFlow, useQuestionFlow } from "../model/useQuestionFlow";
 import { useSuggestions } from "../model/useSuggestions";
 import { useTypeAnywhere } from "../model/useTypeAnywhere";
 import { AddMenu } from "./AddMenu";
 import { AgentNotice } from "./AgentNotice";
 import { AttachmentStrip } from "./AttachmentStrip";
+import { DropHint } from "./DropHint";
 import { ModelPicker } from "./ModelPicker";
 import { QuestionDock } from "./QuestionDock";
 import { QueuedMessages } from "./QueuedMessages";
@@ -57,7 +66,12 @@ export function Composer({ target }: { target: ComposerTarget }) {
       return true;
     },
     onPasteFiles: (files) => {
-      if (!isAnswering) addFiles(files);
+      const names = attachments.map(({ name }) => name);
+      if (!isAnswering) addFiles(namePastedFiles(files, names));
+      return !isAnswering;
+    },
+    onDropImage: (url) => {
+      if (!isAnswering) void attachImageFromWeb(host, attachmentKey, url);
       return !isAnswering;
     },
   });
@@ -87,7 +101,6 @@ export function Composer({ target }: { target: ComposerTarget }) {
   };
 
   const submit = async (delivery: Delivery) => {
-    if (canStop) stop();
     if (!canSend) return;
     const text = readText(editor).trim();
     if (flow) {
@@ -107,11 +120,21 @@ export function Composer({ target }: { target: ComposerTarget }) {
 
   const pickDigit = (digit: number): boolean => {
     const option = flow?.question.options[digit - 1];
-    if (option) pickOption(option.label);
-    return option !== undefined;
+    if (!flow || !option || isSending) return false;
+    if (flow.question.is_multiple) flow.togglePick(option.label);
+    else flow.setPicks([option.label]);
+    return true;
   };
 
-  useTypeAnywhere(editor, pickDigit);
+  useTypeAnywhere(editor, {
+    pickDigit,
+    unpickDigit: () => flow && !flow.question.is_multiple && flow.setPicks([]),
+    confirm: () => {
+      if (!flow?.picks.length || !canSend) return false;
+      void submit("queue");
+      return true;
+    },
+  });
 
   useEffect(() => {
     if (isAnswering) return;
@@ -121,13 +144,14 @@ export function Composer({ target }: { target: ComposerTarget }) {
     return () => cancelAnimationFrame(frame);
   }, [editor, isAnswering]);
 
-  const handleDrop = (event: DragEvent) => {
-    event.preventDefault();
-    if (!isAnswering) addFiles([...event.dataTransfer.files]);
-  };
+  const drag = useFileDrop(!isAnswering, ({ files, folderCount }) => {
+    if (files.length > 0) addFiles(files);
+    if (folderCount > 0) showToast({ title: "Folders can’t be attached", detail: "Type @ to mention files instead." });
+    focusEnd(editor);
+  });
 
   return (
-    <div className="relative z-10 w-full" onDragOver={(event) => event.preventDefault()} onDrop={handleDrop}>
+    <div className="relative z-10 w-full">
       <SuggestionList
         editor={editor}
         items={suggestions.items}
@@ -137,11 +161,17 @@ export function Composer({ target }: { target: ComposerTarget }) {
       />
       {missing && <AgentNotice catalogs={missing.catalogs} onCheck={missing.check} />}
       {session && <QueuedMessages host={host} session={session} />}
-      <div className="surface-raised" style={target.kind === "new" ? NEW_SESSION_STYLE : undefined}>
+      <div className="surface-raised relative" style={target.kind === "new" ? NEW_SESSION_STYLE : undefined}>
+        {drag && <DropHint drag={drag} canDrop={!isAnswering} />}
         {flow && <QuestionDock flow={flow} onPick={pickOption} />}
-        <AttachmentStrip attachments={attachments} onRemove={(id) => removeAttachment(attachmentKey, id)} />
-        <EditorContent editor={editor} className="px-4 pt-3.5" />
-        <div className="@container flex items-center p-2.5">
+        <AttachmentStrip
+          host={host}
+          attachments={attachments}
+          onRemove={(id) => removeAttachment(attachmentKey, id)}
+          onRetry={(attachment) => void retryAttachment(host, attachmentKey, attachment)}
+        />
+        <EditorContent editor={editor} className="px-4 pt-3" />
+        <div className="@container flex items-center p-2">
           {isAnswering ? (
             <AnswerHint optionCount={flow.question.options.length} />
           ) : (
@@ -182,7 +212,7 @@ function AnswerHint({ optionCount }: { optionCount: number }) {
   if (optionCount === 0) return null;
   return (
     <span className="pl-1.5 text-xs text-muted-foreground">
-      {optionCount === 1 ? "Press 1" : `Press 1–${optionCount}`} or type your own
+      {optionCount === 1 ? "Press 1" : `Press 1–${optionCount}`}, then Return, or type your own
     </span>
   );
 }

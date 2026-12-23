@@ -23,6 +23,9 @@ import {
   MOCK_FILES,
 } from "./fixtures";
 
+const MOCK_IMAGE =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
 export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: number, turns: number) => void } {
   let hosts = createMockHosts();
 
@@ -383,8 +386,10 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
           return null as MethodMap[M]["output"];
         case "uploads/add": {
           const p = params as MethodMap["uploads/add"]["params"];
-          return { id: `up-${Date.now()}`, name: p.name, media_type: p.media_type } as MethodMap[M]["output"];
+          return { id: crypto.randomUUID(), name: p.name, media_type: p.media_type } as MethodMap[M]["output"];
         }
+        case "uploads/read":
+          return MOCK_IMAGE as MethodMap[M]["output"];
         case "settings/update": {
           const p = params as MethodMap["settings/update"]["params"];
           if (p.keep_awake !== undefined && p.keep_awake !== null) mockSettings.keep_awake = p.keep_awake;
@@ -427,11 +432,16 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
 
     pathForFile: (file) => `/Users/mino/${file.name}`,
     pickFolder: async () => "/Users/mino/workspace/minocorp/mino",
+    imageAsJpeg: async () => null,
+    downloadImage: async () => {
+      throw new Error("Not available in the mock.");
+    },
+    openTailscale: async () => {},
     openExternal: async () => {},
     openLogFile: async () => "",
     openInEditor: async () => {},
     setNotificationPreferences: async () => {},
-    setViewedSession: async () => {},
+    setView: async () => {},
     updateState: async () => ({ kind: "current" }),
     onUpdate: () => () => {},
     checkForUpdates: async () => {},
@@ -448,8 +458,7 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
       setBounds: async () => {},
       hide: async () => {},
       close: async () => {},
-      screenshot: async () =>
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      screenshot: async () => MOCK_IMAGE,
       toggleDevTools: async () => {},
     },
     diagnostics: async (): Promise<DiagnosticsInfo> => ({

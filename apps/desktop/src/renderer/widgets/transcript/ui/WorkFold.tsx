@@ -19,7 +19,7 @@ export function WorkFold({ work }: { work: Extract<OutlineRow, { kind: "work" }>
       isOpen={isAlwaysOpen || openKeys.has(key)}
       onToggle={() => toggle(key)}
     >
-      <div className="mt-2.5 flex flex-col gap-3 border-l border-border pl-4">
+      <div className="mt-2 flex flex-col gap-3 border-l border-border pl-4">
         {work.blocks.map((block) => (
           <WorkBlockView key={block.id} block={block} isOnly={work.blocks.length === 1} />
         ))}

@@ -8,38 +8,47 @@ export interface PendingAttachment {
   name: string;
   previewUrl: string | null;
   uploaded: Attachment | null;
+  uploadedAtMs?: number;
+  file?: File;
+  error?: string;
 }
 
-const useAttachmentStore = create<Record<string, PendingAttachment[]>>(() => ({}));
+export type AttachmentsByKey = Record<string, PendingAttachment[]>;
+
+export const attachmentStore = create<AttachmentsByKey>(() => ({}));
 
 function update(key: string, change: (attachments: PendingAttachment[]) => PendingAttachment[]): void {
-  useAttachmentStore.setState((byKey) => ({ [key]: change(byKey[key] ?? NO_ATTACHMENTS) }));
+  attachmentStore.setState((byKey) => ({ [key]: change(byKey[key] ?? NO_ATTACHMENTS) }));
 }
 
-function releasePreview({ previewUrl }: PendingAttachment): void {
+export function releasePreview({ previewUrl }: PendingAttachment): void {
   if (previewUrl) URL.revokeObjectURL(previewUrl);
 }
 
 export function useAttachments(key: string): PendingAttachment[] {
-  return useAttachmentStore((byKey) => byKey[key] ?? NO_ATTACHMENTS);
+  return attachmentStore((byKey) => byKey[key] ?? NO_ATTACHMENTS);
 }
 
 export function getAttachments(key: string): PendingAttachment[] {
-  return useAttachmentStore.getState()[key] ?? NO_ATTACHMENTS;
+  return attachmentStore.getState()[key] ?? NO_ATTACHMENTS;
 }
 
-export function addPendingAttachment(key: string, attachment: PendingAttachment): void {
-  update(key, (attachments) => [...attachments, attachment]);
+export function addPendingAttachments(key: string, added: PendingAttachment[]): void {
+  update(key, (attachments) => [...attachments, ...added]);
 }
 
-export function completeAttachment(key: string, id: string, uploaded: Attachment): void {
+export function changeAttachment(key: string, id: string, change: Partial<PendingAttachment>): void {
   update(key, (attachments) =>
-    attachments.map((attachment) => (attachment.id === id ? { ...attachment, uploaded } : attachment)),
+    attachments.map((attachment) => (attachment.id === id ? { ...attachment, ...change } : attachment)),
   );
 }
 
+export function uploadedAttachment(uploaded: Attachment, uploadedAtMs: number): PendingAttachment {
+  return { id: uploaded.id, name: uploaded.name, previewUrl: null, uploaded, uploadedAtMs };
+}
+
 export function restoreAttachments(key: string, returned: Attachment[]): void {
-  const restored = returned.map((uploaded) => ({ id: uploaded.id, name: uploaded.name, previewUrl: null, uploaded }));
+  const restored = returned.map((uploaded) => uploadedAttachment(uploaded, Date.now()));
   update(key, (attachments) => [...restored, ...attachments]);
 }
 

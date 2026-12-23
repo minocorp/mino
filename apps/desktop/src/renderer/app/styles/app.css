@@ -5,3 +5,14 @@
 @import "./utilities.css";
 @import "./prose.css";
 @import "./editor.css";
+
+[data-theme$="-hc"] :is(.surface, main > div, [data-testid="question-dock"] .row, [data-slot="button"].bg-secondary) {
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin {
+    animation-duration: 6s;
+  }
+}

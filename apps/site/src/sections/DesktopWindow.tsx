@@ -13,9 +13,10 @@ import css from "./DesktopWindow.module.css";
 import { Transcript } from "./Transcript";
 
 const GROUPS: { title: string; tones: Tone[] }[] = [
-  { title: "Needs you", tones: ["question", "unread"] },
+  { title: "Needs you", tones: ["question"] },
   { title: "Working", tones: ["working"] },
-  { title: "Sessions", tones: ["calm"] },
+  { title: "Finished", tones: ["unread"] },
+  { title: "Idle", tones: ["calm"] },
 ];
 
 export function DesktopWindow({ shownId, onClose }: { shownId: Signal<string | null>; onClose: () => void }) {

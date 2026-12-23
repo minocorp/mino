@@ -27,6 +27,7 @@ import {
   spawnLocalDaemon,
 } from "./daemon-transport";
 import { isDaemonIdle, isOlderDaemon } from "./daemon-update";
+import { type NotificationReason, reasonToNotify } from "./notifications";
 
 export const LOCAL_HOST_ID = "local";
 const DAEMON_WAIT_ATTEMPTS = 25;
@@ -69,7 +70,7 @@ export interface MachineStatus {
 export interface HostNotificationEvent {
   host: string;
   session: Session;
-  reason: "question" | "failed" | "finished";
+  reason: NotificationReason;
 }
 
 export class HostManager {
@@ -477,13 +478,8 @@ export class HostManager {
     for (const session of next) {
       const prev = prevById.get(session.id);
       if (!prev) continue;
-      if (prev.status !== "question" && session.status === "question") {
-        this.emitNotification({ host: hostId, session, reason: "question" });
-      } else if (prev.status !== "failed" && session.status === "failed") {
-        this.emitNotification({ host: hostId, session, reason: "failed" });
-      } else if (prev.status === "working" && session.status === "idle") {
-        this.emitNotification({ host: hostId, session, reason: "finished" });
-      }
+      const reason = reasonToNotify(prev, session);
+      if (reason) this.emitNotification({ host: hostId, session, reason });
     }
   }
 

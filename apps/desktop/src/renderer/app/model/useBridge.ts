@@ -42,15 +42,15 @@ export function useBridge(): { isReady: boolean; isFullscreen: boolean } {
   return { isReady, isFullscreen };
 }
 
-export function useViewedSession(isReady: boolean): void {
+export function useReportedView(isReady: boolean): void {
   const route = useMino((s) => s.route);
+  const isSidebarShown = useMino((s) => s.sidebarShown);
 
   useEffect(() => {
     if (!isReady) return;
-    void bridgeSync().setViewedSession(
-      route.kind === "session" ? { host: route.host, sessionId: route.sessionId } : null,
-    );
-  }, [isReady, route]);
+    const session = route.kind === "session" ? { host: route.host, sessionId: route.sessionId } : null;
+    void bridgeSync().setView({ session, isSidebarShown });
+  }, [isReady, route, isSidebarShown]);
 }
 
 export function useFreshPullRequests(isReady: boolean): void {

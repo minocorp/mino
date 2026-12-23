@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import type { MachineSettings } from "@mino/proto";
 
 import { bridgeSync, rpc } from "@/shared/api/bridge";
+import { errorMessage } from "@/shared/lib/errors";
 import { showError } from "@/shared/lib/toast";
 import { useMino } from "@/shared/model/store";
+import { describeServingError, type ServingError } from "../lib/servingError";
 
 type Machine = Awaited<ReturnType<ReturnType<typeof bridgeSync>["machineStatus"]>>;
 
@@ -11,6 +13,7 @@ export function useLocalMachine() {
   const hosts = useMino((s) => s.hosts);
   const [machine, setMachine] = useState<Machine | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [servingError, setServingError] = useState<ServingError | null>(null);
 
   const refresh = useCallback(async () => setMachine(await bridgeSync().machineStatus("local")), []);
 
@@ -41,10 +44,18 @@ export function useLocalMachine() {
     isServing,
     startDaemon: () => run(() => bridgeSync().startLocalDaemon()),
     restartDaemon: () => run(() => bridgeSync().restartLocalDaemon()),
+    servingError,
     toggleServing: () =>
-      run(() =>
-        isServing ? rpc("local", "tailscale/disable", null) : rpc("local", "tailscale/enable", { owners: null }),
-      ),
+      run(async () => {
+        setServingError(null);
+        try {
+          await (isServing
+            ? rpc("local", "tailscale/disable", null)
+            : rpc("local", "tailscale/enable", { owners: null }));
+        } catch (error) {
+          setServingError(describeServingError(errorMessage(error)));
+        }
+      }),
     updateSettings: (patch: Partial<MachineSettings>) => run(() => rpc("local", "settings/update", patch)),
   };
 }
