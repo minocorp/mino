@@ -16,6 +16,7 @@ import type { MethodMap, MethodName } from "@mino/proto";
 
 import { openInEditor } from "./editors";
 import { HostManager } from "./host-manager";
+import { downloadImage, imageAsJpeg } from "./images";
 import { keepOnApp, openWebLink } from "./links";
 import { installAppMenu } from "./menu";
 import { DEFAULT_NOTIFICATIONS, type NotificationPreferences } from "./notifications";
@@ -219,6 +220,9 @@ function registerIpc(): void {
   ipcMain.handle("mino:shell:open-external", (_e, target: string) => openWebLink(target));
   ipcMain.handle("mino:shell:open-log", () => shell.openPath(hostManager.paths.logFile));
   ipcMain.handle("mino:shell:open-editor", (_e, editor: string, target: string) => openInEditor(editor, target));
+
+  ipcMain.handle("mino:image:jpeg", (_e, file: string) => imageAsJpeg(file));
+  ipcMain.handle("mino:image:download", (_e, url: string) => downloadImage(url));
 
   ipcMain.handle("mino:notifications:set", (_e, preferences: NotificationPreferences) => {
     notificationPreferences = preferences;

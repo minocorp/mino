@@ -312,7 +312,10 @@ test("shows a sent image in the conversation", async () => {
   writeFileSync(image, Buffer.from(RED_PIXEL, "base64"));
   await page.locator("input[type=file]").setInputFiles(image);
   await startSession("run");
-  await expect(conversation().getByRole("img", { name: "shot.png" })).toBeVisible();
+  const sent = conversation().getByRole("button", { name: "View shot.png" });
+  await expect(sent.locator("img")).toBeVisible();
+  await sent.click();
+  await expect(page.getByTestId("image-viewer").getByRole("img", { name: "shot.png" })).toBeVisible();
 });
 
 test("starts the daemon again when it dies", async () => {
