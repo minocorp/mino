@@ -19,6 +19,7 @@ mino stop
 mino daemon install     # start the daemon at login
 mino tailscale enable   # let your other devices on the tailnet connect
 mino hosts              # list your machines running mino
+mino --host mac         # open the TUI of another machine by its Tailscale name or IP
 ```
 
 ## Development

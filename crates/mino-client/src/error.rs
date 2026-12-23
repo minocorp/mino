@@ -7,6 +7,8 @@ pub enum Error {
     Unreachable(io::Error),
     UntrustedServer,
     InvalidEndpoint(String),
+    InvalidAddress(String),
+    UnknownName(String),
     Io(io::Error),
     Rpc(RpcError),
     InvalidOutput(serde_json::Error),
@@ -27,6 +29,15 @@ impl fmt::Display for Error {
                     f,
                     "invalid endpoint {text:?}, expected \"local\" or an ip address"
                 )
+            }
+            Self::InvalidAddress(text) => {
+                write!(
+                    f,
+                    "invalid address {text:?}, expected a tailscale name or ip address"
+                )
+            }
+            Self::UnknownName(name) => {
+                write!(f, "failed to find {name:?} on the tailnet")
             }
             Self::Io(err) => write!(f, "connection failed: {err}"),
             Self::Rpc(err) => write!(f, "daemon error: {err}"),

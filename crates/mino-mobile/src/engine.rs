@@ -1,5 +1,4 @@
 use std::future::Future;
-use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -123,13 +122,9 @@ impl Core {
     }
 
     pub async fn add_computer(&self, address: String) -> Result<String, CoreError> {
-        let address: IpAddr = address
-            .trim()
-            .parse()
-            .map_err(|_| CoreError::InvalidAddress)?;
         let hosts = Arc::clone(&self.hosts);
         run(self.runtime.handle(), async move {
-            Ok(hosts.add(address).await?.id)
+            Ok(hosts.add(&address).await?.id)
         })
         .await
     }
