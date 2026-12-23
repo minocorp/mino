@@ -7,9 +7,10 @@ import { SessionMenuItems } from "@/features/session/SessionMenuItems";
 import { useActiveItem } from "@/state/activeItem";
 import { minoStore, useMino } from "@/state/store";
 import { GroupHeader } from "./GroupHeader";
-import { attentionOfItem, groupSessions, type HeldItem } from "./groupSessions";
+import { groupSessions } from "./groupSessions";
 import { SessionRow } from "./SessionRow";
 import { SidebarActions } from "./SidebarActions";
+import { useHeldItems } from "./useHeldItems";
 
 export function SessionList() {
   const hosts = useMino((s) => s.hosts);
@@ -18,7 +19,6 @@ export function SessionList() {
   const showArchived = useMino((s) => s.showArchived);
   const collapsedGroups = useMino((s) => s.collapsedGroups);
   const activeItem = useActiveItem();
-  const [held, setHeld] = useState<HeldItem | null>(null);
   const [menuItem, setMenuItem] = useState<InboxItem | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -26,12 +26,16 @@ export function SessionList() {
     () => buildInbox(hosts, showArchived).flatMap((section) => section.items),
     [hosts, showArchived],
   );
+  const { held, hold } = useHeldItems(items);
   const groups = useMemo(() => groupSessions(items, { groupBy, sortBy, held }), [items, groupBy, sortBy, held]);
 
-  const open = useCallback((item: InboxItem) => {
-    setHeld({ key: keyOf(item), attention: attentionOfItem(item) });
-    openSession(item);
-  }, []);
+  const open = useCallback(
+    (item: InboxItem) => {
+      hold(item);
+      openSession(item);
+    },
+    [hold],
+  );
 
   const pickMenuItem = (event: MouseEvent) => {
     const row = (event.target as Element).closest<HTMLElement>("[data-session-key]");
