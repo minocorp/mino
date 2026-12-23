@@ -66,6 +66,51 @@ function writeFiles(count) {
   }
 }
 
+function changeTasks(ids) {
+  const tasks = ids.map((task_id) => ({ task_id, task_type: "local_agent" }));
+  send({ type: "system", subtype: "background_tasks_changed", tasks });
+}
+
+function startSubagent(description) {
+  const agent = { id: randomUUID().slice(0, 8), tool: randomUUID() };
+  const inside = (block) =>
+    send({ type: "assistant", uuid: randomUUID(), parent_tool_use_id: agent.tool, message: { content: [block] } });
+  const prompt = `${description} and report back.`;
+  const input = { description, prompt, subagent_type: "Explore", run_in_background: true };
+  assistant({ type: "tool_use", id: agent.tool, name: "Agent", input });
+  send({
+    type: "system",
+    subtype: "task_started",
+    task_id: agent.id,
+    tool_use_id: agent.tool,
+    task_type: "local_agent",
+    description,
+    subagent_type: "Explore",
+    prompt,
+  });
+  inside({ type: "tool_use", id: randomUUID(), name: "Bash", input: { command: `check ${description}` } });
+  return { ...agent, inside };
+}
+
+async function delegate(ms) {
+  const agents = ["Audit prices", "Audit stock"].map(startSubagent);
+  changeTasks(agents.map(({ id }) => id));
+  interrupt = () => changeTasks([]);
+  await say("Launched both.");
+  if (ms > 0) setTimeout(() => finishSubagents(agents), ms);
+}
+
+async function finishSubagents(agents) {
+  for (const { id, inside } of agents) {
+    inside({ type: "text", text: `Report of ${id}` });
+    send({ type: "system", subtype: "task_notification", task_id: id, status: "completed", summary: "done" });
+  }
+  changeTasks([]);
+  send({ type: "system", subtype: "init" });
+  await say("Both agents are back.");
+  send({ type: "result", subtype: "success", is_error: false, result: "ok" });
+}
+
 function longReply(sections) {
   return Array.from(
     { length: sections },
@@ -85,11 +130,12 @@ async function ask() {
 }
 
 async function perform(text) {
-  const [, command, count] = /^(write|long|ask|wait|run)\s*(\d*)/.exec(text) ?? [];
+  const [, command, count] = /^(write|long|ask|wait|run|delegate)\s*(\d*)/.exec(text) ?? [];
   if (command === "write") writeFiles(Number(count));
   if (command === "run") useTool("Bash", { command: "ls" }, "README.md\nsrc", {});
   if (command === "long") return say(longReply(Number(count)));
   if (command === "ask") return ask();
+  if (command === "delegate") return delegate(Number(count));
   if (command === "wait") {
     const { promise, resolve } = Promise.withResolvers();
     interrupt = resolve;
@@ -125,8 +171,8 @@ function control({ request_id, request }) {
       return reply(request_id, {});
     }
     case "interrupt":
-      reply(request_id, {});
-      return interrupt?.();
+      interrupt?.();
+      return reply(request_id, {});
     default:
       return reply(request_id, {});
   }

@@ -84,6 +84,10 @@ private struct Destination: View {
                     .id(ref)
                     .navigationTransition(.zoom(sourceID: ref, in: space))
             }
+        case .subagent(let id, let name):
+            if let session = navigation.session {
+                SubagentView(ref: session.ref, subagent: id, name: name)
+            }
         case .review(let scope):
             if let session = navigation.session {
                 ReviewView(session: session, scope: scope)

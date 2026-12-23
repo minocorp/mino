@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use mino_proto::{
     Attachment, ChangeTotals, Draft, Entry, EntryBody, FileChange, History, Latest, Outcome,
-    Question, SessionStatus, Step, StepStatus, TranscriptEvent, Turn, TurnEnd,
+    Question, SessionStatus, Step, StepStatus, Subagent, TranscriptEvent, Turn, TurnEnd,
 };
 
 use crate::daemon::agent::{Answer, Output};
@@ -174,6 +174,22 @@ impl Conversation {
         }
     }
 
+    pub fn whole(&self) -> TranscriptEvent {
+        TranscriptEvent::Snapshot {
+            entries: self
+                .entries
+                .iter()
+                .map(|record| record.entry.clone())
+                .collect(),
+            turns: self
+                .turns
+                .iter()
+                .map(|record| record.turn.clone())
+                .collect(),
+            has_earlier: false,
+        }
+    }
+
     pub fn history(&self, before: u64) -> History {
         let turns: Vec<&TurnRecord> = self
             .turns
@@ -322,9 +338,48 @@ impl Conversation {
             Output::Anchored { at } => self.anchor(at),
             Output::Started { .. }
             | Output::Titled { .. }
+            | Output::Delegated { .. }
+            | Output::Inside { .. }
+            | Output::Returned { .. }
             | Output::Finished { .. }
             | Output::Exited { .. } => {}
         }
+    }
+
+    pub fn settle(&mut self, output: Output) {
+        let is_known = match &output {
+            Output::Stepped { item, .. } => self.knows(item),
+            _ => false,
+        };
+        if is_known {
+            self.apply(output);
+        }
+    }
+
+    pub fn knows(&self, item: &str) -> bool {
+        self.position_of_item(item).is_some()
+    }
+
+    pub fn amend_subagent(&mut self, id: &str, change: impl Fn(&mut Step, &mut Subagent)) -> bool {
+        let position = self.entries.iter().rposition(|record| {
+            matches!(&record.entry.body, EntryBody::Step { step }
+                if step.subagent.as_ref().is_some_and(|subagent| subagent.id == id))
+        });
+        let Some(position) = position else {
+            return false;
+        };
+        let EntryBody::Step { step } = &mut self.entries[position].entry.body else {
+            return false;
+        };
+        let before = step.clone();
+        if let Some(mut subagent) = step.subagent.take() {
+            change(step, &mut subagent);
+            step.subagent = Some(subagent);
+        }
+        if *step != before {
+            self.publish(position);
+        }
+        true
     }
 
     pub fn answer(&mut self, entry: u64, given: Vec<String>) -> Option<Answer> {
@@ -358,7 +413,7 @@ impl Conversation {
         let unsaved = std::mem::take(&mut self.unsaved);
         for position in 0..self.entries.len() {
             let entry = &mut self.entries[position].entry;
-            if close(entry, status) || unsaved.contains(&entry.id) {
+            if close(entry, status, ended.at_ms) || unsaved.contains(&entry.id) {
                 self.publish(position);
             }
         }
@@ -683,10 +738,14 @@ fn is_unread(record: &EntryRecord) -> bool {
     matches!(record.entry.body, EntryBody::Message { is_read: false, .. })
 }
 
-fn close(entry: &mut Entry, final_status: StepStatus) -> bool {
+fn close(entry: &mut Entry, final_status: StepStatus, at_ms: u64) -> bool {
     match &mut entry.body {
         EntryBody::Step { step } if step.status == StepStatus::Running => {
             step.status = final_status;
+            if let Some(subagent) = &mut step.subagent {
+                subagent.ended_at_ms = Some(at_ms);
+                subagent.doing = None;
+            }
             true
         }
         EntryBody::Question { is_open, .. } => std::mem::take(is_open),
@@ -764,6 +823,7 @@ mod tests {
                 status: StepStatus::Running,
                 added: 0,
                 removed: 0,
+                subagent: None,
             },
             detail: "$ make".into(),
         }

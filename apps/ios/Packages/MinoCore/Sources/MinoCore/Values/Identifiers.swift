@@ -14,6 +14,14 @@ public struct SessionID: Hashable, Sendable {
     }
 }
 
+public struct SubagentID: Hashable, Sendable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
 public struct TerminalID: Hashable, Sendable {
     public let rawValue: String
 
@@ -77,7 +85,8 @@ extension Row: Identifiable {
         switch self {
         case .message(let message, _):
             message.id
-        case .text(let id, _), .steps(let id, _), .asked(let id, _), .work(let id, _, _):
+        case .text(let id, _), .steps(let id, _), .agents(let id, _), .asked(let id, _),
+            .work(let id, _, _):
             id
         }
     }
@@ -86,7 +95,7 @@ extension Row: Identifiable {
 extension WorkBlock: Identifiable {
     public var id: UInt64 {
         switch self {
-        case .text(let id, _), .steps(let id, _):
+        case .text(let id, _), .steps(let id, _), .agents(let id, _):
             id
         }
     }

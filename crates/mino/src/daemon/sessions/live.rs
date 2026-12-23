@@ -18,6 +18,7 @@ use crate::daemon::git::{Restore, Snapshots};
 use crate::daemon::sessions::Shared;
 use crate::daemon::sessions::conversation::{Conversation, Ended, Reading};
 use crate::daemon::sessions::store::{Store, Summary};
+use crate::daemon::sessions::subagents::Subagents;
 use crate::daemon::unix_now_ms;
 
 const EVENTS_CAPACITY: usize = 1024;
@@ -37,6 +38,7 @@ struct State {
     summary: Summary,
     saved: Option<Summary>,
     conversation: Conversation,
+    subagents: Subagents,
     process: Option<Process>,
     is_deleted: bool,
 }
@@ -88,6 +90,7 @@ impl LiveSession {
                 summary,
                 saved: None,
                 conversation,
+                subagents: Subagents::default(),
                 process: None,
                 is_deleted: false,
             }),
@@ -99,6 +102,15 @@ impl LiveSession {
     pub async fn subscribe(&self) -> (TranscriptEvent, broadcast::Receiver<TranscriptEvent>) {
         let state = self.state.lock().await;
         (state.conversation.snapshot(), self.events.subscribe())
+    }
+
+    pub async fn subscribe_subagent(
+        &self,
+        id: &str,
+    ) -> Result<(TranscriptEvent, broadcast::Receiver<TranscriptEvent>)> {
+        let mut state = self.state.lock().await;
+        self.load_subagent(&mut state, id).await?;
+        state.subagents.subscribe(id).context("unknown subagent")
     }
 
     pub async fn history(&self, before: u64) -> History {
@@ -324,10 +336,16 @@ impl LiveSession {
         self.publish(&mut state).await;
     }
 
-    pub async fn step(&self, entry: u64) -> Result<String> {
-        let state = self.state.lock().await;
-        let detail = state.conversation.detail(entry).context("unknown step")?;
-        Ok(detail.to_owned())
+    pub async fn step(&self, subagent: Option<&str>, entry: u64) -> Result<String> {
+        let mut state = self.state.lock().await;
+        let detail = match subagent {
+            Some(id) => {
+                self.load_subagent(&mut state, id).await?;
+                state.subagents.detail(id, entry)
+            }
+            None => state.conversation.detail(entry),
+        };
+        Ok(detail.context("unknown step")?.to_owned())
     }
 
     pub async fn changes(&self, turn: u64) -> Result<Vec<FileDiff>> {
@@ -365,6 +383,7 @@ impl LiveSession {
         let mut state = self.state.lock().await;
         state.is_deleted = true;
         state.conversation = Conversation::default();
+        state.subagents = Subagents::default();
         if let Some(process) = state.process.take() {
             process.close().await;
         }
@@ -460,6 +479,7 @@ impl LiveSession {
             }
             Output::Finished { .. } | Output::Exited { .. } | Output::Read { .. }
                 if !is_working => {}
+            output if !is_working && !output.opens_turn() => state.conversation.settle(output),
             output => {
                 if !is_working {
                     self.begin_turn(&mut state).await;
@@ -467,11 +487,40 @@ impl LiveSession {
                 if matches!(output, Output::Asked { .. }) {
                     state.summary.session.updated_at_ms = unix_now_ms();
                 }
-                state.conversation.apply(output);
+                if let Output::Delegated { delegation, .. } = &output {
+                    self.recall_subagent(&mut state, &delegation.subagent).await;
+                }
+                let State {
+                    conversation,
+                    subagents,
+                    ..
+                } = &mut *state;
+                subagents.receive(conversation, output, unix_now_ms());
             }
         }
         self.publish(&mut state).await;
         next_queued
+    }
+
+    async fn recall_subagent(&self, state: &mut State, id: &str) {
+        let Err(err) = self.load_subagent(state, id).await else {
+            return;
+        };
+        let session = &state.summary.session.id;
+        self.shared
+            .log
+            .line(format_args!("session {session}: {err:#}"));
+    }
+
+    async fn load_subagent(&self, state: &mut State, id: &str) -> Result<()> {
+        if state.subagents.has(id) {
+            return Ok(());
+        }
+        let records = self.store.subagent_records(id).await?;
+        if !records.is_empty() {
+            state.subagents.restore(id, records, unix_now_ms());
+        }
+        Ok(())
     }
 
     async fn begin_turn(&self, state: &mut State) {
@@ -491,6 +540,7 @@ impl LiveSession {
         let after = self.snapshot(&state.summary).await;
         let changes = self.changes_since(state, after.as_deref()).await;
         let now = unix_now_ms();
+        state.subagents.finish_all(now);
         state.conversation.finish(Ended {
             at_ms: now,
             outcome,
@@ -606,6 +656,11 @@ impl LiveSession {
             self.store.rewrite(&state.conversation.records()).await?;
         } else {
             self.store.append(&records).await?;
+        }
+        for unsaved in state.subagents.take_unsaved() {
+            self.store
+                .append_subagent(&unsaved.subagent, &unsaved.records)
+                .await?;
         }
         if state.saved.as_ref() != Some(&state.summary) {
             self.store.save(&state.summary).await?;

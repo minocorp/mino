@@ -1,4 +1,16 @@
-import { Diff, Files, Globe, type LucideIcon, Maximize2, Minimize2, PanelRight, Plus, Terminal, X } from "lucide-react";
+import {
+  Bot,
+  Diff,
+  Files,
+  Globe,
+  type LucideIcon,
+  Maximize2,
+  Minimize2,
+  PanelRight,
+  Plus,
+  Terminal,
+  X,
+} from "lucide-react";
 import type { InboxItem } from "@mino/client";
 import type { PanelTab } from "@mino/state";
 
@@ -19,6 +31,7 @@ const TAB_ICONS: Record<PanelTab["kind"], LucideIcon> = {
   files: Files,
   terminal: Terminal,
   preview: Globe,
+  subagent: Bot,
 };
 
 export function PanelTabs({ item, width }: { item: InboxItem; width: number | null }) {

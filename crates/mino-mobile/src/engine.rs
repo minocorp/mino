@@ -117,7 +117,21 @@ impl Core {
         listener: Arc<dyn SessionListener>,
     ) -> Result<Arc<SessionLink>, CoreError> {
         let link = self.link(host)?;
-        let opened = SessionLink::open(link, self.runtime.handle().clone(), session, listener);
+        let runtime = self.runtime.handle().clone();
+        let opened = SessionLink::open(link, runtime, session, None, listener);
+        Ok(Arc::new(opened))
+    }
+
+    pub fn open_subagent(
+        &self,
+        host: &str,
+        session: String,
+        subagent: String,
+        listener: Arc<dyn SessionListener>,
+    ) -> Result<Arc<SessionLink>, CoreError> {
+        let link = self.link(host)?;
+        let runtime = self.runtime.handle().clone();
+        let opened = SessionLink::open(link, runtime, session, Some(subagent), listener);
         Ok(Arc::new(opened))
     }
 

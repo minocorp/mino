@@ -32,6 +32,7 @@ pub trait SessionListener: Send + Sync {
 #[derive(Debug, uniffi::Object)]
 pub struct SessionLink {
     id: String,
+    subagent: Option<String>,
     link: Arc<Link>,
     runtime: Handle,
     transcript: Arc<Mutex<Transcript>>,
@@ -44,11 +45,18 @@ impl SessionLink {
         link: Arc<Link>,
         runtime: Handle,
         id: String,
+        subagent: Option<String>,
         listener: Arc<dyn SessionListener>,
     ) -> Self {
         let transcript = Arc::new(Mutex::new(Transcript::default()));
         let refresh = Arc::new(Notify::new());
-        let feed = link.subscribe(Topic::Session(id.clone()));
+        let feed = link.subscribe(match &subagent {
+            Some(subagent) => Topic::Subagent {
+                session: id.clone(),
+                id: subagent.clone(),
+            },
+            None => Topic::Session(id.clone()),
+        });
         let task = runtime.spawn(follow(
             feed,
             Arc::clone(&transcript),
@@ -57,6 +65,7 @@ impl SessionLink {
         ));
         Self {
             id,
+            subagent,
             link,
             runtime,
             transcript,
@@ -150,6 +159,7 @@ impl SessionLink {
     pub async fn step_output(&self, entry: u64) -> Result<String, CoreError> {
         let params = SessionsStepParams {
             id: self.id.clone(),
+            subagent: self.subagent.clone(),
             entry,
         };
         self.call::<SessionsStep>(params).await

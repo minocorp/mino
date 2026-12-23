@@ -92,7 +92,7 @@ async fn call_session(daemon: &Daemon, method: &str, params: Value) -> Result<Va
         SessionsStep::NAME => {
             let params = params_of::<SessionsStep>(params)?;
             let session = sessions.get(&params.id).await.map_err(failure)?;
-            reply::<SessionsStep>(session.step(params.entry).await)
+            reply::<SessionsStep>(session.step(params.subagent.as_deref(), params.entry).await)
         }
         SessionsHistory::NAME => {
             let params = params_of::<SessionsHistory>(params)?;

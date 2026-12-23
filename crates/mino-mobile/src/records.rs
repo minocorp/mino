@@ -3,10 +3,10 @@ use mino_client::{
     StepGroup, StepRow, StepSummary, TurnOutline, WorkBlock, WorkLabel,
 };
 use mino_proto::{
-    Action, Agent, AgentCatalog, Attachment, ChangeTotals, Checkout, Deleted, Draft, FileChange,
-    FileMatch, FilesRoot, Folder, Latest, MachineSettings, Model, ModelChoice, Project, Question,
-    QuestionOption, QueuedMessage, SendDelivery, Session, SessionStatus, SettingsChange,
-    SlashCommand, Step, StepStatus, Subfolder, TailscaleState, Terminal, UndoScope,
+    Action, Activity, Agent, AgentCatalog, Attachment, ChangeTotals, Checkout, Deleted, Draft,
+    FileChange, FileMatch, FilesRoot, Folder, Latest, MachineSettings, Model, ModelChoice, Project,
+    Question, QuestionOption, QueuedMessage, SendDelivery, Session, SessionStatus, SettingsChange,
+    SlashCommand, Step, StepStatus, Subagent, Subfolder, TailscaleState, Terminal, UndoScope,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -226,6 +226,22 @@ pub struct Step {
     pub status: StepStatus,
     pub added: u32,
     pub removed: u32,
+    pub subagent: Option<Subagent>,
+}
+
+#[uniffi::remote(Record)]
+pub struct Subagent {
+    pub id: String,
+    pub role: Option<String>,
+    pub started_at_ms: u64,
+    pub ended_at_ms: Option<u64>,
+    pub doing: Option<Activity>,
+}
+
+#[uniffi::remote(Record)]
+pub struct Activity {
+    pub action: Action,
+    pub target: String,
 }
 
 #[uniffi::remote(Enum)]
@@ -286,6 +302,10 @@ pub enum Row {
         id: u64,
         groups: Vec<StepGroup>,
     },
+    Agents {
+        id: u64,
+        steps: Vec<StepRow>,
+    },
     Asked {
         id: u64,
         answered: Vec<Asked>,
@@ -301,6 +321,7 @@ pub enum Row {
 pub enum WorkBlock {
     Text { id: u64, text: String },
     Steps { id: u64, groups: Vec<StepGroup> },
+    Agents { id: u64, steps: Vec<StepRow> },
 }
 
 #[uniffi::remote(Enum)]
@@ -348,6 +369,7 @@ pub struct StepSummary {
     pub searched: u32,
     pub browsed: u32,
     pub used: u32,
+    pub delegated: u32,
 }
 
 #[uniffi::remote(Enum)]
