@@ -52,6 +52,19 @@ test("shows the running daemon in Settings", async () => {
   await expect(page.getByTestId("settings-modal")).toContainText(/Running · PID \d+/);
 });
 
+test("a name given by double-clicking reaches the daemon", async () => {
+  await startSession("write 1 files");
+  await expect(conversation()).toContainText("Done: write 1 files");
+  await page.locator("[data-testid^=session-row-]").dblclick();
+  await page.keyboard.type("Shop cleanup");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() => page.evaluate(async () => (await window.mino?.snapshotHosts())?.[0]?.sessions[0]?.title))
+    .toBe("Shop cleanup");
+  await page.reload();
+  await expect(page.locator("[data-testid^=session-row-]")).toContainText("Shop cleanup");
+});
+
 test("reviews real changes from a session", async () => {
   await startSession("write 3 files");
   await expect(conversation()).toContainText("Done: write 3 files");

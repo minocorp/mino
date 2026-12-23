@@ -2,7 +2,7 @@ import { MoreHorizontal, Pin } from "lucide-react";
 import { memo, useState } from "react";
 import type { InboxItem } from "@mino/client";
 
-import { keyOf, renameSession } from "@/actions/sessions";
+import { keyOf, renameSession, startRenaming } from "@/actions/sessions";
 import { IconButton } from "@/components/ui/button";
 import { Menu } from "@/components/ui/menu";
 import { SessionMenuItems } from "@/features/session/SessionMenuItems";
@@ -23,17 +23,20 @@ export const SessionRow = memo(function SessionRow({
   onOpen: (item: InboxItem) => void;
 }) {
   const [hasActions, setHasActions] = useState(false);
+  const [returnsFocus, setReturnsFocus] = useState(false);
   const isRenaming = useMino((s) => s.renamingKey === keyOf(item));
   const place = usePlaceLabel(item);
   const { session } = item;
 
   if (isRenaming) {
-    const finish = (title: string) => {
+    const finish = (title: string, { byKey }: { byKey: boolean }) => {
+      setReturnsFocus(byKey);
       minoStore.getState().setRenamingKey(null);
       void renameSession(item, title);
     };
     return (
-      <div className="flex h-7.5 items-center px-0.5">
+      <div className={cn("flex h-7.5 shrink-0 items-center pr-0.5", session.is_pinned ? "pl-2" : "pl-0.5")}>
+        {session.is_pinned && <PinMark />}
         <TitleField title={session.title} onDone={finish} />
       </div>
     );
@@ -52,12 +55,14 @@ export const SessionRow = memo(function SessionRow({
     >
       <button
         type="button"
+        autoFocus={returnsFocus}
         data-testid={`session-row-${session.id}`}
         aria-current={isCurrent}
         onClick={() => onOpen(item)}
+        onDoubleClick={() => startRenaming(item)}
         className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pr-2 pl-2 text-left -outline-offset-2"
       >
-        {session.is_pinned && <Pin className="size-3 shrink-0 text-subtle-foreground" />}
+        {session.is_pinned && <PinMark />}
         <span
           className={cn(
             "min-w-0 flex-1 truncate transition-colors",
@@ -78,6 +83,10 @@ export const SessionRow = memo(function SessionRow({
     </div>
   );
 });
+
+function PinMark() {
+  return <Pin className="size-3 shrink-0 text-subtle-foreground" />;
+}
 
 function usePlaceLabel({ project, hostName, host }: InboxItem): string | null {
   const groupBy = useMino((s) => s.groupBy);

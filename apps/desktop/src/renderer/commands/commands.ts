@@ -2,6 +2,7 @@ import { togglePanel, openTerminal } from "@/actions/panel";
 import { requestProject } from "@/actions/projects";
 import { startRenaming, stopSession } from "@/actions/sessions";
 import { bridgeSync } from "@/client/bridge";
+import { focusedTitleField } from "@/lib/titleField";
 import { getActiveItem } from "@/state/activeItem";
 import { openOverlay, toggleSearch } from "@/state/overlay";
 import { minoStore } from "@/state/store";
@@ -15,6 +16,7 @@ const COMMANDS: Record<Command, () => void> = {
   "open-search": toggleSearch,
   "toggle-sidebar": () => {
     const { sidebarShown, setSidebarShown } = minoStore.getState();
+    focusedTitleField()?.blur();
     setSidebarShown(!sidebarShown);
   },
   "nav-back": () => minoStore.getState().goBack(),

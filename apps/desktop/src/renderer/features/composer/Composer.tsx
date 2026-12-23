@@ -3,6 +3,7 @@ import { type CSSProperties, type DragEvent, useEffect, useState } from "react";
 
 import { attachFiles } from "@/actions/attachments";
 import { stopSession } from "@/actions/sessions";
+import { focusedTitleField } from "@/lib/titleField";
 import { removeAttachment, useAttachments } from "@/state/attachments";
 import { minoStore } from "@/state/store";
 import { showError } from "@/state/toasts";
@@ -10,6 +11,7 @@ import { AddMenu } from "./AddMenu";
 import { AgentNotice } from "./AgentNotice";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { readText } from "./draftDocument";
+import { focusEnd } from "./focusEnd";
 import { ModelPicker } from "./ModelPicker";
 import { QuestionDock } from "./QuestionDock";
 import { QueuedMessages } from "./QueuedMessages";
@@ -113,7 +115,11 @@ export function Composer({ target }: { target: ComposerTarget }) {
   useTypeAnywhere(editor, pickDigit);
 
   useEffect(() => {
-    if (!isAnswering) editor.commands.focus("end");
+    if (isAnswering) return;
+    const frame = requestAnimationFrame(() => {
+      if (!focusedTitleField()) focusEnd(editor);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [editor, isAnswering]);
 
   const handleDrop = (event: DragEvent) => {
