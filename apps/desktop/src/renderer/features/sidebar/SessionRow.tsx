@@ -2,7 +2,7 @@ import { MoreHorizontal, Pin } from "lucide-react";
 import { memo, useState } from "react";
 import type { InboxItem } from "@mino/client";
 
-import { keyOf, renameSession } from "@/actions/sessions";
+import { keyOf, openSession, renameSession } from "@/actions/sessions";
 import { IconButton } from "@/components/ui/button";
 import { Menu } from "@/components/ui/menu";
 import { SessionMenuItems } from "@/features/session/SessionMenuItems";
@@ -15,12 +15,10 @@ export const SessionRow = memo(function SessionRow({
   item,
   isCurrent,
   isMenuOpen,
-  onOpen,
 }: {
   item: InboxItem;
   isCurrent: boolean;
   isMenuOpen: boolean;
-  onOpen: (item: InboxItem) => void;
 }) {
   const [hasActions, setHasActions] = useState(false);
   const isRenaming = useMino((s) => s.renamingKey === keyOf(item));
@@ -54,7 +52,7 @@ export const SessionRow = memo(function SessionRow({
         type="button"
         data-testid={`session-row-${session.id}`}
         aria-current={isCurrent}
-        onClick={() => onOpen(item)}
+        onClick={() => openSession(item)}
         className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pr-2 pl-2 text-left -outline-offset-2"
       >
         {session.is_pinned && <Pin className="size-3 shrink-0 text-subtle-foreground" />}
