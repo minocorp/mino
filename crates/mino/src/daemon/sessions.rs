@@ -1,6 +1,7 @@
 mod conversation;
 mod live;
 mod store;
+mod subagents;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -410,12 +411,13 @@ mod tests {
     use tokio::sync::mpsc;
 
     use mino_proto::{
-        Agent, ChangeTotals, Entry, EntryBody, Latest, ModelChoice, Outcome, PullRequestState,
-        Question, SessionsSendParams, TranscriptEvent, UndoPreview, UndoScope, UploadsAddParams,
+        Action, Agent, ChangeTotals, Entry, EntryBody, Latest, ModelChoice, Outcome,
+        PullRequestState, Question, SessionsSendParams, Step, StepStatus, TranscriptEvent,
+        UndoPreview, UndoScope, UploadsAddParams,
     };
 
     use super::*;
-    use crate::daemon::agent::{AgentProcess, Catalog, Input, Launch, Output, Resume};
+    use crate::daemon::agent::{AgentProcess, Catalog, Delegation, Input, Launch, Output, Resume};
     use crate::daemon::tailscale::BoxFuture;
     use crate::daemon::tests::scratch_dir;
 
@@ -1133,6 +1135,134 @@ mod tests {
         agent.finish().await;
         assert_eq!(agent.message().await.1, "Second edited");
         assert_eq!(session.session().await.queued, Vec::new());
+    }
+
+    fn delegated(name: &str) -> Output {
+        Output::Delegated {
+            item: "t1".into(),
+            delegation: Delegation {
+                subagent: "a1".into(),
+                name: name.into(),
+                role: None,
+                prompt: "Read them".into(),
+            },
+        }
+    }
+
+    fn inside(output: Output) -> Output {
+        Output::Inside {
+            subagent: "a1".into(),
+            output: Box::new(output),
+        }
+    }
+
+    fn ran(target: &str, status: StepStatus) -> Output {
+        Output::Stepped {
+            item: target.into(),
+            step: Step {
+                action: Action::Run,
+                target: target.into(),
+                status,
+                added: 0,
+                removed: 0,
+                subagent: None,
+            },
+            detail: format!("$ {target}"),
+        }
+    }
+
+    fn delegated_step(snapshot: &TranscriptEvent) -> Step {
+        let TranscriptEvent::Snapshot { entries, .. } = snapshot else {
+            panic!("expected a snapshot");
+        };
+        let step = entries.iter().find_map(|entry| match &entry.body {
+            EntryBody::Step { step } if step.subagent.is_some() => Some(step.clone()),
+            _ => None,
+        });
+        step.unwrap()
+    }
+
+    #[tokio::test]
+    async fn subagents_keep_their_own_conversation_across_a_restart() {
+        let root = scratch_dir();
+        let mut harness = Harness::new(root.clone()).await;
+        let (started, agent) = harness.start("Look around").await;
+        agent.emit(delegated("Read the docs")).await;
+        agent.emit(inside(ran("ls", StepStatus::Running))).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        harness
+            .until(&started.id, |session| {
+                matches!(&session.latest, Some(Latest::Step { step })
+                    if step.subagent.as_ref().is_some_and(|subagent| subagent.doing.is_some()))
+            })
+            .await;
+        let step = delegated_step(&session.subscribe().await.0);
+        assert_eq!(step.status, StepStatus::Running);
+        agent.emit(inside(ran("ls", StepStatus::Done))).await;
+        agent
+            .emit(inside(Output::Said {
+                item: "s".into(),
+                text: "All read".into(),
+            }))
+            .await;
+        agent
+            .emit(Output::Returned {
+                subagent: "a1".into(),
+                outcome: Outcome::Done,
+            })
+            .await;
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+
+        let harness = Harness::new(root).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        let step = delegated_step(&session.subscribe().await.0);
+        assert_eq!(step.target, "Read the docs");
+        assert_eq!(step.status, StepStatus::Done);
+        assert!(step.subagent.unwrap().ended_at_ms.is_some());
+        let (inner, _) = session.subscribe_subagent("a1").await.unwrap();
+        assert_eq!(texts(&inner), ["me:Read them", "ls", "All read"]);
+        assert_eq!(session.step(Some("a1"), 2).await.unwrap(), "$ ls");
+        assert!(session.subscribe_subagent("a2").await.is_err());
+        assert!(session.subscribe_subagent("../a1").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn stopping_marks_running_subagents_as_stopped() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, agent) = harness.start("Look around").await;
+        agent.emit(delegated("Read the docs")).await;
+        agent.emit(inside(ran("ls", StepStatus::Running))).await;
+        let outcome = Outcome::Stopped;
+        agent.emit(Output::Finished { outcome }).await;
+        harness.until(&started.id, is_idle).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        let step = delegated_step(&session.subscribe().await.0);
+        assert_eq!(step.status, StepStatus::Stopped);
+        let (inner, _) = session.subscribe_subagent("a1").await.unwrap();
+        let TranscriptEvent::Snapshot { turns, .. } = inner else {
+            panic!("expected a snapshot");
+        };
+        assert_eq!(turns[0].end.as_ref().unwrap().outcome, Outcome::Stopped);
+    }
+
+    #[tokio::test]
+    async fn commands_that_end_after_the_turn_do_not_open_a_new_one() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, agent) = harness.start("Start the server").await;
+        agent.emit(ran("serve", StepStatus::Running)).await;
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+        agent.emit(ran("serve", StepStatus::Failed)).await;
+        agent
+            .emit(Output::Titled {
+                title: "Served".into(),
+            })
+            .await;
+        let session = harness
+            .until(&started.id, |session| session.title == "Served")
+            .await;
+        assert_eq!(session.status, SessionStatus::Idle);
     }
 
     async fn agent_turn(

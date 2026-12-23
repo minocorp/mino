@@ -12,8 +12,8 @@ use mino_proto::{
 
 use crate::daemon::agent::process::{Effects, Pipes, Protocol};
 use crate::daemon::agent::{
-    Answer, Catalog, Input, Launch, Message, Output, Resume, answer_text, command_detail,
-    count_lines, first_line, items, relative, signed_lines, text, text_with_files,
+    Answer, Catalog, Delegation, Input, Launch, Message, Output, Resume, answer_text,
+    command_detail, count_lines, first_line, items, relative, signed_lines, text, text_with_files,
 };
 use crate::daemon::shell;
 
@@ -24,6 +24,7 @@ const THREAD_REVERT: &str = "thread/revert";
 const TURN_START: &str = "turn/start";
 const TURN_STEER: &str = "turn/steer";
 const TURN_INTERRUPT: &str = "turn/interrupt";
+const TERMINALS_CLEAN: &str = "thread/backgroundTerminals/clean";
 const MODEL_LIST: &str = "model/list";
 const SKILLS_LIST: &str = "skills/list";
 const REQUEST_INPUT: &str = "item/tool/requestUserInput";
@@ -56,6 +57,8 @@ pub struct Codex {
     is_ready: bool,
     is_stopping: bool,
     turn: NativeTurn,
+    subagents: HashMap<String, NativeTurn>,
+    held: Option<Outcome>,
     requests: HashMap<u64, Sent>,
     next_request: u64,
     waiting: Vec<Message>,
@@ -78,6 +81,8 @@ enum Sent {
     Turn,
     Steer(Message),
     Interrupt,
+    InterruptSubagent { thread: String },
+    CleanTerminals,
 }
 
 #[derive(Debug)]
@@ -97,6 +102,8 @@ impl Codex {
             is_ready: false,
             is_stopping: false,
             turn: NativeTurn::None,
+            subagents: HashMap::new(),
+            held: None,
             requests: HashMap::new(),
             next_request: 1,
             waiting: Vec::new(),
@@ -172,6 +179,7 @@ impl Codex {
             "effort": self.effort,
         });
         self.turn = NativeTurn::Starting;
+        self.held = None;
         self.unread
             .extend(messages.iter().map(|message| message.id));
         self.request(Sent::Turn, TURN_START, &params)
@@ -217,19 +225,136 @@ impl Codex {
         self.questions.clear();
         self.requests
             .retain(|_, sent| !matches!(sent, Sent::Steer(_)));
-        match self.turn.clone() {
-            NativeTurn::None => Effects::finished(Outcome::Stopped),
+        let main = match self.turn.clone() {
+            NativeTurn::None => self.finish_after_subagents(Outcome::Stopped),
             NativeTurn::Starting => {
                 self.is_stopping = true;
                 Effects::default()
             }
             NativeTurn::Running(turn) => self.interrupt(&turn),
-        }
+        };
+        main.and(self.interrupt_subagents())
     }
 
     fn interrupt(&mut self, turn: &str) -> Effects {
         let params = json!({"threadId": self.thread, "turnId": turn});
         self.request(Sent::Interrupt, TURN_INTERRUPT, &params)
+    }
+
+    fn interrupt_subagent(&mut self, thread: &str, turn: &str) -> Effects {
+        let params = json!({"threadId": thread, "turnId": turn});
+        let thread = thread.to_owned();
+        self.request(Sent::InterruptSubagent { thread }, TURN_INTERRUPT, &params)
+    }
+
+    fn clean_terminals(&mut self, thread: &str) -> Effects {
+        let params = json!({"threadId": thread});
+        self.request(Sent::CleanTerminals, TERMINALS_CLEAN, &params)
+    }
+
+    fn interrupt_subagents(&mut self) -> Effects {
+        self.subagents
+            .clone()
+            .into_iter()
+            .filter_map(|(thread, turn)| match turn {
+                NativeTurn::Running(turn) => Some((thread, turn)),
+                NativeTurn::None | NativeTurn::Starting => None,
+            })
+            .map(|(thread, turn)| self.interrupt_subagent(&thread, &turn))
+            .collect()
+    }
+
+    fn finish_after_subagents(&mut self, outcome: Outcome) -> Effects {
+        if self.subagents.is_empty() {
+            return Effects::finished(outcome);
+        }
+        self.held = Some(outcome);
+        Effects::default()
+    }
+
+    fn subagent(&mut self, method: &str, params: &Value) -> Effects {
+        let Some(thread) = params["threadId"].as_str() else {
+            return Effects::default();
+        };
+        match method {
+            "turn/started" => {
+                let turn = text(&params["turn"]["id"]);
+                self.subagents
+                    .insert(thread.to_owned(), NativeTurn::Running(turn.clone()));
+                if self.held == Some(Outcome::Stopped) {
+                    return self.interrupt_subagent(thread, &turn);
+                }
+                Effects::default()
+            }
+            "turn/completed" => self.returned(thread, outcome_of(&params["turn"])),
+            "thread/closed" if self.subagents.contains_key(thread) => {
+                self.returned(thread, Outcome::Stopped)
+            }
+            _ => {
+                let outputs = self.outputs_inside(method, params);
+                let emit = outputs
+                    .into_iter()
+                    .map(|output| Output::Inside {
+                        subagent: thread.to_owned(),
+                        output: Box::new(output),
+                    })
+                    .collect();
+                Effects {
+                    send: Vec::new(),
+                    emit,
+                }
+            }
+        }
+    }
+
+    fn returned(&mut self, thread: &str, outcome: Outcome) -> Effects {
+        self.subagents.remove(thread);
+        let returned = Effects::emit(Output::Returned {
+            subagent: thread.to_owned(),
+            outcome,
+        });
+        if !self.subagents.is_empty() {
+            return returned;
+        }
+        match self.held.take() {
+            Some(outcome) => returned.and(Effects::finished(outcome)),
+            None => returned,
+        }
+    }
+
+    fn outputs_inside(&mut self, method: &str, params: &Value) -> Vec<Output> {
+        let item = &params["item"];
+        match (method, item["type"].as_str()) {
+            ("item/agentMessage/delta", _) => wrote(params).emit,
+            ("item/started", Some("subAgentActivity")) => self.spawned(item).emit,
+            ("item/completed", Some("agentMessage")) => vec![Output::Said {
+                item: text(&item["id"]),
+                text: text(&item["text"]),
+            }],
+            ("item/started" | "item/completed", Some(_)) => steps_of(item, &self.folder).emit,
+            _ => Vec::new(),
+        }
+    }
+
+    fn spawned(&mut self, item: &Value) -> Effects {
+        if item["type"] != "subAgentActivity" || item["kind"] != "started" {
+            return Effects::default();
+        }
+        let subagent = text(&item["agentThreadId"]);
+        self.subagents
+            .entry(subagent.clone())
+            .or_insert(NativeTurn::Starting);
+        let path = text(&item["agentPath"]);
+        let name = path.rsplit('/').next().unwrap_or_default();
+        Effects::emit(Output::Delegated {
+            item: text(&item["id"]),
+            delegation: Delegation {
+                subagent,
+                name: name.replace('_', " "),
+                role: None,
+                prompt: String::new(),
+            },
+        })
     }
 
     fn respond(&mut self, id: u64, message: &Value) -> Effects {
@@ -251,7 +376,8 @@ impl Codex {
                 self.unread.push(message.id);
                 Effects::default()
             }
-            Sent::Interrupt => Effects::default(),
+            Sent::InterruptSubagent { thread } => self.clean_terminals(&thread),
+            Sent::Interrupt | Sent::CleanTerminals => Effects::default(),
         }
     }
 
@@ -261,7 +387,8 @@ impl Codex {
                 self.waiting.push(message);
                 self.send_waiting()
             }
-            Sent::Interrupt => Effects::default(),
+            Sent::InterruptSubagent { thread } => self.clean_terminals(&thread),
+            Sent::Interrupt | Sent::CleanTerminals => Effects::default(),
             Sent::Initialize | Sent::Open | Sent::Revert | Sent::Turn => {
                 self.turn = NativeTurn::None;
                 self.is_stopping = false;
@@ -302,6 +429,7 @@ impl Codex {
             emit,
         };
         read.and(match item["type"].as_str() {
+            Some("subAgentActivity") if method == "item/started" => self.spawned(item),
             Some("agentMessage") if method == "item/completed" => self.said(item),
             Some("agentMessage" | "reasoning") | None => Effects::default(),
             Some(_) => steps_of(item, &self.folder),
@@ -334,19 +462,12 @@ impl Codex {
             .into_iter()
             .map(|message| Effects::emit(Output::Read { message }))
             .collect();
-        let outcome = match turn["status"].as_str() {
-            Some("interrupted") => Outcome::Stopped,
-            Some("failed") => Outcome::Failed {
-                message: turn["error"]["message"]
-                    .as_str()
-                    .unwrap_or("codex could not finish")
-                    .to_owned(),
-            },
-            _ if !self.waiting.is_empty() => return read.and(self.send_waiting()),
-            _ if self.is_held() => return read,
-            _ => Outcome::Done,
-        };
-        read.and(Effects::finished(outcome))
+        match outcome_of(turn) {
+            Outcome::Done if !self.waiting.is_empty() => read.and(self.send_waiting()),
+            Outcome::Done if self.is_held() => read,
+            outcome @ Outcome::Failed { .. } => read.and(Effects::finished(outcome)),
+            outcome => read.and(self.finish_after_subagents(outcome)),
+        }
     }
 
     fn is_held(&self) -> bool {
@@ -405,7 +526,7 @@ impl Protocol for Codex {
             return self.server_request(&message["id"], method, params);
         }
         if !self.is_for_this_thread(params) {
-            return Effects::default();
+            return self.subagent(method, params);
         }
         match method {
             "turn/started" => self.turn_started(&params["turn"]),
@@ -480,6 +601,19 @@ fn with_skill_mention(text: &str) -> String {
     }
 }
 
+fn outcome_of(turn: &Value) -> Outcome {
+    match turn["status"].as_str() {
+        Some("interrupted") => Outcome::Stopped,
+        Some("failed") => Outcome::Failed {
+            message: turn["error"]["message"]
+                .as_str()
+                .unwrap_or("codex could not finish")
+                .to_owned(),
+        },
+        _ => Outcome::Done,
+    }
+}
+
 fn wrote(params: &Value) -> Effects {
     Effects::emit(Output::Wrote {
         item: text(&params["itemId"]),
@@ -503,6 +637,7 @@ fn steps_of(item: &Value, folder: &Path) -> Effects {
                 status,
                 added,
                 removed,
+                subagent: None,
             },
             detail,
         }
@@ -579,7 +714,11 @@ fn command_step(item: &Value, folder: &Path) -> Step {
     let queries = || {
         let queries: Vec<&str> = actions
             .iter()
-            .filter_map(|action| action["query"].as_str().or(action["path"].as_str()))
+            .filter_map(|action| {
+                ["query", "path", "command"]
+                    .iter()
+                    .find_map(|key| action[*key].as_str())
+            })
             .collect();
         queries.join(", ")
     };
@@ -596,6 +735,7 @@ fn command_step(item: &Value, folder: &Path) -> Step {
         status: StepStatus::Running,
         added: 0,
         removed: 0,
+        subagent: None,
     }
 }
 
@@ -862,16 +1002,139 @@ mod tests {
     }
 
     #[test]
+    fn listing_the_folder_itself_is_shown_by_its_command() {
+        let item = json!({"type": "commandExecution", "id": "c", "status": "completed", "exitCode": 0,
+            "command": "/bin/zsh -lc ls",
+            "commandActions": [{"type": "listFiles", "command": "ls", "path": null}]});
+        let step = command_step(&item, Path::new("/work/shop"));
+        assert_eq!((step.action, step.target.as_str()), (Action::Search, "ls"));
+    }
+
+    #[test]
     fn slash_commands_become_skill_mentions() {
         assert_eq!(with_skill_mention("/commit now"), "$commit now");
         assert_eq!(with_skill_mention("/usr/bin is full"), "/usr/bin is full");
         assert_eq!(with_skill_mention("Fix it"), "Fix it");
     }
 
-    #[test]
-    fn other_threads_are_ignored() {
+    fn subagent_event(method: &str) -> Value {
+        json!({"method": method, "params": {"threadId": "t2", "turn": {"id": "c1", "status": "completed"}}})
+    }
+
+    fn with_subagent() -> Codex {
         let mut codex = running();
-        let other = json!({"method": "turn/completed", "params": {"threadId": "t2", "turn": {"status": "completed"}}});
-        assert_eq!(codex.receive(&other), Effects::default());
+        let spawned = codex.receive(&event(
+            "item/started",
+            &json!({"item": {"type": "subAgentActivity", "id": "a", "kind": "started", "agentThreadId": "t2", "agentPath": "/root/read_docs"}}),
+        ));
+        assert!(matches!(
+            spawned.emit.as_slice(),
+            [Output::Delegated { delegation, .. }] if delegation.name == "read docs"
+        ));
+        codex
+    }
+
+    fn returned() -> Output {
+        Output::Returned {
+            subagent: "t2".into(),
+            outcome: Outcome::Done,
+        }
+    }
+
+    #[test]
+    fn work_of_a_subagent_is_kept_apart() {
+        let mut codex = with_subagent();
+        let said = codex.receive(&json!({"method": "item/completed", "params": {
+            "threadId": "t2", "item": {"type": "agentMessage", "id": "m", "text": "Read them"}
+        }}));
+        assert_eq!(
+            said.emit,
+            [Output::Inside {
+                subagent: "t2".into(),
+                output: Box::new(Output::Said {
+                    item: "m".into(),
+                    text: "Read them".into()
+                }),
+            }]
+        );
+    }
+
+    #[test]
+    fn subagents_do_not_end_the_turn_of_the_main_agent() {
+        let mut codex = with_subagent();
+        codex.receive(&subagent_event("turn/started"));
+        assert_eq!(
+            codex.receive(&subagent_event("turn/completed")).emit,
+            [returned()]
+        );
+        assert_eq!(
+            codex.receive(&completed("completed")),
+            Effects::finished(Outcome::Done)
+        );
+    }
+
+    #[test]
+    fn the_turn_goes_on_while_a_subagent_works() {
+        let mut codex = with_subagent();
+        assert_eq!(codex.receive(&completed("completed")), Effects::default());
+        codex.receive(&subagent_event("turn/started"));
+        assert_eq!(
+            codex.receive(&subagent_event("turn/completed")).emit,
+            [
+                returned(),
+                Output::Finished {
+                    outcome: Outcome::Done
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn messages_reach_the_main_agent_while_a_subagent_works() {
+        let mut codex = with_subagent();
+        codex.receive(&subagent_event("turn/started"));
+        codex.receive(&completed("completed"));
+        let start = codex.accept(Input::Message(message(2, "Meanwhile")));
+        assert_eq!(start.send[0]["method"], TURN_START);
+        assert_eq!(
+            codex.receive(&subagent_event("turn/completed")).emit,
+            [returned()]
+        );
+    }
+
+    #[test]
+    fn stopping_interrupts_the_main_agent_and_its_subagents() {
+        let mut codex = with_subagent();
+        codex.receive(&subagent_event("turn/started"));
+        let stop = codex.accept(Input::Stop);
+        let threads: Vec<&Value> = stop
+            .send
+            .iter()
+            .map(|sent| &sent["params"]["threadId"])
+            .collect();
+        assert_eq!(threads, [THREAD, "t2"]);
+        let clean = reply(&mut codex, &stop, &json!({}));
+        assert_eq!(clean.send[0]["method"], TERMINALS_CLEAN);
+        assert_eq!(clean.send[0]["params"]["threadId"], "t2");
+        assert_eq!(codex.receive(&completed("interrupted")), Effects::default());
+        assert_eq!(
+            codex.receive(&subagent_event("turn/completed")).emit,
+            [
+                returned(),
+                Output::Finished {
+                    outcome: Outcome::Stopped
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_subagent_that_starts_after_the_stop_is_interrupted() {
+        let mut codex = with_subagent();
+        codex.receive(&completed("completed"));
+        assert_eq!(codex.accept(Input::Stop), Effects::default());
+        let late = codex.receive(&subagent_event("turn/started"));
+        assert_eq!(late.send[0]["method"], TURN_INTERRUPT);
+        assert_eq!(late.send[0]["params"]["threadId"], "t2");
     }
 }

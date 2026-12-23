@@ -33,6 +33,10 @@ pub enum Row {
         id: u64,
         groups: Vec<StepGroup>,
     },
+    Agents {
+        id: u64,
+        steps: Vec<StepRow>,
+    },
     Asked {
         id: u64,
         answered: Vec<Asked>,
@@ -48,6 +52,7 @@ pub enum Row {
 pub enum WorkBlock {
     Text { id: u64, text: String },
     Steps { id: u64, groups: Vec<StepGroup> },
+    Agents { id: u64, steps: Vec<StepRow> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +100,7 @@ pub struct StepSummary {
     pub searched: u32,
     pub browsed: u32,
     pub used: u32,
+    pub delegated: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -163,6 +169,10 @@ pub fn summary_of<'a>(steps: impl IntoIterator<Item = &'a Step>) -> StepSummary 
     let mut summary = StepSummary::default();
     let mut targets: HashSet<(Action, &str)> = HashSet::new();
     for step in steps {
+        if step.subagent.is_some() {
+            summary.delegated += 1;
+            continue;
+        }
         let is_new = targets.insert((step.action, step.target.as_str()));
         let count = match step.action {
             Action::Edit if is_new => &mut summary.edited,
@@ -205,7 +215,8 @@ fn outline_turn(id: u64, entries: &[&Entry], turn: Option<&Turn>) -> TurnOutline
         started_at_ms: turn.map_or(0, |turn| turn.started_at_ms),
         running: sections
             .last()
-            .and_then(|section| running_of(&section.work)),
+            .and_then(|section| running_of(&section.work))
+            .or_else(|| running_agent_of(&rest)),
         question: entries.iter().rev().find_map(|entry| open_question(entry)),
         shows_stopped: ending == Some(Ending::Stopped) && !has_work,
         changes: turn.map_or_else(Vec::new, |turn| turn.changes.clone()),
@@ -276,7 +287,7 @@ fn last_rows(work: &[&Entry], turn: Option<&Turn>) -> Vec<Row> {
         let settled: Vec<&Entry> = work
             .iter()
             .copied()
-            .filter(|entry| !is_running(entry))
+            .filter(|entry| !is_running(entry) || is_agent(entry))
             .collect();
         return rows_of(blocks_of(&settled));
     };
@@ -292,8 +303,16 @@ fn last_rows(work: &[&Entry], turn: Option<&Turn>) -> Vec<Row> {
 }
 
 fn folded_rows(work: &[&Entry], label: Option<WorkLabel>) -> Vec<Row> {
+    let (active, work): (Vec<&Entry>, Vec<&Entry>) = work
+        .iter()
+        .copied()
+        .partition(|entry| is_running(entry) && is_agent(entry));
+    let active = rows_of(blocks_of(&active));
     let Some(last_step) = work.iter().rposition(|entry| step_of(entry).is_some()) else {
-        return rows_of(blocks_of(work));
+        return rows_of(blocks_of(&work))
+            .into_iter()
+            .chain(active)
+            .collect();
     };
     let (folded, after) = work.split_at(last_step + 1);
     let label = label.unwrap_or_else(|| WorkLabel::Summary {
@@ -305,6 +324,7 @@ fn folded_rows(work: &[&Entry], label: Option<WorkLabel>) -> Vec<Row> {
         blocks: blocks_of(folded),
     }];
     rows.extend(rows_of(blocks_of(after)));
+    rows.extend(active);
     rows
 }
 
@@ -313,10 +333,22 @@ fn blocks_of(work: &[&Entry]) -> Vec<WorkBlock> {
     let mut steps: Vec<StepRow> = Vec::new();
     for entry in work {
         if let Some(step) = step_of(entry) {
-            steps.push(StepRow {
+            let row = StepRow {
                 id: entry.id,
                 step: step.clone(),
-            });
+            };
+            if step.subagent.is_none() {
+                steps.push(row);
+                continue;
+            }
+            flush_steps(&mut blocks, &mut steps);
+            match blocks.last_mut() {
+                Some(WorkBlock::Agents { steps, .. }) => steps.push(row),
+                _ => blocks.push(WorkBlock::Agents {
+                    id: row.id,
+                    steps: vec![row],
+                }),
+            }
         } else if let EntryBody::Text { text } = &entry.body {
             flush_steps(&mut blocks, &mut steps);
             blocks.push(WorkBlock::Text {
@@ -361,6 +393,7 @@ fn rows_of(blocks: Vec<WorkBlock>) -> Vec<Row> {
         .map(|block| match block {
             WorkBlock::Text { id, text } => Row::Text { id, text },
             WorkBlock::Steps { id, groups } => Row::Steps { id, groups },
+            WorkBlock::Agents { id, steps } => Row::Agents { id, steps },
         })
         .collect()
 }
@@ -379,12 +412,19 @@ fn ending_of(turn: &Turn) -> Option<Ending> {
 }
 
 fn running_of(work: &[&Entry]) -> Option<StepRow> {
-    work.iter().rev().find_map(|entry| match step_of(entry) {
-        Some(step) if step.status == StepStatus::Running => Some(StepRow {
-            id: entry.id,
-            step: step.clone(),
-        }),
-        _ => None,
+    let running = |entry: &&&Entry| is_running(entry) && !is_agent(entry);
+    row_of(work.iter().rfind(running)?)
+}
+
+fn running_agent_of(work: &[&Entry]) -> Option<StepRow> {
+    let running = |entry: &&&Entry| is_running(entry) && is_agent(entry);
+    row_of(work.iter().rfind(running)?)
+}
+
+fn row_of(entry: &Entry) -> Option<StepRow> {
+    Some(StepRow {
+        id: entry.id,
+        step: step_of(entry)?.clone(),
     })
 }
 
@@ -423,6 +463,98 @@ fn is_running(entry: &Entry) -> bool {
     step_of(entry).is_some_and(|step| step.status == StepStatus::Running)
 }
 
+fn is_agent(entry: &Entry) -> bool {
+    step_of(entry).is_some_and(|step| step.subagent.is_some())
+}
+
 fn is_waiting(entry: &Entry) -> bool {
     matches!(entry.body, EntryBody::Message { is_read: false, .. })
+}
+
+#[cfg(test)]
+mod tests {
+    use mino_proto::Subagent;
+
+    use super::*;
+
+    fn message(id: u64, text: &str) -> Entry {
+        let draft = Draft {
+            text: text.into(),
+            attachments: Vec::new(),
+        };
+        entry(
+            id,
+            EntryBody::Message {
+                draft,
+                is_read: true,
+            },
+        )
+    }
+
+    fn agent(id: u64, status: StepStatus) -> Entry {
+        let step = Step {
+            action: Action::Use,
+            target: format!("agent {id}"),
+            status,
+            added: 0,
+            removed: 0,
+            subagent: Some(Subagent {
+                id: format!("a{id}"),
+                role: None,
+                started_at_ms: 1,
+                ended_at_ms: None,
+                doing: None,
+            }),
+        };
+        entry(id, EntryBody::Step { step })
+    }
+
+    fn entry(id: u64, body: EntryBody) -> Entry {
+        Entry { id, turn: 1, body }
+    }
+
+    fn outlined(entries: &[Entry]) -> TurnOutline {
+        let entries: Vec<&Entry> = entries.iter().collect();
+        let turn = Turn {
+            id: 1,
+            started_at_ms: 1,
+            end: None,
+            changes: Vec::new(),
+        };
+        outline_turn(1, &entries, Some(&turn))
+    }
+
+    fn agents_in(row: &Row) -> Vec<u64> {
+        match row {
+            Row::Agents { steps, .. } => steps.iter().map(|step| step.id).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn every_running_agent_is_listed() {
+        let turn = outlined(&[
+            message(1, "Go"),
+            agent(2, StepStatus::Running),
+            agent(3, StepStatus::Running),
+        ]);
+        assert_eq!(agents_in(&turn.rows[1]), [2, 3]);
+        assert_eq!(turn.running.unwrap().id, 3);
+    }
+
+    #[test]
+    fn running_agents_stay_visible_after_another_message() {
+        let turn = outlined(&[
+            message(1, "Go"),
+            agent(2, StepStatus::Done),
+            agent(3, StepStatus::Running),
+            message(4, "Meanwhile"),
+        ]);
+        assert!(matches!(
+            &turn.rows[1],
+            Row::Work { label: WorkLabel::Summary { summary }, .. } if summary.delegated == 1
+        ));
+        assert_eq!(agents_in(&turn.rows[2]), [3]);
+        assert_eq!(turn.running.unwrap().id, 3);
+    }
 }

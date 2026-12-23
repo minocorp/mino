@@ -49,8 +49,9 @@ export interface FileSpot {
 
 export interface PanelTab {
   id: string;
-  kind: "review" | "files" | "terminal" | "preview";
+  kind: "review" | "files" | "terminal" | "preview" | "subagent";
   label: string;
+  subagentId?: string;
   terminalId?: string;
   terminalNumber?: number;
   previewUrl?: string;

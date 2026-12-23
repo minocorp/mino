@@ -21,7 +21,8 @@ export type StepGroup =
 
 export type WorkBlock =
   | { kind: "text"; id: number; text: string }
-  | { kind: "steps"; id: number; groups: StepGroup[] };
+  | { kind: "steps"; id: number; groups: StepGroup[] }
+  | { kind: "agents"; id: number; steps: StepRow[] };
 
 export interface StepSummary {
   edited: number;
@@ -30,6 +31,7 @@ export interface StepSummary {
   searched: number;
   browsed: number;
   used: number;
+  delegated: number;
 }
 
 export type WorkLabel =
@@ -61,6 +63,7 @@ export type OutlineRow =
   | { kind: "message"; message: UserMessage; opensTurn: boolean }
   | { kind: "text"; id: number; text: string }
   | { kind: "steps"; id: number; groups: StepGroup[] }
+  | { kind: "agents"; id: number; steps: StepRow[] }
   | { kind: "asked"; id: number; answered: AnsweredQuestion[] }
   | { kind: "work"; id: number; label: WorkLabel; blocks: WorkBlock[] };
 
@@ -121,9 +124,13 @@ export class OutlineBuilder {
 }
 
 export function summarizeSteps(steps: Step[]): StepSummary {
-  const summary: StepSummary = { edited: 0, ran: 0, read: 0, searched: 0, browsed: 0, used: 0 };
+  const summary: StepSummary = { edited: 0, ran: 0, read: 0, searched: 0, browsed: 0, used: 0, delegated: 0 };
   const seen = new Set<string>();
   for (const step of steps) {
+    if (step.subagent) {
+      summary.delegated += 1;
+      continue;
+    }
     const key = `${step.action}:${step.target}`;
     const isNew = !seen.has(key);
     seen.add(key);
@@ -195,7 +202,7 @@ function outlineTurn(id: number, entries: Entry[], turn: Turn | null): TurnOutli
     startedAtMs: turn?.started_at_ms ?? 0,
     rows,
     waiting,
-    running: lastSection ? runningOf(lastSection.work) : null,
+    running: (lastSection && runningOf(lastSection.work, isRunningStep)) ?? runningOf(rest, isRunningAgent),
     question: openQuestionOf(entries),
     ending,
     showsStopped: ending?.kind === "stopped" && !hasWork,
@@ -236,7 +243,7 @@ function openingRows(opening: Entry | null, opensTurn: boolean): OutlineRow[] {
 function lastRows(work: Entry[], turn: Turn | null): OutlineRow[] {
   const end = turn?.end;
   if (!end) {
-    const settled = work.filter((e) => !(e.kind === "step" && e.status === "running"));
+    const settled = work.filter((entry) => !isRunningStep(entry));
     return rowsOf(blocksOf(settled));
   }
   const label: WorkLabel =
@@ -246,7 +253,9 @@ function lastRows(work: Entry[], turn: Turn | null): OutlineRow[] {
   return foldedRows(work, label);
 }
 
-function foldedRows(work: Entry[], explicitLabel: WorkLabel | null): OutlineRow[] {
+function foldedRows(section: Entry[], explicitLabel: WorkLabel | null): OutlineRow[] {
+  const work = section.filter((entry) => !isRunningAgent(entry));
+  const active = rowsOf(blocksOf(section.filter(isRunningAgent)));
   let lastStep = -1;
   for (let i = work.length - 1; i >= 0; i--) {
     if (work[i].kind === "step") {
@@ -254,7 +263,7 @@ function foldedRows(work: Entry[], explicitLabel: WorkLabel | null): OutlineRow[
       break;
     }
   }
-  if (lastStep < 0) return rowsOf(blocksOf(work));
+  if (lastStep < 0) return [...rowsOf(blocksOf(work)), ...active];
   const folded = work.slice(0, lastStep + 1);
   const after = work.slice(lastStep + 1);
   const steps: Step[] = [];
@@ -267,6 +276,7 @@ function foldedRows(work: Entry[], explicitLabel: WorkLabel | null): OutlineRow[
   return [
     { kind: "work", id: folded[0].id, label, blocks: blocksOf(folded) },
     ...rowsOf(blocksOf(after)),
+    ...active,
   ];
 }
 
@@ -283,7 +293,13 @@ function blocksOf(work: Entry[]): WorkBlock[] {
     pendingSteps = [];
   };
   for (const entry of work) {
-    if (entry.kind === "step") {
+    if (entry.kind === "step" && entry.subagent) {
+      flush();
+      const row = { id: entry.id, step: stepOf(entry) };
+      const last = blocks.at(-1);
+      if (last?.kind === "agents") last.steps.push(row);
+      else blocks.push({ kind: "agents", id: row.id, steps: [row] });
+    } else if (entry.kind === "step") {
       pendingSteps.push({ id: entry.id, step: stepOf(entry) });
     } else if (entry.kind === "text") {
       flush();
@@ -312,21 +328,20 @@ function groupSteps(steps: StepRow[]): StepGroup[] {
 }
 
 function rowsOf(blocks: WorkBlock[]): OutlineRow[] {
-  return blocks.map((b) =>
-    b.kind === "text"
-      ? { kind: "text", id: b.id, text: b.text }
-      : { kind: "steps", id: b.id, groups: b.groups },
-  );
+  return blocks.map((block) => ({ ...block }));
 }
 
-function runningOf(work: Entry[]): StepRow | null {
-  for (let i = work.length - 1; i >= 0; i--) {
-    const entry = work[i];
-    if (entry.kind === "step" && entry.status === "running") {
-      return { id: entry.id, step: stepOf(entry) };
-    }
-  }
-  return null;
+function isRunningStep(entry: Entry): boolean {
+  return entry.kind === "step" && entry.status === "running" && !entry.subagent;
+}
+
+function isRunningAgent(entry: Entry): boolean {
+  return entry.kind === "step" && entry.status === "running" && Boolean(entry.subagent);
+}
+
+function runningOf(work: Entry[], isMatch: (entry: Entry) => boolean): StepRow | null {
+  const entry = work.findLast(isMatch);
+  return entry?.kind === "step" ? { id: entry.id, step: stepOf(entry) } : null;
 }
 
 function openQuestionOf(entries: Entry[]): OpenQuestion | null {
@@ -358,5 +373,6 @@ function stepOf(entry: Extract<Entry, { kind: "step" }>): Step {
     status: entry.status,
     added: entry.added,
     removed: entry.removed,
+    subagent: entry.subagent,
   };
 }

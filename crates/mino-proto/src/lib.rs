@@ -26,18 +26,18 @@ pub use project::{
 pub use pull_request::{PullRequest, PullRequestState, PullRequestsCheck};
 pub use rpc::{EVENT, JsonRpc, Method, Notification, Request, Response, RpcError};
 pub use session::{
-    Action, Attachment, ChangeTotals, Checkout, Deleted, Draft, Entry, EntryBody, FileChange,
-    FileDiff, History, Latest, ModelChoice, Outcome, Question, QuestionOption, QueuedMessage,
-    SendDelivery, Session, SessionParams, SessionStatus, SessionsAnswer, SessionsAnswerParams,
-    SessionsArchive, SessionsArchiveParams, SessionsChanges, SessionsChangesParams, SessionsDelete,
-    SessionsHistory, SessionsHistoryParams, SessionsPin, SessionsPinParams, SessionsQueueCancel,
-    SessionsQueueCancelParams, SessionsQueueEdit, SessionsQueueEditParams, SessionsRead,
-    SessionsRename, SessionsRenameParams, SessionsRevert, SessionsRevertParams, SessionsSend,
-    SessionsSendParams, SessionsStart, SessionsStartParams, SessionsStep, SessionsStepParams,
-    SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUndoParams, SessionsUndoPreview,
-    SessionsUndoPreviewParams, SessionsUnread, SessionsUnreadParams, Step, StepStatus,
-    TranscriptEvent, Turn, TurnEnd, UndoPreview, UndoScope, UploadsAdd, UploadsAddParams,
-    UploadsRead, UploadsReadParams,
+    Action, Activity, Attachment, ChangeTotals, Checkout, Deleted, Draft, Entry, EntryBody,
+    FileChange, FileDiff, History, Latest, ModelChoice, Outcome, Question, QuestionOption,
+    QueuedMessage, SendDelivery, Session, SessionParams, SessionStatus, SessionsAnswer,
+    SessionsAnswerParams, SessionsArchive, SessionsArchiveParams, SessionsChanges,
+    SessionsChangesParams, SessionsDelete, SessionsHistory, SessionsHistoryParams, SessionsPin,
+    SessionsPinParams, SessionsQueueCancel, SessionsQueueCancelParams, SessionsQueueEdit,
+    SessionsQueueEditParams, SessionsRead, SessionsRename, SessionsRenameParams, SessionsRevert,
+    SessionsRevertParams, SessionsSend, SessionsSendParams, SessionsStart, SessionsStartParams,
+    SessionsStep, SessionsStepParams, SessionsStop, SessionsUncommitted, SessionsUndo,
+    SessionsUndoParams, SessionsUndoPreview, SessionsUndoPreviewParams, SessionsUnread,
+    SessionsUnreadParams, Step, StepStatus, Subagent, TranscriptEvent, Turn, TurnEnd, UndoPreview,
+    UndoScope, UploadsAdd, UploadsAddParams, UploadsRead, UploadsReadParams,
 };
 pub use terminal::{
     Terminal, TerminalEvent, TerminalParams, TerminalSize, TerminalsClose, TerminalsList,

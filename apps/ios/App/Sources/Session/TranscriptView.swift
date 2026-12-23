@@ -6,7 +6,7 @@ import TranscriptUI
 struct TranscriptView: View {
     let model: SessionModel
     let startsAtTop: Bool
-    let undo: (UInt64, UndoScope) -> Void
+    let undo: ((UInt64, UndoScope) -> Void)?
     @State private var position = ScrollPosition()
     @State private var isFollowing = true
     @State private var isPlaced = false
@@ -30,6 +30,7 @@ struct TranscriptView: View {
             .scrollTargetLayout()
             .padding(.vertical, Space.medium)
         }
+        .environment(model)
         .environment(\.proseMargin, Self.margin)
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom)
@@ -110,6 +111,5 @@ private struct EarlierButton: View {
 }
 
 #Preview {
-    TranscriptView(model: SessionModel(ref: Sample.ref), startsAtTop: false) { _, _ in }
-        .environment(NavigationModel())
+    TranscriptView(model: SessionModel(ref: Sample.ref), startsAtTop: false, undo: nil)
 }

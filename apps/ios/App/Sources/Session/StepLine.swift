@@ -5,7 +5,7 @@ import SwiftUI
 struct StepLine: View {
     let step: StepRow
     @State private var isShown = false
-    @Environment(NavigationModel.self) private var navigation
+    @Environment(SessionModel.self) private var session
 
     var body: some View {
         Button {
@@ -29,7 +29,7 @@ struct StepLine: View {
         .accessibilityIdentifier(AccessibilityID.transcriptStep)
         .sheet(isPresented: $isShown) {
             StepOutputView(step: step.step) { () async throws(CoreError) in
-                guard let store = navigation.session?.store else { throw .Offline }
+                guard let store = session.store else { throw .Offline }
                 return try await store.output(of: step.id)
             }
         }
@@ -59,5 +59,5 @@ private struct StepResult: View {
 
 #Preview {
     StepLine(step: Sample.step)
-        .environment(NavigationModel())
+        .environment(SessionModel(ref: Sample.ref))
 }

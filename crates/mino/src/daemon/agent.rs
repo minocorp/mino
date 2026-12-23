@@ -10,7 +10,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use mino_proto::{Agent, Model, ModelChoice, Outcome, Question, SlashCommand, Step};
+use mino_proto::{Agent, Model, ModelChoice, Outcome, Question, SlashCommand, Step, StepStatus};
 
 use crate::daemon::tailscale::BoxFuture;
 
@@ -111,6 +111,18 @@ pub enum Output {
         item: String,
         questions: Vec<Question>,
     },
+    Delegated {
+        item: String,
+        delegation: Delegation,
+    },
+    Inside {
+        subagent: String,
+        output: Box<Self>,
+    },
+    Returned {
+        subagent: String,
+        outcome: Outcome,
+    },
     Finished {
         outcome: Outcome,
     },
@@ -119,7 +131,33 @@ pub enum Output {
     },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Delegation {
+    pub subagent: String,
+    pub name: String,
+    pub role: Option<String>,
+    pub prompt: String,
+}
+
 impl Output {
+    pub fn opens_turn(&self) -> bool {
+        match self {
+            Self::Stepped { step, .. } => step.status == StepStatus::Running,
+            Self::Anchored { .. }
+            | Self::Wrote { .. }
+            | Self::Said { .. }
+            | Self::Asked { .. }
+            | Self::Delegated { .. } => true,
+            Self::Started { .. }
+            | Self::Titled { .. }
+            | Self::Read { .. }
+            | Self::Inside { .. }
+            | Self::Returned { .. }
+            | Self::Finished { .. }
+            | Self::Exited { .. } => false,
+        }
+    }
+
     pub fn is_last(&self) -> bool {
         matches!(
             self,

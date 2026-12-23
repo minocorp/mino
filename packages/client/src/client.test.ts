@@ -98,6 +98,38 @@ describe("@mino/client inbox & outline", () => {
     }
   });
 
+  test("keeps every running agent visible", () => {
+    const transcript = createTranscript();
+    const builder = new OutlineBuilder();
+    const agent = (id: number, status: "running" | "done") =>
+      ({
+        id,
+        turn: 1,
+        kind: "step",
+        action: "use",
+        target: `Agent ${id}`,
+        status,
+        subagent: { id: `a${id}`, started_at_ms: 1000 },
+      }) as const;
+    const changed = applyTranscriptEvent(transcript, {
+      kind: "snapshot",
+      entries: [
+        { id: 1, turn: 1, kind: "message", text: "Go", is_read: true },
+        agent(2, "done"),
+        agent(3, "running"),
+        agent(4, "running"),
+        { id: 5, turn: 1, kind: "message", text: "Meanwhile", is_read: true },
+      ],
+      turns: [{ id: 1, started_at_ms: 1000 }],
+    });
+
+    const [turn] = builder.update(transcript, changed).turns;
+    expect(turn.rows.map((row) => row.kind)).toEqual(["message", "work", "agents", "message"]);
+    const agents = turn.rows[2];
+    expect(agents.kind === "agents" && agents.steps.map((step) => step.id)).toEqual([3, 4]);
+    expect(turn.running?.id).toBe(4);
+  });
+
   test("correlates JSON-RPC requests and routes subscription events", async () => {
     const emit = { line: undefined as ((line: string) => void) | undefined };
     const sent: string[] = [];

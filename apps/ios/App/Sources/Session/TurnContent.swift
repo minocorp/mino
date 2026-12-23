@@ -30,7 +30,7 @@ extension TurnOutline {
                     guard case .text(let id, let text) = block else { return nil }
                     return TextSource(id: id, text: text)
                 }
-            case .message, .steps, .asked:
+            case .message, .steps, .agents, .asked:
                 []
             }
         }

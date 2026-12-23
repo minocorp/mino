@@ -90,6 +90,32 @@ test("answers a question and continues", async () => {
   await expect(page.getByTestId("question-dock")).toBeHidden();
 });
 
+test("keeps working while agents run and shows what they reported", async () => {
+  await startSession("delegate 2500");
+  const agents = conversation().getByRole("button", { name: /^Agent/ });
+  await expect(agents).toHaveCount(2);
+  await expect(conversation()).toContainText("Launched both.");
+  await expect(agents.first()).toContainText("Running check Audit prices");
+  await expect(page.getByTestId("btn-send")).toHaveAccessibleName("Stop");
+  await agents.first().click();
+  const inside = page.getByTestId("subagent-scroll");
+  await expect(inside).toContainText("Audit prices and report back.");
+  await expect(inside).toContainText("check Audit prices");
+  await expect(conversation()).toContainText("Both agents are back.");
+  await expect(inside).toContainText("Report of");
+  await expect(page.getByTestId("btn-send")).not.toHaveAccessibleName("Stop");
+});
+
+test("stopping the session stops its agents", async () => {
+  await startSession("delegate");
+  const agents = conversation().getByRole("button", { name: /^Agent/ });
+  await expect(conversation()).toContainText("Launched both.");
+  await agents.first().click();
+  await page.getByTestId("btn-send").click();
+  await expect(page.getByTestId("btn-send")).not.toHaveAccessibleName("Stop");
+  await expect(page.getByTestId("subagent-scroll")).toContainText("Stopped");
+});
+
 test("gives back an unread message with its attachment when stopped", async () => {
   await startSession("wait");
   await expect(page.getByTestId("btn-send")).toHaveAccessibleName("Stop");

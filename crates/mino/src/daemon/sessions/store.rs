@@ -1,7 +1,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 
@@ -12,6 +12,7 @@ use crate::daemon::sessions::conversation::{Conversation, Record};
 use crate::daemon::stored;
 
 const SUMMARY_FILE: &str = "session.json";
+const SUBAGENTS_DIR: &str = "subagents";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
@@ -66,33 +67,23 @@ impl Store {
     }
 
     pub async fn records(&self) -> Result<Vec<Record>> {
-        let text = match tokio::fs::read_to_string(self.transcript()).await {
-            Ok(text) => text,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(err) => return Err(err).context("failed to read the conversation"),
-        };
-        Ok(text
-            .lines()
-            .filter_map(|line| serde_json::from_str(line).ok())
-            .collect())
+        read_records(&self.transcript()).await
+    }
+
+    pub async fn subagent_records(&self, id: &str) -> Result<Vec<Record>> {
+        read_records(&self.subagent(id)?).await
     }
 
     pub async fn append(&self, records: &[Record]) -> Result<()> {
-        if records.is_empty() {
-            return Ok(());
-        }
-        let mut file = tokio::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(self.transcript())
+        append_records(&self.transcript(), records).await
+    }
+
+    pub async fn append_subagent(&self, id: &str, records: &[Record]) -> Result<()> {
+        let path = self.subagent(id)?;
+        tokio::fs::create_dir_all(self.dir.join(SUBAGENTS_DIR))
             .await
-            .context("failed to open the conversation")?;
-        file.write_all(to_lines(records).as_bytes())
-            .await
-            .context("failed to save the conversation")?;
-        file.flush()
-            .await
-            .context("failed to save the conversation")
+            .context("failed to create the subagents folder")?;
+        append_records(&path, records).await
     }
 
     pub async fn rewrite(&self, records: &[Record]) -> Result<()> {
@@ -107,6 +98,17 @@ impl Store {
 
     fn transcript(&self) -> PathBuf {
         self.dir.join("transcript.jsonl")
+    }
+
+    fn subagent(&self, id: &str) -> Result<PathBuf> {
+        let is_file_name = !id.is_empty()
+            && id
+                .chars()
+                .all(|letter| letter.is_ascii_alphanumeric() || "-_".contains(letter));
+        if !is_file_name {
+            bail!("unknown subagent");
+        }
+        Ok(self.dir.join(SUBAGENTS_DIR).join(format!("{id}.jsonl")))
     }
 }
 
@@ -157,6 +159,36 @@ async fn latest_of(root: &Path, summary: &Summary) -> Option<Latest> {
     filled.session.latest = Some(latest.clone());
     let _ = store.save(&filled).await;
     Some(latest)
+}
+
+async fn read_records(path: &Path) -> Result<Vec<Record>> {
+    let text = match tokio::fs::read_to_string(path).await {
+        Ok(text) => text,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => return Err(err).context("failed to read the conversation"),
+    };
+    Ok(text
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect())
+}
+
+async fn append_records(path: &Path, records: &[Record]) -> Result<()> {
+    if records.is_empty() {
+        return Ok(());
+    }
+    let mut file = tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .await
+        .context("failed to open the conversation")?;
+    file.write_all(to_lines(records).as_bytes())
+        .await
+        .context("failed to save the conversation")?;
+    file.flush()
+        .await
+        .context("failed to save the conversation")
 }
 
 fn to_lines(records: &[Record]) -> String {
