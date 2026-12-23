@@ -2,12 +2,13 @@ import { SHORTCUTS } from "@/commands/shortcuts";
 import { Kbd } from "@/components/ui/kbd";
 import { SettingField, SettingGroup } from "./SettingGroup";
 
-const GROUPS: Array<{ title: string; rows: Array<[label: string, keys: string]> }> = [
+const GROUPS: Array<{ title: string; rows: Array<[label: string, keys: Iterable<string>]> }> = [
   {
     title: "Sessions",
     rows: [
       ["New Session", SHORTCUTS["new-session"]],
       ["Search", SHORTCUTS["open-search"]],
+      ["Go to Session", ["⌘", "1–9"]],
       ["Next Session Needing You", SHORTCUTS["next-needed"]],
       ["Stop Session", SHORTCUTS["stop-session"]],
       ["Add Project", SHORTCUTS["add-project"]],

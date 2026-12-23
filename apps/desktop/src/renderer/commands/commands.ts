@@ -3,11 +3,11 @@ import { requestProject } from "@/actions/projects";
 import { openSession, startRenaming, stopSession } from "@/actions/sessions";
 import { bridgeSync } from "@/client/bridge";
 import { getActiveItem } from "@/state/activeItem";
-import { openOverlay, toggleSearch } from "@/state/overlay";
-import { getNextNeededItem } from "@/state/sidebar";
+import { closeOverlay, openOverlay, toggleSearch, useOverlay } from "@/state/overlay";
+import { getNextNeededItem, getNumberedItem } from "@/state/sidebar";
 import { minoStore } from "@/state/store";
 import { showError } from "@/state/toasts";
-import type { ShortcutCommand } from "./shortcuts";
+import { sessionCommands, type ShortcutCommand } from "./shortcuts";
 
 type Command = ShortcutCommand | "rename-session" | "show-logs";
 
@@ -41,7 +41,17 @@ const COMMANDS: Record<Command, () => void> = {
     if (item) startRenaming(item);
   },
   "show-logs": () => void showLogs().catch(showError),
+  ...sessionCommands((number) => () => openNumberedSession(number)),
 };
+
+function openNumberedSession(number: number): void {
+  const { overlay } = useOverlay.getState();
+  if (overlay && overlay.kind !== "search") return;
+  const item = getNumberedItem(number);
+  if (!item) return;
+  closeOverlay();
+  openSession(item);
+}
 
 async function showLogs(): Promise<void> {
   const failure = await bridgeSync().openLogFile();

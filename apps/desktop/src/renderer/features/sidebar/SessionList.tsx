@@ -5,7 +5,7 @@ import { keyOf } from "@/actions/sessions";
 import { ContextMenu } from "@/components/ui/menu";
 import { SessionMenuItems } from "@/features/session/SessionMenuItems";
 import { useActiveItem } from "@/state/activeItem";
-import { isGroupCollapsed, useSidebarGroups } from "@/state/sidebar";
+import { isGroupCollapsed, useNumberedKeys, useSidebarGroups } from "@/state/sidebar";
 import { minoStore, useMino } from "@/state/store";
 import { GroupHeader } from "./GroupHeader";
 import { SessionRow } from "./SessionRow";
@@ -13,6 +13,7 @@ import { SidebarActions } from "./SidebarActions";
 
 export function SessionList() {
   const groups = useSidebarGroups();
+  const numberedKeys = useNumberedKeys();
   const collapsedGroups = useMino((s) => s.collapsedGroups);
   const activeItem = useActiveItem();
   const [menuItem, setMenuItem] = useState<InboxItem | null>(null);
@@ -28,6 +29,11 @@ export function SessionList() {
 
   const activeKey = activeItem && keyOf(activeItem);
   const menuKey = isMenuOpen && menuItem ? keyOf(menuItem) : null;
+
+  const numberOf = (item: InboxItem) => {
+    const index = numberedKeys?.indexOf(keyOf(item)) ?? -1;
+    return index < 0 ? null : index + 1;
+  };
 
   return (
     <ContextMenu items={menuItem && <SessionMenuItems item={menuItem} />} onOpenChange={setIsMenuOpen}>
@@ -53,6 +59,7 @@ export function SessionList() {
                     item={item}
                     isCurrent={keyOf(item) === activeKey}
                     isMenuOpen={keyOf(item) === menuKey}
+                    number={numberOf(item)}
                   />
                 ))}
             </section>

@@ -7,9 +7,14 @@ import { getActiveItem } from "./activeItem";
 import { attentionOfItem, groupSessions, type HeldItem, type SessionGroup } from "./groupSessions";
 import { minoStore, useMino } from "./store";
 
+const MAX_NUMBERED = 9;
+
 type Source = Pick<MinoStoreState, "hosts" | "groupBy" | "sortBy" | "showArchived">;
 
-const useSidebar = create<{ held: HeldItem | null }>(() => ({ held: null }));
+const useSidebar = create<{ held: HeldItem | null; numberedKeys: string[] | null }>(() => ({
+  held: null,
+  numberedKeys: null,
+}));
 
 const keyOf = (item: InboxItem) => sessionKey(item.host, item.session.id);
 
@@ -32,6 +37,13 @@ function getItems(): InboxItem[] {
   return getGroups().flatMap((group) => group.items);
 }
 
+function getVisibleItems(): InboxItem[] {
+  const { collapsedGroups } = minoStore.getState();
+  return getGroups()
+    .filter((group) => !isGroupCollapsed(group, collapsedGroups))
+    .flatMap((group) => group.items);
+}
+
 export function isGroupCollapsed(group: SessionGroup, collapsedGroups: Record<string, boolean>): boolean {
   return group.isCollapsible && Boolean(collapsedGroups[group.key]);
 }
@@ -46,6 +58,24 @@ export function useSidebarGroups(): SessionGroup[] {
     () => buildGroups({ hosts, groupBy, sortBy, showArchived }, held),
     [hosts, groupBy, sortBy, showArchived, held],
   );
+}
+
+export function useNumberedKeys(): string[] | null {
+  return useSidebar((s) => s.numberedKeys);
+}
+
+export function freezeNumbers(): void {
+  useSidebar.setState({ numberedKeys: getVisibleItems().slice(0, MAX_NUMBERED).map(keyOf) });
+}
+
+export function releaseNumbers(): void {
+  useSidebar.setState({ numberedKeys: null });
+}
+
+export function getNumberedItem(number: number): InboxItem | null {
+  const { numberedKeys } = useSidebar.getState();
+  if (!numberedKeys) return getVisibleItems()[number - 1] ?? null;
+  return getItems().find((item) => keyOf(item) === numberedKeys[number - 1]) ?? null;
 }
 
 export function getNextNeededItem(): InboxItem | null {
