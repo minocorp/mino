@@ -1,5 +1,5 @@
 import type { InboxItem } from "@mino/client";
-import type { UndoScope } from "@mino/proto";
+import type { Session, UndoScope } from "@mino/proto";
 import { routeSessionKey, sessionKey } from "@mino/state";
 
 import { bridgeSync, rpc } from "@/client/bridge";
@@ -45,10 +45,24 @@ export function startRenaming(item: InboxItem): void {
   minoStore.getState().setRenamingKey(keyOf(item));
 }
 
-export async function renameSession({ host, session }: InboxItem, title: string): Promise<void> {
+export async function renameSession(item: InboxItem, title: string): Promise<void> {
+  const { host, session } = item;
   const next = title.trim();
   if (!next || next === session.title) return;
-  await rpc(host, "sessions/rename", { id: session.id, title: next }).catch(showError);
+  showTitle(item, next);
+  try {
+    await rpc(host, "sessions/rename", { id: session.id, title: next });
+  } catch (error) {
+    showTitle(item, session.title);
+    showError(error);
+  }
+}
+
+function showTitle({ host, session }: InboxItem, title: string): void {
+  const { hosts, setHosts } = minoStore.getState();
+  const retitled = (sessions: Session[]) =>
+    sessions.map((each) => (each.id === session.id ? { ...each, title } : each));
+  setHosts(hosts.map((each) => (each.id === host ? { ...each, sessions: retitled(each.sessions) } : each)));
 }
 
 export async function stopSession({ host, id }: { host: string; id: string }): Promise<void> {
