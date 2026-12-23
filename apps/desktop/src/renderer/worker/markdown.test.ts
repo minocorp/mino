@@ -34,3 +34,10 @@ test("renders inline math", async () => {
   expect(await htmlOf("so $x^2 + 1$ grows")).toContain("katex");
   expect(await htmlOf("and $2x$.")).toContain("katex");
 });
+
+test("marks files so they can be opened", async () => {
+  expect(await htmlOf("see `src/a.ts:42`")).toContain('<code data-file="src/a.ts:42">src/a.ts:42</code>');
+  expect(await htmlOf("see [a.ts](/shop/a.ts)")).toContain('<a href="#" data-file="/shop/a.ts">a.ts</a>');
+  expect(await htmlOf("see `session.id` and [docs](https://mino.dev)")).not.toContain("data-file");
+  expect(await htmlOf('see [a](<x" onclick="y>)')).not.toContain('" onclick="');
+});

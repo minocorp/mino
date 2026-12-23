@@ -48,6 +48,24 @@ impl Method for FilesSearch {
     type Output = Vec<FileMatch>;
 }
 
+#[derive(Debug)]
+pub struct FilesList;
+
+impl Method for FilesList {
+    const NAME: &'static str = "files/list";
+    type Params = FilesListParams;
+    type Output = FileList;
+}
+
+#[derive(Debug)]
+pub struct FilesRead;
+
+impl Method for FilesRead {
+    const NAME: &'static str = "files/read";
+    type Params = FilesReadParams;
+    type Output = FileContent;
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Project {
     pub id: String,
@@ -113,4 +131,40 @@ pub enum FilesRoot {
 pub struct FileMatch {
     pub path: String,
     pub is_folder: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct FilesListParams {
+    pub root: FilesRoot,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FileList {
+    pub folder: String,
+    pub paths: Vec<String>,
+    pub is_truncated: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct FilesReadParams {
+    pub root: FilesRoot,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum FileContent {
+    Text { text: String },
+    Image { media_type: String, base64: String },
+    Unavailable { reason: UnavailableReason },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum UnavailableReason {
+    Missing,
+    Outside,
+    Folder,
+    Binary,
+    TooLarge,
 }

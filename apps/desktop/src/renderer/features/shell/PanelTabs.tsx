@@ -1,4 +1,4 @@
-import { Diff, Globe, type LucideIcon, Maximize2, Minimize2, PanelRight, Plus, Terminal, X } from "lucide-react";
+import { Diff, Files, Globe, type LucideIcon, Maximize2, Minimize2, PanelRight, Plus, Terminal, X } from "lucide-react";
 import type { InboxItem } from "@mino/client";
 import type { PanelTab } from "@mino/state";
 
@@ -10,10 +10,16 @@ import { Badge } from "@/components/ui/badge";
 import { IconButton } from "@/components/ui/button";
 import { ContextMenu, Menu, MenuItem } from "@/components/ui/menu";
 import { cn } from "@/lib/cn";
+import { canViewFiles } from "@/state/activeItem";
 import { setMenuOverPanel } from "@/state/overlay";
 import { minoStore, useMino } from "@/state/store";
 
-const TAB_ICONS: Record<PanelTab["kind"], LucideIcon> = { review: Diff, terminal: Terminal, preview: Globe };
+const TAB_ICONS: Record<PanelTab["kind"], LucideIcon> = {
+  review: Diff,
+  files: Files,
+  terminal: Terminal,
+  preview: Globe,
+};
 
 export function PanelTabs({ item, width }: { item: InboxItem; width: number | null }) {
   const tabs = useMino((s) => s.panelTabs);
@@ -76,6 +82,13 @@ function AddTabMenu({ item, hasReviewTab }: { item: InboxItem; hasReviewTab: boo
           icon={<Diff />}
           disabled={hasReviewTab}
           onClick={() => minoStore.getState().focusDiffFile(null, null)}
+        />
+        <MenuItem
+          title="Files"
+          testId="menu-add-files"
+          icon={<Files />}
+          disabled={!canViewFiles(item)}
+          onClick={() => minoStore.getState().openFilesTab()}
         />
         <MenuItem
           title="Terminal"

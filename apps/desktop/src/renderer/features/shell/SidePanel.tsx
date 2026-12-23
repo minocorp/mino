@@ -3,6 +3,7 @@ import type { PanelTab } from "@mino/state";
 
 import { DEFAULT_PREVIEW_URL } from "@/actions/panel";
 import { keyOf } from "@/actions/sessions";
+import { FilesPanel } from "@/features/files/FilesPanel";
 import { PreviewPane } from "@/features/preview/PreviewPane";
 import { ReviewPanel } from "@/features/review/ReviewPanel";
 import { TerminalPane } from "@/features/terminal/TerminalPane";
@@ -35,6 +36,8 @@ function PanelContent({ tab, item, isVisible }: { tab: PanelTab; item: InboxItem
   switch (tab.kind) {
     case "review":
       return <ReviewPanel item={item} />;
+    case "files":
+      return <FilesPanel key={keyOf(item)} item={item} tab={tab} isVisible={isVisible} />;
     case "preview":
       return (
         <PreviewPane

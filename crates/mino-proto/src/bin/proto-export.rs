@@ -8,20 +8,21 @@ use ts_rs::{Config, TS};
 
 use mino_proto::{
     Action, Agent, AgentCatalog, AgentsListParams, Attachment, ChangeTotals, Checkout, Deleted,
-    Draft, Endpoint, Entry, EntryBody, Event, FileChange, FileDiff, FileMatch, FilesRoot,
-    FilesSearchParams, Folder, FoldersCreateParams, FoldersListParams, History, Host,
-    InitializeParams, InitializeResult, JsonRpc, Latest, MIN_REVISION, MachineSettings, Model,
-    ModelChoice, Notification, Outcome, Peer, Project, ProjectParams, ProjectsAddParams, Question,
-    QuestionOption, QueuedMessage, REVISION, Request, Response, RevisionRange, RpcError,
-    SendDelivery, Session, SessionParams, SessionStatus, SessionsAnswerParams,
-    SessionsArchiveParams, SessionsChangesParams, SessionsHistoryParams, SessionsPinParams,
-    SessionsQueueCancelParams, SessionsQueueEditParams, SessionsRenameParams, SessionsRevertParams,
-    SessionsSendParams, SessionsStartParams, SessionsStepParams, SessionsUndoParams,
-    SessionsUndoPreviewParams, SessionsUnreadParams, SettingsChange, SlashCommand, Status, Step,
-    StepStatus, Subfolder, SubscribeParams, SubscribeResult, TAILNET_PORT, TailscaleEnableParams,
-    TailscaleState, TailscaleStatus, Terminal, TerminalEvent, TerminalParams, TerminalSize,
-    TerminalsListParams, TerminalsOpenParams, TerminalsResizeParams, TerminalsWriteParams, Topic,
-    TranscriptEvent, Turn, TurnEnd, UndoPreview, UndoScope, UnsubscribeParams, UploadsAddParams,
+    Draft, Endpoint, Entry, EntryBody, Event, FileChange, FileContent, FileDiff, FileList,
+    FileMatch, FilesListParams, FilesReadParams, FilesRoot, FilesSearchParams, Folder,
+    FoldersCreateParams, FoldersListParams, History, Host, InitializeParams, InitializeResult,
+    JsonRpc, Latest, MIN_REVISION, MachineSettings, Model, ModelChoice, Notification, Outcome,
+    Peer, Project, ProjectParams, ProjectsAddParams, Question, QuestionOption, QueuedMessage,
+    REVISION, Request, Response, RevisionRange, RpcError, SendDelivery, Session, SessionParams,
+    SessionStatus, SessionsAnswerParams, SessionsArchiveParams, SessionsChangesParams,
+    SessionsHistoryParams, SessionsPinParams, SessionsQueueCancelParams, SessionsQueueEditParams,
+    SessionsRenameParams, SessionsRevertParams, SessionsSendParams, SessionsStartParams,
+    SessionsStepParams, SessionsUndoParams, SessionsUndoPreviewParams, SessionsUnreadParams,
+    SettingsChange, SlashCommand, Status, Step, StepStatus, Subfolder, SubscribeParams,
+    SubscribeResult, TAILNET_PORT, TailscaleEnableParams, TailscaleState, TailscaleStatus,
+    Terminal, TerminalEvent, TerminalParams, TerminalSize, TerminalsListParams,
+    TerminalsOpenParams, TerminalsResizeParams, TerminalsWriteParams, Topic, TranscriptEvent, Turn,
+    TurnEnd, UnavailableReason, UndoPreview, UndoScope, UnsubscribeParams, UploadsAddParams,
     UploadsReadParams,
 };
 
@@ -113,6 +114,11 @@ fn core_decls(cfg: &Config) -> Vec<String> {
         FilesSearchParams::decl(cfg),
         FilesRoot::decl(cfg),
         FileMatch::decl(cfg),
+        FilesListParams::decl(cfg),
+        FileList::decl(cfg),
+        FilesReadParams::decl(cfg),
+        FileContent::decl(cfg),
+        UnavailableReason::decl(cfg),
         JsonRpc::decl(cfg),
         Request::decl(cfg),
         Notification::decl(cfg),
@@ -196,6 +202,8 @@ const METHOD_MAP: &str = r#"export interface MethodMap {
   "folders/list": { params: FoldersListParams; output: Folder };
   "folders/create": { params: FoldersCreateParams; output: Folder };
   "files/search": { params: FilesSearchParams; output: Array<FileMatch> };
+  "files/list": { params: FilesListParams; output: FileList };
+  "files/read": { params: FilesReadParams; output: FileContent };
   "uploads/add": { params: UploadsAddParams; output: Attachment };
   "uploads/read": { params: UploadsReadParams; output: string };
   "sessions/start": { params: SessionsStartParams; output: Session };

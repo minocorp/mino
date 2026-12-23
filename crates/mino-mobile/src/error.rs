@@ -11,6 +11,7 @@ pub enum CoreError {
     TimedOut,
     UnknownComputer,
     InvalidAddress,
+    UnknownName,
     CannotStart,
     Rejected { message: String },
 }
@@ -25,6 +26,7 @@ impl fmt::Display for CoreError {
             Self::TimedOut => f.write_str("the computer did not reply in time"),
             Self::UnknownComputer => f.write_str("no such computer"),
             Self::InvalidAddress => f.write_str("invalid address"),
+            Self::UnknownName => f.write_str("no computer with that name on the tailnet"),
             Self::CannotStart => f.write_str("the daemon did not start"),
             Self::Rejected { message } => write!(f, "the computer refused: {message}"),
         }
@@ -39,6 +41,8 @@ impl From<mino_client::Error> for CoreError {
             mino_client::Error::Rpc(err) => err.into(),
             mino_client::Error::TimedOut => Self::TimedOut,
             mino_client::Error::InvalidOutput(_) => Self::Outdated,
+            mino_client::Error::InvalidAddress(_) => Self::InvalidAddress,
+            mino_client::Error::UnknownName(_) => Self::UnknownName,
             mino_client::Error::Unreachable(_)
             | mino_client::Error::UntrustedServer
             | mino_client::Error::InvalidEndpoint(_)

@@ -1,6 +1,9 @@
 import type { KnownHost } from "@mino/client";
 import type {
+  FileContent,
+  FileList,
   Folder,
+  Host,
   MachineSettings,
   MethodMap,
   MethodName,
@@ -10,7 +13,7 @@ import type {
   TranscriptEvent,
 } from "@mino/proto";
 import type { DiagnosticsInfo, MinoBridgeApi } from "../../../preload/index";
-import { createMockHosts, createMockTranscripts, MOCK_AGENTS, MOCK_DIFFS } from "./fixtures";
+import { createMockHosts, createMockTranscripts, MOCK_AGENTS, MOCK_DIFFS, MOCK_FILES } from "./fixtures";
 
 export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: number, turns: number) => void } {
   let hosts = createMockHosts();
@@ -312,21 +315,35 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
           } as MethodMap[M]["output"];
         case "sessions/step":
           return "$ cargo test --workspace\ntest result: ok. 179 passed; 0 failed;" as MethodMap[M]["output"];
+        case "hosts/list":
+          return [
+            {
+              node: "n-mac",
+              name: "mac",
+              os: "macOS",
+              self: true,
+              endpoints: [{ kind: "tailnet", address: "100.64.0.2" }],
+            },
+          ] satisfies Host[] as MethodMap[M]["output"];
         case "agents/list":
           return MOCK_AGENTS as MethodMap[M]["output"];
         case "files/search": {
           const q = ((params as MethodMap["files/search"]["params"]).query || "").toLowerCase();
-          const pool = [
-            "crates/mino/src/daemon/connection.rs",
-            "crates/mino/src/daemon/tailnet.rs",
-            "crates/mino-proto/src/session.rs",
-            "packages/client/src/inbox.ts",
-            "packages/state/src/index.ts",
-            "apps/desktop/src/renderer/features/composer/Composer.tsx",
-          ];
-          return pool
+          return Object.keys(MOCK_FILES)
             .filter((p) => p.toLowerCase().includes(q))
             .map((p) => ({ path: p, is_folder: false })) as MethodMap[M]["output"];
+        }
+        case "files/list":
+          return {
+            folder: "/Users/mino/workspace/minocorp/mino",
+            paths: Object.keys(MOCK_FILES),
+            is_truncated: false,
+          } satisfies FileList as MethodMap[M]["output"];
+        case "files/read": {
+          const text = MOCK_FILES[(params as MethodMap["files/read"]["params"]).path];
+          const content: FileContent =
+            text === undefined ? { kind: "unavailable", reason: "missing" } : { kind: "text", text };
+          return content as MethodMap[M]["output"];
         }
         case "projects/branches":
           return ["main", "feat/electron-desktop", "fix/cswsh-origin"] as MethodMap[M]["output"];

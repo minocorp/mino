@@ -1,7 +1,7 @@
 import { type Attention, attentionOf, type InboxItem } from "@mino/client";
 import { type GroupBy, sessionKey, type SortBy } from "@mino/state";
 
-interface SessionGroup {
+export interface SessionGroup {
   key: string;
   label: string;
   items: InboxItem[];
@@ -22,7 +22,7 @@ const ATTENTION_LABELS: Record<Attention, string> = {
 
 const NO_PROJECT = "No project";
 
-function attentionOfItem({ session, isOffline }: InboxItem): Attention {
+export function attentionOfItem({ session, isOffline }: InboxItem): Attention {
   return attentionOf(session, isOffline);
 }
 
@@ -50,7 +50,7 @@ function groupByAttention(items: InboxItem[], held: HeldItem[]): SessionGroup[] 
   const groups = (Object.keys(ATTENTION_LABELS) as Attention[]).map((attention) => ({
     key: attention as string,
     label: ATTENTION_LABELS[attention],
-    items: active[attention] ?? [],
+    items: (active[attention] ?? []).toSorted(compareItems("updated")),
     isCollapsible: true,
   }));
   groups.push({ key: "archived", label: "Archived", items: archived, isCollapsible: true });

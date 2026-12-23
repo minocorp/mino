@@ -102,6 +102,15 @@ export function installAppMenu(
           accelerator: "CmdOrCtrl+Shift+Enter",
           click: (_item, win) => sendCommand(asBrowserWindow(win), "next-needed"),
         },
+        {
+          label: "Go to Session",
+          submenu: Array.from({ length: 9 }, (_, index) => ({
+            label: `Session ${index + 1}`,
+            accelerator: `CmdOrCtrl+${index + 1}`,
+            click: (_item: unknown, win?: BaseWindow) =>
+              sendCommand(asBrowserWindow(win), `open-session-${index + 1}`),
+          })),
+        },
         { type: "separator" },
         { role: "reload" },
         { role: "toggleDevTools" },
@@ -120,6 +129,11 @@ export function installAppMenu(
           label: "New Terminal",
           accelerator: "CmdOrCtrl+T",
           click: (_item, win) => sendCommand(asBrowserWindow(win), "new-terminal"),
+        },
+        {
+          label: "Find File…",
+          accelerator: "CmdOrCtrl+P",
+          click: (_item, win) => sendCommand(asBrowserWindow(win), "find-file"),
         },
         { type: "separator" },
         {

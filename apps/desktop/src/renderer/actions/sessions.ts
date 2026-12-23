@@ -4,7 +4,7 @@ import { routeSessionKey, sessionKey } from "@mino/state";
 
 import { bridgeSync, rpc } from "@/client/bridge";
 import { fileManagerName } from "@/lib/editors";
-import { errorMessage } from "@/lib/errors";
+import { isUnknownMethod } from "@/lib/errors";
 import { openOverlay } from "@/state/overlay";
 import { minoStore } from "@/state/store";
 import { showError, showToast } from "@/state/toasts";
@@ -79,7 +79,7 @@ export async function askToUndoEverything(session: { host: string; id: string },
     const preview = await rpc(session.host, "sessions/undo/preview", { id: session.id, turn });
     openOverlay({ kind: "undoTurn", request: { session, turn, preview } });
   } catch (error) {
-    if (!errorMessage(error).includes("unknown method")) return showError(error);
+    if (!isUnknownMethod(error)) return showError(error);
     showToast({
       title: "This computer runs an older Mino",
       detail: "Update Mino there to undo file changes.",

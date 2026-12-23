@@ -17,9 +17,10 @@ pub use host::{
     TailscaleState, TailscaleStatus,
 };
 pub use project::{
-    FileMatch, FilesRoot, FilesSearch, FilesSearchParams, Folder, FoldersCreate,
-    FoldersCreateParams, FoldersList, FoldersListParams, Project, ProjectParams, ProjectsAdd,
-    ProjectsAddParams, ProjectsBranches, Subfolder,
+    FileContent, FileList, FileMatch, FilesList, FilesListParams, FilesRead, FilesReadParams,
+    FilesRoot, FilesSearch, FilesSearchParams, Folder, FoldersCreate, FoldersCreateParams,
+    FoldersList, FoldersListParams, Project, ProjectParams, ProjectsAdd, ProjectsAddParams,
+    ProjectsBranches, Subfolder, UnavailableReason,
 };
 pub use rpc::{EVENT, JsonRpc, Method, Notification, Request, Response, RpcError};
 pub use session::{

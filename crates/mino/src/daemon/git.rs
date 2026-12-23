@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -49,7 +49,7 @@ pub async fn switch(folder: &Path, branch: &str) -> Result<()> {
 }
 
 pub async fn files(folder: &Path) -> Result<Vec<String>> {
-    let output = git(
+    let known = git(
         folder,
         [
             "ls-files",
@@ -60,7 +60,12 @@ pub async fn files(folder: &Path) -> Result<Vec<String>> {
         ],
     )
     .await?;
-    Ok(split_nul(&output).map(str::to_owned).collect())
+    let deleted = git(folder, ["ls-files", "--deleted", "-z"]).await?;
+    let deleted: HashSet<&str> = split_nul(&deleted).collect();
+    let present: BTreeSet<&str> = split_nul(&known)
+        .filter(|path| !deleted.contains(path))
+        .collect();
+    Ok(present.into_iter().map(str::to_owned).collect())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -522,6 +527,21 @@ pub mod tests {
             "start",
         ];
         git(folder, identity.into_iter().chain(args)).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn files_are_the_ones_on_disk_that_are_not_ignored() {
+        let folder = repository().await;
+        std::fs::write(folder.join(".gitignore"), "*.log\n").unwrap();
+        std::fs::write(folder.join("kept.txt"), "").unwrap();
+        commit(&folder).await;
+        std::fs::remove_file(folder.join("a.txt")).unwrap();
+        std::fs::write(folder.join("new.txt"), "").unwrap();
+        std::fs::write(folder.join("build.log"), "").unwrap();
+        assert_eq!(
+            files(&folder).await.unwrap(),
+            [".gitignore", "kept.txt", "new.txt"]
+        );
     }
 
     #[tokio::test]

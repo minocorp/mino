@@ -5,13 +5,14 @@ use anyhow::Result;
 use serde_json::Value;
 
 use mino_proto::{
-    AgentsList, DaemonStatus, FilesRoot, FilesSearch, FoldersCreate, FoldersList, HostsList,
-    Method, Ping, ProjectsAdd, ProjectsBranches, RpcError, SessionsAnswer, SessionsArchive,
-    SessionsChanges, SessionsDelete, SessionsHistory, SessionsPin, SessionsQueueCancel,
-    SessionsQueueEdit, SessionsRead, SessionsRename, SessionsRevert, SessionsSend, SessionsStart,
-    SessionsStep, SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUndoPreview,
-    SessionsUnread, SettingsUpdate, TailscaleDisable, TailscaleEnable, TerminalsClose,
-    TerminalsList, TerminalsOpen, TerminalsResize, TerminalsWrite, UploadsAdd, UploadsRead,
+    AgentsList, DaemonStatus, FilesList, FilesRead, FilesRoot, FilesSearch, FoldersCreate,
+    FoldersList, HostsList, Method, Ping, ProjectsAdd, ProjectsBranches, RpcError, SessionsAnswer,
+    SessionsArchive, SessionsChanges, SessionsDelete, SessionsHistory, SessionsPin,
+    SessionsQueueCancel, SessionsQueueEdit, SessionsRead, SessionsRename, SessionsRevert,
+    SessionsSend, SessionsStart, SessionsStep, SessionsStop, SessionsUncommitted, SessionsUndo,
+    SessionsUndoPreview, SessionsUnread, SettingsUpdate, TailscaleDisable, TailscaleEnable,
+    TerminalsClose, TerminalsList, TerminalsOpen, TerminalsResize, TerminalsWrite, UploadsAdd,
+    UploadsRead,
 };
 
 use crate::daemon::{Daemon, files, git, projects, settings, tailnet};
@@ -226,8 +227,18 @@ async fn call_files(daemon: &Daemon, method: &str, params: Value) -> Result<Valu
         }
         FilesSearch::NAME => {
             let params = params_of::<FilesSearch>(params)?;
-            let folder = search_root(daemon, &params.root).await.map_err(failure)?;
+            let folder = files_folder(daemon, &params.root).await.map_err(failure)?;
             reply::<FilesSearch>(files::search(folder, &params.query).await)
+        }
+        FilesList::NAME => {
+            let params = params_of::<FilesList>(params)?;
+            let folder = files_folder(daemon, &params.root).await.map_err(failure)?;
+            reply::<FilesList>(files::list(folder).await)
+        }
+        FilesRead::NAME => {
+            let params = params_of::<FilesRead>(params)?;
+            let folder = files_folder(daemon, &params.root).await.map_err(failure)?;
+            reply::<FilesRead>(files::read(folder, params.path).await)
         }
         UploadsAdd::NAME => {
             let params = params_of::<UploadsAdd>(params)?;
@@ -257,7 +268,7 @@ fn project_folder(daemon: &Daemon, project: Option<&str>) -> Result<PathBuf> {
     }
 }
 
-async fn search_root(daemon: &Daemon, root: &FilesRoot) -> Result<PathBuf> {
+async fn files_folder(daemon: &Daemon, root: &FilesRoot) -> Result<PathBuf> {
     match root {
         FilesRoot::Project { id } => daemon.projects.folder(id),
         FilesRoot::Session { id } => Ok(daemon.sessions.get(id).await?.folder().await),

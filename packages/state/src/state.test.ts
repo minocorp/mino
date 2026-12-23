@@ -28,4 +28,36 @@ describe("@mino/state store", () => {
     const packet = formatReviewPacket(store.getState().reviewComments[key] ?? []);
     expect(packet).toContain("`src/app.ts:42`: Check null case");
   });
+
+  test("walks back through opened files to the list", () => {
+    const store = createMinoStore();
+    const { navigate, openFile, leaveFile, showFileList } = store.getState();
+    const filesTab = () => store.getState().panelTabs.find((tab) => tab.kind === "files");
+    navigate({ kind: "session", host: "local", sessionId: "s1" });
+
+    showFileList("cart");
+    openFile({ path: "a.ts", line: null });
+    openFile({ path: "b.ts", line: 3 });
+    openFile({ path: "b.ts", line: 9 });
+    expect(store.getState().activePanelTabId).toBe("files");
+    expect(filesTab()?.fileTrail).toEqual([
+      { path: "a.ts", line: null },
+      { path: "b.ts", line: 9 },
+    ]);
+
+    leaveFile();
+    leaveFile();
+    expect(filesTab()).toMatchObject({ fileTrail: [], fileQuery: "cart" });
+  });
+
+  test("keeps the open file of each session", () => {
+    const store = createMinoStore();
+    const { navigate, openFile } = store.getState();
+    navigate({ kind: "session", host: "local", sessionId: "s1" });
+    openFile({ path: "a.ts", line: null });
+    navigate({ kind: "session", host: "local", sessionId: "s2" });
+    expect(store.getState().panelTabs.some((tab) => tab.kind === "files")).toBe(false);
+    navigate({ kind: "session", host: "local", sessionId: "s1" });
+    expect(store.getState().panelTabs.find((tab) => tab.kind === "files")?.fileTrail).toHaveLength(1);
+  });
 });
