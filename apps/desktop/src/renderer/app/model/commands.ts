@@ -1,4 +1,4 @@
-import { findFiles, getActiveItem, openSession, startRenaming } from "@/entities/session";
+import { findFiles, focusedTitleField, getActiveItem, openSession, startRenaming } from "@/entities/session";
 import { requestProject } from "@/features/add-project";
 import { openTerminal, togglePanel } from "@/features/panel-tabs";
 import { stopSession } from "@/features/stop-session";
@@ -15,6 +15,7 @@ export const COMMANDS: Record<Command, () => void> = {
   "open-search": toggleSearch,
   "toggle-sidebar": () => {
     const { sidebarShown, setSidebarShown } = minoStore.getState();
+    focusedTitleField()?.blur();
     setSidebarShown(!sidebarShown);
   },
   "nav-back": () => minoStore.getState().goBack(),

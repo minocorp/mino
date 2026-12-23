@@ -2,11 +2,13 @@ import { EditorContent } from "@tiptap/react";
 import { type CSSProperties, type DragEvent, useEffect, useState } from "react";
 
 import { attachFiles, removeAttachment, useAttachments } from "@/entities/draft";
+import { focusedTitleField } from "@/entities/session";
 import { stopSession } from "@/features/stop-session";
 import { showError } from "@/shared/lib/toast";
 import { minoStore } from "@/shared/model/store";
 import { type Delivery, sendMessage } from "../api/sendMessage";
 import { readText } from "../lib/draftDocument";
+import { focusEnd } from "../model/focusEnd";
 import { attachmentKeyOf, composerKeyOf, type ComposerTarget, projectIdOf } from "../model/target";
 import { useAgentChoice } from "../model/useAgentChoice";
 import { useComposerEditor } from "../model/useComposerEditor";
@@ -112,7 +114,11 @@ export function Composer({ target }: { target: ComposerTarget }) {
   useTypeAnywhere(editor, pickDigit);
 
   useEffect(() => {
-    if (!isAnswering) editor.commands.focus("end");
+    if (isAnswering) return;
+    const frame = requestAnimationFrame(() => {
+      if (!focusedTitleField()) focusEnd(editor);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [editor, isAnswering]);
 
   const handleDrop = (event: DragEvent) => {

@@ -5,30 +5,59 @@ import { type MinoStoreState, routeSessionKey } from "@mino/state";
 
 import { getActiveItem, keyOf } from "@/entities/session";
 import { minoStore, useMino } from "@/shared/model/store";
-import { attentionOfItem, groupSessions, type HeldItem, type SessionGroup } from "./groupSessions";
+import { attentionOfItem, groupSessions, type HeldItem, type SessionGroup, shownAttention } from "./groupSessions";
 
 const MAX_NUMBERED = 9;
+const DOUBLE_CLICK_MS = 500;
 
 type Source = Pick<MinoStoreState, "hosts" | "groupBy" | "sortBy" | "showArchived">;
 
-const useSidebar = create<{ held: HeldItem | null; numberedKeys: string[] | null }>(() => ({
-  held: null,
+interface SidebarState {
+  opened: HeldItem[];
+  renaming: HeldItem | null;
+  numberedKeys: string[] | null;
+}
+
+const useSidebar = create<SidebarState>(() => ({
+  opened: [],
+  renaming: null,
   numberedKeys: null,
 }));
 
-minoStore.subscribe(({ route }, previous) => {
-  if (route === previous.route) return;
-  const item = getActiveItem();
-  if (item) useSidebar.setState({ held: { key: keyOf(item), attention: attentionOfItem(item) } });
+minoStore.subscribe(({ route, renamingKey }, previous) => {
+  if (route !== previous.route) holdOpened();
+  if (renamingKey !== previous.renamingKey) holdRenaming(renamingKey);
 });
 
-function buildGroups({ hosts, showArchived, groupBy, sortBy }: Source, held: HeldItem | null): SessionGroup[] {
+let settling: ReturnType<typeof setTimeout> | undefined;
+
+function holdOpened(): void {
+  const item = getActiveItem();
+  if (!item) return;
+  const { opened } = useSidebar.getState();
+  const latest = { key: keyOf(item), attention: shownAttention(item, opened) };
+  useSidebar.setState({ opened: [latest, ...opened.filter(({ key }) => key !== latest.key)] });
+  clearTimeout(settling);
+  settling = setTimeout(() => useSidebar.setState({ opened: [latest] }), DOUBLE_CLICK_MS);
+}
+
+function holdRenaming(renamingKey: string | null): void {
+  const item = getItems().find((each) => keyOf(each) === renamingKey);
+  const attention = item && shownAttention(item, useSidebar.getState().opened);
+  useSidebar.setState({ renaming: attention ? { key: keyOf(item), attention, isRenaming: true } : null });
+}
+
+function heldItems({ opened, renaming }: Pick<SidebarState, "opened" | "renaming">): HeldItem[] {
+  return renaming ? [renaming, ...opened] : opened;
+}
+
+function buildGroups({ hosts, showArchived, groupBy, sortBy }: Source, held: HeldItem[]): SessionGroup[] {
   const items = buildInbox(hosts, showArchived).flatMap((section) => section.items);
   return groupSessions(items, { groupBy, sortBy, held });
 }
 
 function getGroups(): SessionGroup[] {
-  return buildGroups(minoStore.getState(), useSidebar.getState().held);
+  return buildGroups(minoStore.getState(), heldItems(useSidebar.getState()));
 }
 
 function getItems(): InboxItem[] {
@@ -51,10 +80,11 @@ export function useSidebarGroups(): SessionGroup[] {
   const groupBy = useMino((s) => s.groupBy);
   const sortBy = useMino((s) => s.sortBy);
   const showArchived = useMino((s) => s.showArchived);
-  const held = useSidebar((s) => s.held);
+  const opened = useSidebar((s) => s.opened);
+  const renaming = useSidebar((s) => s.renaming);
   return useMemo(
-    () => buildGroups({ hosts, groupBy, sortBy, showArchived }, held),
-    [hosts, groupBy, sortBy, showArchived, held],
+    () => buildGroups({ hosts, groupBy, sortBy, showArchived }, heldItems({ opened, renaming })),
+    [hosts, groupBy, sortBy, showArchived, opened, renaming],
   );
 }
 
