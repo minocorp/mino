@@ -6,6 +6,7 @@ export const SHORTCUTS = {
   "nav-forward": "⌘]",
   "toggle-panel": "⌘J",
   "new-terminal": "⌘T",
+  "find-file": "⌘P",
   "add-project": "⇧⌘O",
   "next-needed": "⇧⌘↩",
   "stop-session": "⌘.",

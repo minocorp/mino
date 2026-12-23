@@ -1,7 +1,7 @@
 import { ChevronRight, ExternalLink } from "lucide-react";
 import type { InboxItem } from "@mino/client";
 
-import { bridgeSync } from "@/client/bridge";
+import { canOpenInEditor, openInEditor, viewFile } from "@/actions/files";
 import { FilePath } from "@/components/FilePath";
 import { LineCounts } from "@/components/LineCounts";
 import { IconButton } from "@/components/ui/button";
@@ -9,15 +9,9 @@ import { ContextMenu, MenuItem } from "@/components/ui/menu";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
 import { EDITOR_NAMES } from "@/lib/editors";
-import { minoStore, useMino } from "@/state/store";
-import { showError } from "@/state/toasts";
+import { canViewFiles } from "@/state/activeItem";
+import { useMino } from "@/state/store";
 import type { ParsedFileDiff } from "@/worker/types";
-
-function localPathOf({ host, session }: InboxItem, path: string): string | null {
-  const knownHost = minoStore.getState().hosts.find((candidate) => candidate.id === host);
-  const project = knownHost?.projects.find((candidate) => candidate.id === session.project);
-  return knownHost?.isLocal && project && !session.worktree_branch ? `${project.path}/${path}` : null;
-}
 
 export function DiffFileHeader({
   item,
@@ -31,12 +25,12 @@ export function DiffFileHeader({
   onToggle: () => void;
 }) {
   const editor = useMino((s) => s.externalEditor);
-  const localPath = localPathOf(item, file.path);
   const openLabel = `Open in ${EDITOR_NAMES[editor]}`;
-  const open = localPath ? () => void bridgeSync().openInEditor(editor, localPath).catch(showError) : undefined;
+  const open = canOpenInEditor(item) ? () => void openInEditor(item, file.path) : undefined;
 
   const items = (
     <>
+      {canViewFiles(item) && <MenuItem title="View File" onClick={() => viewFile(file.path)} />}
       <MenuItem title="Copy Path" onClick={() => copyText(file.path)} />
       {open && <MenuItem title={openLabel} onClick={open} />}
     </>

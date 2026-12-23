@@ -1,11 +1,23 @@
-import { useEffect, useState } from "react";
+import { type MouseEvent, useEffect, useState } from "react";
 
+import { openFileReference } from "@/actions/files";
+import { cn } from "@/lib/cn";
+import { useCanViewFiles } from "@/state/activeItem";
 import { renderMarkdownInWorker } from "@/worker/client";
 import type { RenderedMdBlock } from "@/worker/types";
 import { CodeBlock } from "./CodeBlock";
 import { MermaidDiagram } from "./MermaidDiagram";
 
+function openClickedFile(event: MouseEvent<HTMLElement>): void {
+  const target = event.target as Element;
+  const reference = (target.closest("a") ?? target.closest("code"))?.dataset.file;
+  if (!reference) return;
+  event.preventDefault();
+  if (window.getSelection()?.isCollapsed !== false) void openFileReference(reference);
+}
+
 export function Markdown({ text }: { text: string }) {
+  const canViewFiles = useCanViewFiles();
   const [blocks, setBlocks] = useState<RenderedMdBlock[] | null>(null);
 
   useEffect(() => {
@@ -21,7 +33,10 @@ export function Markdown({ text }: { text: string }) {
   if (!blocks) return <div className="mino-prose whitespace-pre-wrap">{text}</div>;
 
   return (
-    <div className="mino-prose flex flex-col gap-3">
+    <div
+      onClick={openClickedFile}
+      className={cn("mino-prose flex flex-col gap-3", canViewFiles && "mino-file-links")}
+    >
       {blocks.map((block, index) => (
         <Block key={`${block.key}-${index}`} block={block} />
       ))}

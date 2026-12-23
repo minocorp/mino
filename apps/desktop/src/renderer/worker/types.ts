@@ -36,8 +36,8 @@ export interface ParsedFileDiff {
 
 export interface WorkerRequest {
   id: number;
-  input: { kind: "markdown"; text: string } | { kind: "diff"; files: FileDiff[] };
+  input: { kind: "markdown"; text: string } | { kind: "diff"; files: FileDiff[] } | { kind: "code"; path: string; text: string };
 }
 
 export type WorkerResponse =
-  { id: number; output: RenderedMdBlock[] | ParsedFileDiff[] } | { id: number; error: string };
+  { id: number; output: RenderedMdBlock[] | ParsedFileDiff[] | CodeSpan[][] } | { id: number; error: string };

@@ -27,6 +27,7 @@ const GROUPS: Array<{ title: string; rows: Array<[label: string, keys: string]> 
       ["Toggle Sidebar", SHORTCUTS["toggle-sidebar"]],
       ["Toggle Side Panel", SHORTCUTS["toggle-panel"]],
       ["New Terminal", SHORTCUTS["new-terminal"]],
+      ["Find File", SHORTCUTS["find-file"]],
       ["Back", SHORTCUTS["nav-back"]],
       ["Forward", SHORTCUTS["nav-forward"]],
       ["Settings", SHORTCUTS["open-settings"]],
