@@ -7,13 +7,21 @@ public struct SessionStore: Sendable {
     public let feed: AsyncStream<SessionFeed>
     private let link: SessionLink
 
-    init(core: Core, computer: ComputerID, session: SessionID) throws(CoreError) {
+    init(core: Core, ref: SessionRef, subagent: SubagentID?) throws(CoreError) {
         let (feed, continuation) = AsyncStream.makeStream(of: SessionFeed.self)
         let listener = SessionFeedListener(continuation: continuation)
         link = try CoreCall.make {
-            try core.openSession(
-                host: computer.rawValue,
-                session: session.rawValue,
+            guard let subagent else {
+                return try core.openSession(
+                    host: ref.computer.rawValue,
+                    session: ref.session.rawValue,
+                    listener: listener,
+                )
+            }
+            return try core.openSubagent(
+                host: ref.computer.rawValue,
+                session: ref.session.rawValue,
+                subagent: subagent.rawValue,
                 listener: listener,
             )
         }

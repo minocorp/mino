@@ -16,6 +16,8 @@ struct WorkFold: View {
                         ReplyText(blocks: texts[id] ?? [], text: text)
                     case .steps(_, let groups):
                         StepsFold(groups: groups)
+                    case .agents(_, let steps):
+                        AgentLines(steps: steps)
                     }
                 }
             }

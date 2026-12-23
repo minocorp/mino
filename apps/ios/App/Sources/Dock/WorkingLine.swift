@@ -6,7 +6,7 @@ struct WorkingLine: View {
     let step: Step?
     let since: Date
     let isWriting: Bool
-    let stop: () -> Void
+    let stop: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -19,12 +19,14 @@ struct WorkingLine: View {
             ElapsedText(since: since)
                 .foregroundStyle(.mino.mutedForeground)
                 .fixedSize()
-            Button(action: stop) {
-                RoundIcon(symbol: "stop.fill", isFilled: !isWriting)
+            if let stop {
+                Button(action: stop) {
+                    RoundIcon(symbol: "stop.fill", isFilled: !isWriting)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(.composerStop))
+                .accessibilityIdentifier(AccessibilityID.replyStop)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(.composerStop))
-            .accessibilityIdentifier(AccessibilityID.replyStop)
         }
         .font(.mino.callout)
         .padding(.leading, Space.large)

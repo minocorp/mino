@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "activityAgent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running an agent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에이전트 실행 중"
+          }
+        }
+      }
+    },
     "activityBrowsing": {
       "extractionState": "manual",
       "localizations": {
@@ -2623,6 +2640,23 @@
         }
       }
     },
+    "progressAgent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running agent: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에이전트 실행 중: %@"
+          }
+        }
+      }
+    },
     "progressBrowsing": {
       "extractionState": "manual",
       "localizations": {
@@ -3456,6 +3490,23 @@
         }
       }
     },
+    "stepAgent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에이전트"
+          }
+        }
+      }
+    },
     "stepBrowsed": {
       "extractionState": "manual",
       "localizations": {
@@ -3622,6 +3673,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "웹 탐색"
+          }
+        }
+      }
+    },
+    "summaryDelegated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "ran %lld agent"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "ran %lld agents"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에이전트 %lld개 실행"
           }
         }
       }

@@ -21,7 +21,7 @@ export type InitializeResult = { revision: number, daemon: Peer, };
 
 export type RevisionRange = { min: number, max: number, };
 
-export type Topic = "daemon" | "projects" | "sessions" | "settings" | { "session": string } | { "terminal": string };
+export type Topic = "daemon" | "projects" | "sessions" | "settings" | { "session": string } | { "subagent": { session: string, id: string, } } | { "terminal": string };
 
 export type SubscribeParams = { topic: Topic, };
 
@@ -107,7 +107,7 @@ export type Session = { id: string, title: string, project?: string | null, work
 
 export type QueuedMessage = { id: string, model: string, effort?: string | null, text: string, attachments?: Array<Attachment>, };
 
-export type Latest = { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, } | { "kind": "question", entry: number, questions: Array<Question>, } | { "kind": "reply", text: string, changes: ChangeTotals, } | { "kind": "failure", message: string, };
+export type Latest = { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, } | { "kind": "question", entry: number, questions: Array<Question>, } | { "kind": "reply", text: string, changes: ChangeTotals, } | { "kind": "failure", message: string, };
 
 export type ChangeTotals = { files: number, added: number, removed: number, };
 
@@ -153,7 +153,7 @@ export type UndoPreview = { restored: Array<string>, kept: Array<string>, };
 
 export type UndoScope = "messages" | "everything";
 
-export type SessionsStepParams = { id: string, entry: number, };
+export type SessionsStepParams = { id: string, subagent?: string, entry: number, };
 
 export type SessionsChangesParams = { id: string, turn: number, };
 
@@ -177,11 +177,15 @@ export type TurnEnd = { at_ms: number, outcome: Outcome, };
 
 export type Outcome = { "kind": "done" } | { "kind": "stopped" } | { "kind": "failed", message: string, };
 
-export type Entry = { id: number, turn: number, } & ({ "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, });
+export type Entry = { id: number, turn: number, } & ({ "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, });
 
-export type EntryBody = { "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, };
+export type EntryBody = { "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, };
 
-export type Step = { action: Action, target: string, status: StepStatus, added?: number, removed?: number, };
+export type Step = { action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, };
+
+export type Subagent = { id: string, role?: string | null, started_at_ms: number, ended_at_ms?: number | null, doing?: Activity | null, };
+
+export type Activity = { action: Action, target: string, };
 
 export type Action = "run" | "read" | "edit" | "search" | "browse" | "use";
 

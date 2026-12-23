@@ -72,6 +72,7 @@ pub enum Topic {
     Sessions,
     Settings,
     Session(String),
+    Subagent { session: String, id: String },
     Terminal(String),
 }
 

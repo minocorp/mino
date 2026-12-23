@@ -423,6 +423,9 @@ pub enum UndoScope {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SessionsStepParams {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub subagent: Option<String>,
     #[ts(type = "number")]
     pub entry: u64,
 }
@@ -550,6 +553,28 @@ pub struct Step {
     pub added: u32,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub removed: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent: Option<Subagent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Subagent {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[ts(type = "number")]
+    pub started_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number | null")]
+    pub ended_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doing: Option<Activity>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Activity {
+    pub action: Action,
+    pub target: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -688,6 +713,7 @@ mod tests {
                     status: StepStatus::Done,
                     added: 3,
                     removed: 0,
+                    subagent: None,
                 },
             },
         };
@@ -697,5 +723,32 @@ mod tests {
             json!({"id": 3, "turn": 1, "kind": "step", "action": "edit", "target": "src/total.ts", "status": "done", "added": 3})
         );
         assert_eq!(serde_json::from_value::<Entry>(value).unwrap(), entry);
+    }
+
+    #[test]
+    fn a_subagent_only_adds_a_field_to_its_step() {
+        let step = Step {
+            action: Action::Use,
+            target: "Read the docs".into(),
+            status: StepStatus::Running,
+            added: 0,
+            removed: 0,
+            subagent: Some(Subagent {
+                id: "a1".into(),
+                role: None,
+                started_at_ms: 1,
+                ended_at_ms: None,
+                doing: Some(Activity {
+                    action: Action::Read,
+                    target: "README.md".into(),
+                }),
+            }),
+        };
+        assert_eq!(
+            serde_json::to_value(&step).unwrap(),
+            json!({"action": "use", "target": "Read the docs", "status": "running", "subagent": {
+                "id": "a1", "started_at_ms": 1, "doing": {"action": "read", "target": "README.md"}
+            }})
+        );
     }
 }

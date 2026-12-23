@@ -3,6 +3,7 @@ import SwiftUI
 
 enum Route: Hashable {
     case session(SessionRef)
+    case subagent(SubagentID, name: String)
     case review(ReviewScope)
     case terminal
     case search
