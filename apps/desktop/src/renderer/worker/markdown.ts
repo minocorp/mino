@@ -1,5 +1,5 @@
 import katex from "katex";
-import { Marked, type Token, type Tokens } from "marked";
+import { Marked, type Token, type TokenizerAndRendererExtension, type Tokens } from "marked";
 
 import { ensureLang, getHighlighter, HIGHLIGHT_THEME } from "./highlighter";
 import type { RenderedMdBlock } from "./types";
@@ -7,8 +7,22 @@ import type { RenderedMdBlock } from "./types";
 const HTML_COMMENT = /<!--[\s\S]*?-->/g;
 const HARMLESS_TAG = /&lt;(\/?(?:b|br|code|em|i|kbd|s|strong|sub|sup|u)\s*\/?)&gt;/gi;
 
+const INLINE_MATH = /^\$(?!\s)([^$\n]+?)(?<!\s)\$(?![\w$])/;
+
+const inlineMath: TokenizerAndRendererExtension = {
+  name: "inlineMath",
+  level: "inline",
+  start: (source) => source.indexOf("$"),
+  tokenizer(source) {
+    const match = INLINE_MATH.exec(source);
+    return match ? { type: "inlineMath", raw: match[0], text: match[1] } : undefined;
+  },
+  renderer: ({ text }) => katex.renderToString(text, { displayMode: false, throwOnError: false }),
+};
+
 const marked = new Marked({
   gfm: true,
+  extensions: [inlineMath],
   renderer: { html: ({ text }) => escapeHtml(text.replace(HTML_COMMENT, "")).replace(HARMLESS_TAG, "<$1>") },
 });
 
@@ -66,26 +80,13 @@ export async function renderMarkdown(text: string): Promise<RenderedMdBlock[]> {
         html: katex.renderToString(expr, { displayMode: true, throwOnError: false }),
       };
     } else {
-      const rawHtml = marked.parser([token as Token]);
-      const withMath = renderInlineMath(rawHtml);
-      rendered = { kind: "html", key, html: withMath };
+      rendered = { kind: "html", key, html: marked.parser([token as Token]) };
     }
 
     cacheSet(key, rendered);
     blocks.push(rendered);
   }
   return blocks;
-}
-
-function renderInlineMath(html: string): string {
-  return html.replace(/(?<!\\)\$([^$\n]+?)\$/g, (match, expr: string) => {
-    if (expr.includes("<") || /^\d/.test(expr.trim())) return match;
-    try {
-      return katex.renderToString(expr, { displayMode: false, throwOnError: false });
-    } catch {
-      return match;
-    }
-  });
 }
 
 function hashString(str: string): string {

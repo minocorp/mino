@@ -14,7 +14,7 @@ import { useBaseTheme, useThemeName } from "@/state/theme";
 import { Overlays } from "./Overlays";
 import { SidePanel } from "./SidePanel";
 import { TopBar } from "./TopBar";
-import { useBridge, useSessionStream } from "./useBridge";
+import { useBridge, useSessionStream, useViewedSession } from "./useBridge";
 import { usePanelWidth } from "./usePanelWidth";
 import { useShortcuts } from "./useShortcuts";
 
@@ -44,6 +44,7 @@ function useNotificationPreferences(isReady: boolean): void {
 export function MainWindow() {
   const { isReady, isFullscreen } = useBridge();
   useSessionStream(isReady);
+  useViewedSession(isReady);
   useShortcuts();
   useAppliedTheme(isReady);
   useNotificationPreferences(isReady);

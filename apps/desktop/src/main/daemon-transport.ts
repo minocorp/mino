@@ -8,6 +8,8 @@ import WebSocket from "ws";
 import type { FrameTransport } from "@mino/client";
 import { TAILNET_PORT } from "@mino/proto";
 
+import { withoutAppImage } from "./daemon-program";
+
 const SOCKET_FILE = "mino.sock";
 const SUN_PATH_MAX = 104;
 
@@ -45,10 +47,8 @@ export function resolveDaemonPaths(): DaemonPaths {
     data = path.join(localAppData, "mino");
     logs = path.join(data, "logs");
   } else {
-    const xdgData = process.env.XDG_DATA_HOME || path.join(home, ".local", "share");
-    const xdgState = process.env.XDG_STATE_HOME;
-    data = path.join(xdgData, "mino");
-    logs = xdgState ? path.join(xdgState, "mino") : path.join(data, "logs");
+    data = path.join(xdgFolder("XDG_DATA_HOME") ?? path.join(home, ".local", "share"), "mino");
+    logs = path.join(xdgFolder("XDG_STATE_HOME") ?? path.join(home, ".local", "state"), "mino");
   }
 
   let runtime = data;
@@ -68,6 +68,11 @@ export function resolveDaemonPaths(): DaemonPaths {
     logFile: path.join(logs, "daemon.log"),
     isIsolated: false,
   };
+}
+
+function xdgFolder(name: string): string | null {
+  const folder = process.env[name];
+  return folder && path.isAbsolute(folder) ? folder : null;
 }
 
 function localEndpointPath(runtime: string): string {
@@ -107,13 +112,13 @@ export function findDaemonExecutable(): string {
   return binName;
 }
 
-export function spawnLocalDaemon(paths: DaemonPaths): void {
-  const exe = findDaemonExecutable();
-  const env = { ...process.env };
+export function spawnLocalDaemon(program: string, paths: DaemonPaths): void {
+  const env = { ...withoutAppImage(process.env) };
   if (paths.isIsolated) {
     env.MINO_HOME = paths.data;
   }
-  const child = spawn(exe, [], {
+  const child = spawn(program, [], {
+    cwd: os.homedir(),
     detached: true,
     stdio: "ignore",
     env,

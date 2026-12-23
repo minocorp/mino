@@ -36,6 +36,7 @@ export function useLocalMachine() {
     status: machine?.status ?? null,
     settings: machine?.settings ?? null,
     logFile: machine?.logFile || null,
+    isUpdateWaiting: machine?.isUpdateWaiting ?? false,
     isBusy,
     isServing,
     startDaemon: () => run(() => bridgeSync().startLocalDaemon()),

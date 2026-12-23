@@ -1,13 +1,16 @@
-import { Plus, Settings } from "lucide-react";
+import { Plus, RefreshCw, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { bridgeSync } from "@/client/bridge";
 import { runCommand } from "@/commands/commands";
 import { useOverlay } from "@/state/overlay";
 import { useMino } from "@/state/store";
+import { useUpdate } from "@/state/updates";
 import { SessionList } from "./SessionList";
 
 export function Sidebar({ width }: { width: number }) {
   const isNewSession = useMino((s) => s.route.kind === "newSession");
+  const hasUpdate = useUpdate((s) => s.update.kind === "ready");
   const isSettingsOpen = useOverlay((s) => s.overlay?.kind === "settings");
 
   return (
@@ -24,6 +27,15 @@ export function Sidebar({ width }: { width: number }) {
         onClick={() => runCommand("new-session")}
       />
       <SessionList />
+      {hasUpdate && (
+        <SidebarButton
+          icon={<RefreshCw />}
+          label="Restart to Update"
+          isCurrent={false}
+          testId="btn-install-update"
+          onClick={() => void bridgeSync().installUpdate()}
+        />
+      )}
       <SidebarButton
         icon={<Settings />}
         label="Settings"

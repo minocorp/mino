@@ -7,6 +7,7 @@ import { removeAttachment, useAttachments } from "@/state/attachments";
 import { minoStore } from "@/state/store";
 import { showError } from "@/state/toasts";
 import { AddMenu } from "./AddMenu";
+import { AgentNotice } from "./AgentNotice";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { readText } from "./draftDocument";
 import { ModelPicker } from "./ModelPicker";
@@ -37,7 +38,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
   const attachmentKey = attachmentKeyOf(target);
 
   const [isSending, setIsSending] = useState(false);
-  const { catalogs, choice, setChoice, commands } = useAgentChoice(target);
+  const { catalogs, choice, setChoice, commands, missing } = useAgentChoice(target);
   const attachments = useAttachments(attachmentKey);
   const flow = useQuestionFlow(target);
   const isAnswering = flow !== null;
@@ -129,6 +130,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
         onHover={suggestions.setIndex}
         onPick={suggestions.pick}
       />
+      {missing && <AgentNotice catalogs={missing.catalogs} onCheck={missing.check} />}
       {session && <QueuedMessages host={host} session={session} />}
       <div className="surface-raised" style={target.kind === "new" ? NEW_SESSION_STYLE : undefined}>
         {flow && <QuestionDock flow={flow} onPick={pickOption} />}

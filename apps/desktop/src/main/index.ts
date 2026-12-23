@@ -1,5 +1,16 @@
 import path from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, Notification, type Rectangle, shell, webContents } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Notification,
+  powerMonitor,
+  type Rectangle,
+  screen,
+  shell,
+  webContents,
+} from "electron";
 
 import { buildInbox } from "@mino/client";
 import type { MethodMap, MethodName } from "@mino/proto";
@@ -11,20 +22,58 @@ import { installAppMenu } from "./menu";
 import { DEFAULT_NOTIFICATIONS, describeNotification, type NotificationPreferences } from "./notifications";
 import { PreviewManager } from "./preview";
 import { WindowStreams } from "./streams";
+import { Updates } from "./updates";
+import { loadWindow, saveWindow } from "./window-bounds";
 import { WINDOW_BACKGROUND } from "./window-colors";
+
+const CRASH_LOOP_MS = 10_000;
 
 let hostManager: HostManager;
 const previewManager = new PreviewManager();
 const windows = new Set<BrowserWindow>();
 const windowStreams = new Map<number, WindowStreams>();
+const viewedSessions = new Map<number, SessionTarget | null>();
+const updates = new Updates((state) => broadcast("mino:update", state));
 let notificationPreferences = DEFAULT_NOTIFICATIONS;
-let pendingFocus: { host: string; sessionId: string } | null = null;
+let pendingFocus: SessionTarget | null = null;
+
+interface SessionTarget {
+  host: string;
+  sessionId: string;
+}
+
+function broadcast(channel: string, payload: unknown): void {
+  for (const win of windows) {
+    if (!win.isDestroyed()) win.webContents.send(channel, payload);
+  }
+}
+
+function windowFile(): string {
+  return path.join(app.getPath("userData"), "window.json");
+}
+
+function reloadAfterCrash(win: BrowserWindow): void {
+  let crashedAt = 0;
+  win.webContents.on("render-process-gone", (_event, { reason }) => {
+    if (reason === "clean-exit" || win.isDestroyed()) return;
+    console.error(`The window stopped: ${reason}`);
+    const isLooping = Date.now() - crashedAt < CRASH_LOOP_MS;
+    crashedAt = Date.now();
+    if (!isLooping) win.webContents.reload();
+  });
+}
 
 function createMainWindow(): BrowserWindow {
   const isMac = process.platform === "darwin";
+  const saved =
+    windows.size === 0
+      ? loadWindow(
+          windowFile(),
+          screen.getAllDisplays().map(({ workArea }) => workArea),
+        )
+      : null;
   const win = new BrowserWindow({
-    width: 1120,
-    height: 740,
+    ...(saved?.bounds ?? { width: 1120, height: 740 }),
     minWidth: 760,
     minHeight: 520,
     show: false,
@@ -43,6 +92,8 @@ function createMainWindow(): BrowserWindow {
   windows.add(win);
   windowStreams.set(id, new WindowStreams(win));
   keepOnApp(win);
+  reloadAfterCrash(win);
+  if (saved?.isMaximized) win.maximize();
 
   win.once("ready-to-show", () => {
     win.show();
@@ -55,7 +106,12 @@ function createMainWindow(): BrowserWindow {
     win.webContents.send("mino:fullscreen", false);
   });
 
+  win.on("close", () => {
+    saveWindow(windowFile(), { bounds: win.getNormalBounds(), isMaximized: win.isMaximized() });
+  });
+
   win.on("closed", () => {
+    viewedSessions.delete(id);
     windowStreams.get(id)?.closeAll();
     windowStreams.delete(id);
     previewManager.closeAllForWindow(null, id);
@@ -75,7 +131,24 @@ function streamsOf(event: Electron.IpcMainInvokeEvent): WindowStreams | undefine
   return win ? windowStreams.get(win.id) : undefined;
 }
 
-function showSession(target: { host: string; sessionId: string }): void {
+function isViewing({ host, sessionId }: SessionTarget): boolean {
+  const focused = BrowserWindow.getFocusedWindow();
+  const viewed = focused && viewedSessions.get(focused.id);
+  return viewed?.host === host && viewed.sessionId === sessionId;
+}
+
+function showApp(): void {
+  const [win] = windows;
+  if (!win) {
+    createMainWindow();
+    return;
+  }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function showSession(target: SessionTarget): void {
   const [win] = windows;
   if (!win) {
     pendingFocus = target;
@@ -94,6 +167,7 @@ function registerIpc(): void {
   ipcMain.handle("mino:hosts:machine", (_e, hostId: string) => hostManager.machineStatus(hostId));
   ipcMain.handle("mino:daemon:start", () => hostManager.startLocalDaemon());
   ipcMain.handle("mino:daemon:restart", () => hostManager.restartLocalDaemon());
+  ipcMain.handle("mino:daemon:restart-idle", () => hostManager.restartIdleDaemon());
 
   ipcMain.handle(
     "mino:rpc",
@@ -143,6 +217,15 @@ function registerIpc(): void {
     pendingFocus = null;
   });
 
+  ipcMain.handle("mino:window:viewing", (event, target: SessionTarget | null) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) viewedSessions.set(win.id, target);
+  });
+
+  ipcMain.handle("mino:update:snapshot", () => updates.snapshot());
+  ipcMain.handle("mino:update:check", () => updates.check());
+  ipcMain.handle("mino:update:install", () => updates.install());
+
   ipcMain.handle("mino:window:new", () => {
     createMainWindow();
   });
@@ -186,6 +269,7 @@ function registerIpc(): void {
   });
 
   ipcMain.handle("mino:diagnostics", () => ({
+    version: app.getVersion(),
     webContentsCount: webContents.getAllWebContents().length,
     previewCount: previewManager.activeCount(),
     rssBytes: process.memoryUsage().rss,
@@ -193,8 +277,9 @@ function registerIpc(): void {
   }));
 }
 
-app.whenReady().then(async () => {
-  hostManager = new HostManager(app.getPath("userData"));
+async function start(): Promise<void> {
+  await app.whenReady();
+  hostManager = new HostManager(app.getPath("userData"), { version: app.getVersion(), isPackaged: app.isPackaged });
   registerIpc();
 
   installAppMenu(createMainWindow, (win, command) => {
@@ -203,11 +288,7 @@ app.whenReady().then(async () => {
   });
 
   hostManager.onHosts((hosts) => {
-    for (const win of windows) {
-      if (!win.isDestroyed()) {
-        win.webContents.send("mino:hosts", hosts);
-      }
-    }
+    broadcast("mino:hosts", hosts);
     if (process.platform === "darwin" && app.dock) {
       const sections = buildInbox(hosts, false);
       const needsCount = sections.find((s) => s.attention === "needs_you")?.items.length ?? 0;
@@ -217,14 +298,17 @@ app.whenReady().then(async () => {
 
   hostManager.onNotification((event) => {
     if (!notificationPreferences[event.reason]) return;
-    if (BrowserWindow.getFocusedWindow() || !Notification.isSupported()) return;
+    const target = { host: event.host, sessionId: event.session.id };
+    if (isViewing(target) || !Notification.isSupported()) return;
     const note = new Notification(describeNotification(event));
-    note.on("click", () => showSession({ host: event.host, sessionId: event.session.id }));
+    note.on("click", () => showSession(target));
     note.show();
   });
 
   if (process.env.MINO_MOCK !== "1") {
     void hostManager.start();
+    updates.start();
+    powerMonitor.on("resume", () => hostManager.checkConnections());
   }
 
   createMainWindow();
@@ -234,7 +318,14 @@ app.whenReady().then(async () => {
       createMainWindow();
     }
   });
-});
+}
+
+if (app.requestSingleInstanceLock()) {
+  app.on("second-instance", showApp);
+  void start();
+} else {
+  app.quit();
+}
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {

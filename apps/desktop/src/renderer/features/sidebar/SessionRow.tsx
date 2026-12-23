@@ -24,6 +24,7 @@ export const SessionRow = memo(function SessionRow({
 }) {
   const [hasActions, setHasActions] = useState(false);
   const isRenaming = useMino((s) => s.renamingKey === keyOf(item));
+  const place = usePlaceLabel(item);
   const { session } = item;
 
   if (isRenaming) {
@@ -59,7 +60,7 @@ export const SessionRow = memo(function SessionRow({
         {session.is_pinned && <Pin className="size-3 shrink-0 text-subtle-foreground" />}
         <span
           className={cn(
-            "truncate transition-colors",
+            "min-w-0 flex-1 truncate transition-colors",
             isCalling && "font-medium",
             !isCalling && !isCurrent && "text-foreground/80 group-hover/row:text-foreground",
             item.isOffline && "text-muted-foreground",
@@ -67,11 +68,23 @@ export const SessionRow = memo(function SessionRow({
         >
           {session.title}
         </span>
+        {place && (
+          <span title={place} className="max-w-2/5 shrink-0 truncate text-label text-subtle-foreground">
+            {place}
+          </span>
+        )}
       </button>
       <TrailingSlot item={item} hasActions={hasActions} />
     </div>
   );
 });
+
+function usePlaceLabel({ project, hostName, host }: InboxItem): string | null {
+  const groupBy = useMino((s) => s.groupBy);
+  const isRemote = useMino((s) => s.hosts.some((known) => known.id === host && !known.isLocal));
+  const parts = [groupBy !== "project" && project, groupBy !== "host" && isRemote && hostName];
+  return parts.filter(Boolean).join(" · ") || null;
+}
 
 function TrailingSlot({ item, hasActions }: { item: InboxItem; hasActions: boolean }) {
   return (

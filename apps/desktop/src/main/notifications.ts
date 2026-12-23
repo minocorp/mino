@@ -3,7 +3,7 @@ import type { HostNotificationEvent } from "./host-manager";
 export type NotificationReason = HostNotificationEvent["reason"];
 export type NotificationPreferences = Record<NotificationReason, boolean>;
 
-export const DEFAULT_NOTIFICATIONS: NotificationPreferences = { question: true, failed: true, finished: false };
+export const DEFAULT_NOTIFICATIONS: NotificationPreferences = { question: true, failed: true, finished: true };
 
 const NOTIFICATION_TEXT: Record<NotificationReason, { label: string; body: string }> = {
   question: { label: "Question", body: "Waiting for your answer" },

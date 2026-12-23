@@ -81,6 +81,7 @@ export function ConfirmDialog({
   confirmLabel,
   onConfirm,
   onCancel,
+  children,
 }: {
   open: boolean;
   title: string;
@@ -88,6 +89,7 @@ export function ConfirmDialog({
   confirmLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
+  children?: ReactNode;
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
 
@@ -97,6 +99,7 @@ export function ConfirmDialog({
       <BaseDialog.Description className="mt-1 text-ui leading-5 text-muted-foreground">
         {message}
       </BaseDialog.Description>
+      {children}
       <div className="mt-5 flex items-center justify-end gap-2">
         <Button ref={cancelRef} variant="secondary" size="md" onClick={onCancel}>
           Cancel

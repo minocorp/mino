@@ -126,9 +126,11 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
       } satisfies Status,
       settings: mockSettings,
       logFile: "/tmp/mino-mock/logs/daemon.log",
+      isUpdateWaiting: false,
     }),
     startLocalDaemon: async () => {},
     restartLocalDaemon: async () => {},
+    restartIdleDaemon: async () => {},
 
     rpc: async <M extends MethodName>(
       _hostId: string,
@@ -303,8 +305,11 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
         case "sessions/uncommitted":
         case "sessions/changes":
           return MOCK_DIFFS as MethodMap[M]["output"];
-        case "sessions/revert":
-          return null as MethodMap[M]["output"];
+        case "sessions/undo/preview":
+          return {
+            restored: ["crates/mino/src/daemon/connection.rs"],
+            kept: ["README.md"],
+          } as MethodMap[M]["output"];
         case "sessions/step":
           return "$ cargo test --workspace\ntest result: ok. 179 passed; 0 failed;" as MethodMap[M]["output"];
         case "agents/list":
@@ -396,6 +401,11 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
     openLogFile: async () => "",
     openInEditor: async () => {},
     setNotificationPreferences: async () => {},
+    setViewedSession: async () => {},
+    updateState: async () => ({ kind: "current" }),
+    onUpdate: () => () => {},
+    checkForUpdates: async () => {},
+    installUpdate: async () => {},
     newWindow: async () => {},
     setThemeBg: async () => {},
     onFullscreen: () => () => {},
@@ -413,6 +423,7 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
       toggleDevTools: async () => {},
     },
     diagnostics: async (): Promise<DiagnosticsInfo> => ({
+      version: "0.0.0-mock",
       webContentsCount: 1,
       previewCount: 0,
       rssBytes: 210 * 1024 * 1024,

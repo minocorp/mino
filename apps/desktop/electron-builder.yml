@@ -3,6 +3,8 @@ productName: Mino
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 directories:
   output: dist
+toolsets:
+  appimage: 1.0.3
 files:
   - out/**/*
 publish:
@@ -26,6 +28,8 @@ linux:
   extraResources:
     - from: ../../target/release/mino-daemon
       to: bin/mino-daemon
+nsis:
+  include: build/installer.nsh
 win:
   target:
     - nsis
