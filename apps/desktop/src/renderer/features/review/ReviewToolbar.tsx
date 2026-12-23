@@ -1,7 +1,6 @@
-import { GitBranch, Sparkles, X } from "lucide-react";
+import { GitBranch, X } from "lucide-react";
 import type { InboxItem } from "@mino/client";
 
-import { reviewWithAnotherModel } from "@/actions/sessions";
 import { LineCounts } from "@/components/LineCounts";
 import { Button, IconButton } from "@/components/ui/button";
 import { formatCount } from "@/lib/format";
@@ -68,9 +67,6 @@ export function ReviewToolbar({
           >
             {otherMode === "split" ? "Split" : "Unified"}
           </Button>
-          <IconButton label="Review with another model" size="sm" onClick={() => void reviewWithAnotherModel(item)}>
-            <Sparkles />
-          </IconButton>
         </div>
       </div>
     </div>

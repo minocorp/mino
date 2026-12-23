@@ -1,6 +1,6 @@
 name: release
 
-# A v* tag publishes the desktop app. Running it by hand from main is a dry run that only keeps the installers as artifacts.
+# A v* tag publishes the desktop app, as a prerelease when the version has a suffix such as -beta.1. Running it by hand from main is a dry run that only keeps the installers as artifacts.
 on:
   push:
     tags: ["v*"]
@@ -155,4 +155,7 @@ jobs:
       - name: publish once every file is uploaded
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes --title "Mino $VERSION" dist/*
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          case "$VERSION" in
+            *-*) gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease --latest=false ;;
+            *) gh release edit "$GITHUB_REF_NAME" --draft=false --latest ;;
+          esac

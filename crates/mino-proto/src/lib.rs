@@ -31,9 +31,10 @@ pub use session::{
     SessionsQueueCancelParams, SessionsQueueEdit, SessionsQueueEditParams, SessionsRead,
     SessionsRename, SessionsRenameParams, SessionsRevert, SessionsRevertParams, SessionsSend,
     SessionsSendParams, SessionsStart, SessionsStartParams, SessionsStep, SessionsStepParams,
-    SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUndoParams, SessionsUnread,
-    SessionsUnreadParams, Step, StepStatus, TranscriptEvent, Turn, TurnEnd, UndoScope, UploadsAdd,
-    UploadsAddParams, UploadsRead, UploadsReadParams,
+    SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUndoParams, SessionsUndoPreview,
+    SessionsUndoPreviewParams, SessionsUnread, SessionsUnreadParams, Step, StepStatus,
+    TranscriptEvent, Turn, TurnEnd, UndoPreview, UndoScope, UploadsAdd, UploadsAddParams,
+    UploadsRead, UploadsReadParams,
 };
 pub use terminal::{
     Terminal, TerminalEvent, TerminalParams, TerminalSize, TerminalsClose, TerminalsList,

@@ -1,11 +1,13 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 
 import { type LaunchedApp, launchApp, scratchFolder } from "./support/app";
-import { createRepository, type Daemon, exposeDaemon, startDaemon } from "./support/daemon";
+import { BARE_SHELL, createRepository, type Daemon, daemonPid, exposeDaemon, startDaemon } from "./support/daemon";
 
 const TAILNET_PORT = 6466;
+const RED_PIXEL =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
 
 let daemon: Daemon;
 let launched: LaunchedApp;
@@ -196,4 +198,53 @@ test("adds a project from a folder on another computer", async () => {
     close();
     remote.stop();
   }
+});
+
+test("undoing everything keeps a file that was edited after the agent", async () => {
+  await startSession("write 3 files");
+  await expect(conversation()).toContainText("3 files changed");
+  const edited = path.join(repository, "src", "file-1.ts");
+  appendFileSync(edited, "// mine\n");
+
+  await conversation().getByText("write 3 files", { exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Undo Everything…" }).click();
+  const dialog = page.getByTestId("confirm-dialog");
+  await expect(dialog).toContainText("2 files put back");
+  await expect(dialog).toContainText("1 file kept, edited after the agent");
+  await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+
+  await expect.poll(() => existsSync(path.join(repository, "src", "file-2.ts"))).toBe(false);
+  expect(readFileSync(edited, "utf8")).toContain("// mine");
+  await expect(composer()).toHaveText("write 3 files");
+});
+
+test("shows a sent image in the conversation", async () => {
+  const image = path.join(scratchFolder("files"), "shot.png");
+  writeFileSync(image, Buffer.from(RED_PIXEL, "base64"));
+  await page.locator("input[type=file]").setInputFiles(image);
+  await startSession("run");
+  await expect(conversation().getByRole("img", { name: "shot.png" })).toBeVisible();
+});
+
+test("starts the daemon again when it dies", async () => {
+  await startSession("run");
+  await expect(conversation()).toContainText("Done: run");
+  const dead = daemonPid(daemon.home);
+  process.kill(dead, "SIGKILL");
+  await expect.poll(() => daemonPid(daemon.home), { timeout: 20_000 }).not.toBe(dead);
+  await expect(page.getByTestId("btn-send")).toBeVisible();
+  await write("again");
+  await page.keyboard.press("Enter");
+  await expect(conversation()).toContainText("Done: again");
+});
+
+test("says what to install when no agent is found", async () => {
+  await launched.close();
+  daemon.stop();
+  daemon = await startDaemon(BARE_SHELL);
+  launched = await launchApp(daemon.env);
+  const notice = launched.page.getByTestId("agent-notice");
+  await expect(notice).toContainText("claude is not installed on this host");
+  await notice.getByRole("button", { name: "Check Again" }).click();
+  await expect(launched.page.getByRole("status")).toContainText("Still not found");
 });

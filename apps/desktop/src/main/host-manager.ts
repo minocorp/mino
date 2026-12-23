@@ -8,6 +8,7 @@ import type {
   MachineSettings,
   MethodMap,
   MethodName,
+  Peer,
   Project,
   Session,
   Status,
@@ -15,17 +16,25 @@ import type {
   TranscriptEvent,
 } from "@mino/proto";
 
+import { installDaemonProgram } from "./daemon-program";
 import {
   type DaemonPaths,
+  findDaemonExecutable,
   NodeSocketTransport,
   NodeWsTransport,
   resolveDaemonPaths,
   spawnLocalDaemon,
 } from "./daemon-transport";
+import { isDaemonIdle, isOlderDaemon } from "./daemon-update";
 
 export const LOCAL_HOST_ID = "local";
 const DAEMON_WAIT_ATTEMPTS = 25;
 const DAEMON_WAIT_MS = 120;
+const DAEMON_STOP_ATTEMPTS = 80;
+const HANDSHAKE_TIMEOUT_MS = 10_000;
+const REPLACE_CHECK_MS = 60_000;
+const RETRY_MIN_MS = 500;
+const RETRY_MAX_MS = 10_000;
 
 interface SavedHost {
   id: string;
@@ -39,8 +48,21 @@ interface LiveHost {
   settings: MachineSettings | null;
   connection: Connection | null;
   reconnectTimer: NodeJS.Timeout | null;
+  failures: number;
   connecting: Promise<void>;
   disposed: boolean;
+}
+
+export interface AppBuild {
+  version: string;
+  isPackaged: boolean;
+}
+
+export interface MachineStatus {
+  status: Status | null;
+  settings: MachineSettings | null;
+  logFile: string;
+  isUpdateWaiting: boolean;
 }
 
 export interface HostNotificationEvent {
@@ -56,9 +78,19 @@ export class HostManager {
   private readonly listeners = new Set<(hosts: KnownHost[]) => void>();
   private readonly notifyListeners = new Set<(event: HostNotificationEvent) => void>();
   private emitTimer: NodeJS.Timeout | null = null;
-  private readonly clientPeer = { name: "mino-desktop", version: "0.1.0" };
+  private readonly clientPeer: Peer;
+  private daemonProgram: Promise<string> | null = null;
+  private replaceTimer: NodeJS.Timeout | null = null;
+  private isRestarting = false;
+  private isCheckingDaemon = false;
+  private hasReplacedDaemon = false;
+  private hasSpawnedDaemon = false;
 
-  constructor(userDataDir: string) {
+  constructor(
+    userDataDir: string,
+    private readonly build: AppBuild,
+  ) {
+    this.clientPeer = { name: "mino-desktop", version: build.version };
     this.paths = resolveDaemonPaths();
     this.hostsFile = path.join(userDataDir, "hosts.json");
   }
@@ -93,7 +125,21 @@ export class HostManager {
     }
 
     for (const host of this.hosts.values()) {
-      void this.connectHost(host, host.meta.isLocal);
+      void this.connectHost(host);
+    }
+    this.replaceTimer = setInterval(() => void this.replaceOlderDaemon(), REPLACE_CHECK_MS);
+  }
+
+  checkConnections(): void {
+    for (const host of this.hosts.values()) {
+      if (host.connection) {
+        void host.connection.check();
+        continue;
+      }
+      host.failures = 0;
+      if (host.reconnectTimer) clearTimeout(host.reconnectTimer);
+      host.reconnectTimer = null;
+      void this.connectHost(host);
     }
   }
 
@@ -101,12 +147,13 @@ export class HostManager {
     return [...this.hosts.values()].map((h) => ({ ...h.meta }));
   }
 
-  machineStatus(hostId: string): { status: Status | null; settings: MachineSettings | null; logFile: string } {
+  machineStatus(hostId: string): MachineStatus {
     const host = this.hosts.get(hostId);
     return {
       status: host?.status ?? null,
       settings: host?.settings ?? null,
       logFile: this.paths.logFile,
+      isUpdateWaiting: Boolean(host?.meta.isLocal && this.hasOlderDaemon(host)),
     };
   }
 
@@ -139,7 +186,7 @@ export class HostManager {
       });
       await this.persistSavedHosts();
       const entry = this.hosts.get(id);
-      if (entry) void this.connectHost(entry, false);
+      if (entry) void this.connectHost(entry);
     }
     return id;
   }
@@ -159,17 +206,34 @@ export class HostManager {
   async startLocalDaemon(): Promise<void> {
     const local = this.hosts.get(LOCAL_HOST_ID);
     if (!local) return;
-    await this.connectHost(local, true);
+    await this.connectHost(local);
     if (!local.connection) throw new Error("The daemon did not start");
   }
 
-  async restartLocalDaemon(): Promise<void> {
-    await this.call(LOCAL_HOST_ID, "daemon/stop", null).catch(() => {});
+  async restartIdleDaemon(): Promise<void> {
     const local = this.hosts.get(LOCAL_HOST_ID);
-    for (let attempt = 0; attempt < DAEMON_WAIT_ATTEMPTS && local?.connection; attempt++) {
-      await sleep(DAEMON_WAIT_MS);
+    if (local?.connection && !(await isDaemonIdle(local.connection, () => local.meta.sessions))) {
+      throw new Error("Close your terminals and stop your agents, then check again.");
     }
-    await this.startLocalDaemon();
+    await this.restartLocalDaemon();
+  }
+
+  async restartLocalDaemon(): Promise<void> {
+    if (this.isRestarting) return;
+    this.isRestarting = true;
+    try {
+      const local = this.hosts.get(LOCAL_HOST_ID);
+      const pid = local?.status?.pid;
+      await this.call(LOCAL_HOST_ID, "daemon/stop", null).catch(() => {});
+      for (let attempt = 0; attempt < DAEMON_STOP_ATTEMPTS && (local?.connection || isRunning(pid)); attempt++) {
+        await sleep(DAEMON_WAIT_MS);
+      }
+      await this.startLocalDaemon();
+    } finally {
+      this.isRestarting = false;
+      const local = this.hosts.get(LOCAL_HOST_ID);
+      if (local && !local.connection) this.scheduleReconnect(local);
+    }
   }
 
   async call<M extends MethodName>(
@@ -214,6 +278,7 @@ export class HostManager {
 
   dispose(): void {
     if (this.emitTimer) clearTimeout(this.emitTimer);
+    if (this.replaceTimer) clearInterval(this.replaceTimer);
     for (const host of this.hosts.values()) {
       host.disposed = true;
       if (host.reconnectTimer) clearTimeout(host.reconnectTimer);
@@ -229,24 +294,64 @@ export class HostManager {
       settings: null,
       connection: null,
       reconnectTimer: null,
+      failures: 0,
       connecting: Promise.resolve(),
       disposed: false,
     });
     this.scheduleEmit();
   }
 
-  private connectHost(entry: LiveHost, allowSpawn: boolean): Promise<void> {
+  private hasOlderDaemon({ status }: LiveHost): boolean {
+    return this.build.isPackaged && status !== null && isOlderDaemon(status.version, this.build.version);
+  }
+
+  private async replaceOlderDaemon(): Promise<void> {
+    const local = this.hosts.get(LOCAL_HOST_ID);
+    if (!local?.connection || this.isCheckingDaemon || this.isRestarting || this.hasReplacedDaemon) return;
+    if (!this.hasOlderDaemon(local)) return;
+    this.isCheckingDaemon = true;
+    try {
+      if (await isDaemonIdle(local.connection, () => local.meta.sessions)) {
+        this.hasReplacedDaemon = true;
+        await this.restartLocalDaemon();
+      }
+    } catch (error) {
+      console.error("Could not replace the daemon", error);
+    } finally {
+      this.isCheckingDaemon = false;
+    }
+  }
+
+  private programPath(): Promise<string> {
+    const bundled = findDaemonExecutable();
+    if (!this.build.isPackaged || process.env.MINO_DAEMON_BIN) return Promise.resolve(bundled);
+    this.daemonProgram ??= installDaemonProgram(bundled, path.join(this.paths.data, "bin")).catch((error) => {
+      console.error("Could not install the daemon", error);
+      this.daemonProgram = null;
+      return bundled;
+    });
+    return this.daemonProgram;
+  }
+
+  private keepStartingAtLogin(entry: LiveHost, connection: Connection): void {
+    if (!entry.meta.isLocal || !this.hasSpawnedDaemon || !this.build.isPackaged) return;
+    this.hasSpawnedDaemon = false;
+    if (!entry.settings?.start_at_login) return;
+    void connection.call("settings/update", { start_at_login: true }).catch(() => {});
+  }
+
+  private connectHost(entry: LiveHost): Promise<void> {
     entry.connecting = entry.connecting.then(async () => {
-      if (!entry.disposed && !entry.connection) await this.openConnection(entry, allowSpawn);
+      if (!entry.disposed && !entry.connection) await this.openConnection(entry);
     });
     return entry.connecting;
   }
 
-  private async openConnection(entry: LiveHost, allowSpawn: boolean): Promise<void> {
+  private async openConnection(entry: LiveHost): Promise<void> {
     let transport: FrameTransport | null = null;
     try {
       transport = entry.meta.isLocal
-        ? await this.connectLocalWithSpawn(allowSpawn)
+        ? await this.connectLocal()
         : await NodeWsTransport.connect(entry.meta.address ?? "");
 
       if (entry.disposed) {
@@ -255,8 +360,11 @@ export class HostManager {
       }
 
       const connection = new Connection(transport);
-      await connection.initialize(this.clientPeer);
+      const handshake = setTimeout(() => connection.close(), HANDSHAKE_TIMEOUT_MS);
+      await connection.initialize(this.clientPeer).finally(() => clearTimeout(handshake));
+      connection.keepAlive();
       entry.connection = connection;
+      entry.failures = 0;
       entry.meta.state = "connected";
       entry.meta.seenAtMs = Date.now();
 
@@ -283,6 +391,7 @@ export class HostManager {
           this.detectNotifications(entry.meta.id, entry.meta.sessions, sessions);
           entry.meta.sessions = sessions;
           this.scheduleEmit();
+          if (entry.meta.isLocal) void this.replaceOlderDaemon();
         }),
         connection.subscribe<MachineSettings>("settings", (settings) => {
           entry.settings = settings;
@@ -292,9 +401,12 @@ export class HostManager {
 
       entry.status = daemonSub.initial;
       entry.meta.projects = projectsSub.initial;
+      this.detectNotifications(entry.meta.id, entry.meta.sessions, sessionsSub.initial);
       entry.meta.sessions = sessionsSub.initial;
       entry.settings = settingsSub.initial;
       this.scheduleEmit();
+      this.keepStartingAtLogin(entry, connection);
+      if (entry.meta.isLocal) void this.replaceOlderDaemon();
 
       void connection
         .call("agents/list", { project: null })
@@ -314,12 +426,13 @@ export class HostManager {
     }
   }
 
-  private async connectLocalWithSpawn(allowSpawn: boolean): Promise<NodeSocketTransport> {
+  private async connectLocal(): Promise<NodeSocketTransport> {
+    const program = await this.programPath();
     try {
       return await NodeSocketTransport.connect(this.paths.socketPath);
     } catch (err) {
-      if (!allowSpawn) throw err;
-      spawnLocalDaemon(this.paths);
+      spawnLocalDaemon(program, this.paths);
+      this.hasSpawnedDaemon = true;
       for (let attempt = 0; attempt < DAEMON_WAIT_ATTEMPTS; attempt++) {
         await sleep(DAEMON_WAIT_MS);
         try {
@@ -333,11 +446,13 @@ export class HostManager {
   }
 
   private scheduleReconnect(entry: LiveHost): void {
-    if (entry.disposed || entry.reconnectTimer) return;
+    if (entry.disposed || entry.reconnectTimer || (entry.meta.isLocal && this.isRestarting)) return;
+    const delay = Math.min(RETRY_MIN_MS * 2 ** entry.failures, RETRY_MAX_MS);
+    entry.failures += 1;
     entry.reconnectTimer = setTimeout(() => {
       entry.reconnectTimer = null;
-      void this.connectHost(entry, false);
-    }, 2500);
+      void this.connectHost(entry);
+    }, delay);
   }
 
   private detectNotifications(hostId: string, previous: Session[], next: Session[]): void {
@@ -387,6 +502,16 @@ export class HostManager {
       .filter((h) => !h.meta.isLocal && h.meta.address)
       .map((h) => ({ id: h.meta.id, name: h.meta.name, address: h.meta.address ?? "" }));
     await writeFile(this.hostsFile, JSON.stringify(remotes, null, 2), "utf8").catch(() => {});
+  }
+}
+
+function isRunning(pid: number | undefined): boolean {
+  if (!pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
   }
 }
 

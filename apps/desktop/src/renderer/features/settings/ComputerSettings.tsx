@@ -9,19 +9,29 @@ import { formatCount } from "@/lib/format";
 import { useMino } from "@/state/store";
 import { RemoteHosts } from "./RemoteHosts";
 import { SettingField, SettingGroup } from "./SettingGroup";
+import { UpdateSettings } from "./UpdateSettings";
 import { useLocalMachine } from "./useLocalMachine";
+
+function describeDaemon({ status, isUpdateWaiting }: ReturnType<typeof useLocalMachine>): string {
+  if (!status) return "Not running";
+  if (isUpdateWaiting) return `v${status.version} · Updates once agents finish and terminals are closed`;
+  return `Running · PID ${status.pid} · v${status.version}`;
+}
 
 export function ComputerSettings() {
   const machine = useLocalMachine();
   const { status, settings, isBusy, isServing } = machine;
-  const workingCount = useMino(
-    (s) => s.hosts.find((host) => host.isLocal)?.sessions.filter(({ status }) => status === "working").length ?? 0,
+  const activeCount = useMino(
+    (s) =>
+      s.hosts
+        .find((host) => host.isLocal)
+        ?.sessions.filter(({ status }) => status === "working" || status === "question").length ?? 0,
   );
   const [isConfirming, setIsConfirming] = useState(false);
 
   const handleDaemon = () => {
     if (!status) void machine.startDaemon();
-    else if (workingCount > 0) setIsConfirming(true);
+    else if (activeCount > 0) setIsConfirming(true);
     else void machine.restartDaemon();
   };
 
@@ -33,10 +43,8 @@ export function ComputerSettings() {
   return (
     <>
       <SettingGroup>
-        <SettingField
-          title="Daemon"
-          detail={status ? `Running · PID ${status.pid} · v${status.version}` : "Not running"}
-        >
+        <UpdateSettings />
+        <SettingField title="Daemon" detail={describeDaemon(machine)}>
           <Button variant="secondary" disabled={isBusy} onClick={handleDaemon}>
             {isBusy && <Spinner />}
             {status ? "Restart" : "Start"}
@@ -79,7 +87,7 @@ export function ComputerSettings() {
       <ConfirmDialog
         open={isConfirming}
         title="Restart Daemon?"
-        message={`This interrupts ${formatCount(workingCount, "working session")}.`}
+        message={`This interrupts ${formatCount(activeCount, "active session")} and closes open terminals.`}
         confirmLabel="Restart"
         onCancel={() => setIsConfirming(false)}
         onConfirm={confirmRestart}

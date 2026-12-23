@@ -1,4 +1,4 @@
-import type { createMinoStore, MinoStoreState } from "@mino/state";
+import type { ComposerDraft, createMinoStore, MinoStoreState } from "@mino/state";
 
 const PREFERENCES_KEY = "mino-desktop-prefs-v1";
 const DRAFTS_KEY = "mino-desktop-drafts-v1";
@@ -49,26 +49,68 @@ function write(storage: Storage, key: string, value: unknown): void {
   }
 }
 
-export function persistStore(store: MinoStore, storage: Storage): () => void {
+type Drafts = MinoStoreState["drafts"];
+
+function changedKeys(next: Drafts, previous: Drafts): string[] {
+  return Object.keys({ ...next, ...previous }).filter((key) => next[key] !== previous[key]);
+}
+
+function withDraft(drafts: Drafts, key: string, draft: ComposerDraft | undefined): Drafts {
+  const { [key]: _, ...others } = drafts;
+  return draft ? { ...others, [key]: draft } : others;
+}
+
+function persistDrafts(store: MinoStore, storage: Storage) {
+  const unsaved = new Set<string>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let isAdopting = false;
+
+  const save = () => {
+    clearTimeout(timer);
+    if (unsaved.size === 0) return;
+    let drafts = read<Drafts>(storage, DRAFTS_KEY) ?? {};
+    for (const key of unsaved) drafts = withDraft(drafts, key, store.getState().drafts[key]);
+    unsaved.clear();
+    write(storage, DRAFTS_KEY, drafts);
+  };
+
+  const adopt = () => {
+    const saved = read<Drafts>(storage, DRAFTS_KEY) ?? {};
+    let { drafts } = store.getState();
+    for (const key of changedKeys(saved, drafts)) {
+      const isSame = JSON.stringify(saved[key]) === JSON.stringify(drafts[key]);
+      if (!isSame && !unsaved.has(key)) drafts = withDraft(drafts, key, saved[key]);
+    }
+    isAdopting = true;
+    store.setState({ drafts });
+    isAdopting = false;
+  };
+
+  adopt();
+  store.subscribe((state, previous) => {
+    if (isAdopting || state.drafts === previous.drafts) return;
+    for (const key of changedKeys(state.drafts, previous.drafts)) unsaved.add(key);
+    clearTimeout(timer);
+    timer = setTimeout(save, DRAFT_SAVE_DELAY_MS);
+  });
+  return { save, adopt };
+}
+
+export function persistStore(store: MinoStore, storage: Storage) {
   const preferences = read<Partial<Preferences>>(storage, PREFERENCES_KEY);
   if (preferences) store.setState(pickPreferences(preferences));
-  const drafts = read<MinoStoreState["drafts"]>(storage, DRAFTS_KEY);
-  if (drafts) store.setState({ drafts });
-
-  let draftTimer: ReturnType<typeof setTimeout> | undefined;
-  const saveDrafts = () => {
-    clearTimeout(draftTimer);
-    write(storage, DRAFTS_KEY, store.getState().drafts);
-  };
 
   store.subscribe((state, previous) => {
     if (PERSISTED_FIELDS.some((field) => state[field] !== previous[field])) {
       write(storage, PREFERENCES_KEY, pickPreferences(state));
     }
-    if (state.drafts !== previous.drafts) {
-      clearTimeout(draftTimer);
-      draftTimer = setTimeout(saveDrafts, DRAFT_SAVE_DELAY_MS);
-    }
   });
-  return saveDrafts;
+
+  const drafts = persistDrafts(store, storage);
+  return {
+    saveDrafts: drafts.save,
+    handleStorage: ({ key }: Pick<StorageEvent, "key">) => {
+      if (key === DRAFTS_KEY) drafts.adopt();
+    },
+  };
 }

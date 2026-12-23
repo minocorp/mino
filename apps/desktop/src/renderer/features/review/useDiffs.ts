@@ -1,5 +1,5 @@
 import type { Session } from "@mino/proto";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { rpc } from "@/client/bridge";
 import { errorMessage } from "@/lib/errors";
@@ -21,7 +21,6 @@ async function fetchDiffs(host: string, id: string, turn: number | null): Promis
 
 export function useDiffs(host: string, session: Session, turn: number | null) {
   const [diffs, setDiffs] = useState<Diffs>({ kind: "loading" });
-  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let isStale = false;
@@ -31,8 +30,7 @@ export function useDiffs(host: string, session: Session, turn: number | null) {
     return () => {
       isStale = true;
     };
-  }, [host, session.id, session.updated_at_ms, turn, version]);
+  }, [host, session.id, session.updated_at_ms, turn]);
 
-  const reload = useCallback(() => setVersion((current) => current + 1), []);
-  return { diffs, reload };
+  return diffs;
 }

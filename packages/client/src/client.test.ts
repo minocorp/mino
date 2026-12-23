@@ -133,4 +133,34 @@ describe("@mino/client inbox & outline", () => {
     );
     expect(received).toEqual([{ n: 2 }]);
   });
+
+  test("closes a connection that stops answering", async () => {
+    let isAnswering = true;
+    let receive: (line: string) => void = () => {};
+    const transport: FrameTransport = {
+      send: (line) => {
+        const { id } = JSON.parse(line) as { id: number };
+        if (isAnswering) receive(JSON.stringify({ jsonrpc: "2.0", id, result: "pong" }));
+      },
+      onLine: (listener) => {
+        receive = listener;
+        return () => {};
+      },
+      onClose: () => () => {},
+      close: () => {},
+    };
+    const conn = new Connection(transport);
+    let isClosed = false;
+    conn.onClose(() => {
+      isClosed = true;
+    });
+
+    conn.keepAlive(5, 20);
+    await Bun.sleep(60);
+    expect(isClosed).toBe(false);
+
+    isAnswering = false;
+    await Bun.sleep(60);
+    expect(isClosed).toBe(true);
+  });
 });

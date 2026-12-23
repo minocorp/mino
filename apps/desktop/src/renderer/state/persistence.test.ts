@@ -45,8 +45,38 @@ test("saves preferences without session data", () => {
 test("saves a draft at once when asked", () => {
   const store = createMinoStore();
   const storage = memoryStorage();
-  const saveDrafts = persistStore(store, storage);
+  const { saveDrafts } = persistStore(store, storage);
   store.getState().setDraft("s1", { text: "half written" });
   saveDrafts();
   expect(JSON.parse(storage.getItem("mino-desktop-drafts-v1") ?? "{}").s1.text).toBe("half written");
+});
+
+test("two windows keep each other's drafts", () => {
+  const storage = memoryStorage();
+  const [first, second] = [createMinoStore(), createMinoStore()];
+  const firstDrafts = persistStore(first, storage);
+  const secondDrafts = persistStore(second, storage);
+
+  first.getState().setDraft("s1", { text: "one" });
+  firstDrafts.saveDrafts();
+  second.getState().setDraft("s2", { text: "two" });
+  secondDrafts.saveDrafts();
+  expect(Object.keys(JSON.parse(storage.getItem("mino-desktop-drafts-v1") ?? "{}"))).toEqual(["s1", "s2"]);
+
+  secondDrafts.handleStorage({ key: "mino-desktop-drafts-v1" });
+  expect(second.getState().drafts.s1.text).toBe("one");
+  first.getState().clearDraft("s1");
+  firstDrafts.saveDrafts();
+  secondDrafts.handleStorage({ key: "mino-desktop-drafts-v1" });
+  expect(Object.keys(second.getState().drafts)).toEqual(["s2"]);
+});
+
+test("a draft being written is not replaced by another window", () => {
+  const storage = memoryStorage();
+  const store = createMinoStore();
+  const { handleStorage } = persistStore(store, storage);
+  store.getState().setDraft("s1", { text: "mine" });
+  storage.setItem("mino-desktop-drafts-v1", JSON.stringify({ s1: { text: "theirs" } }));
+  handleStorage({ key: "mino-desktop-drafts-v1" });
+  expect(store.getState().drafts.s1.text).toBe("mine");
 });

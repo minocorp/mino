@@ -1,8 +1,10 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { KnownHost } from "@mino/client";
-import type { MethodMap, MethodName, Status, MachineSettings } from "@mino/proto";
+import type { MethodMap, MethodName } from "@mino/proto";
 
+import type { MachineStatus } from "../main/host-manager";
 import type { NotificationPreferences } from "../main/notifications";
+import type { UpdateState } from "../main/updates";
 
 export interface PreviewBounds {
   x: number;
@@ -12,6 +14,7 @@ export interface PreviewBounds {
 }
 
 export interface DiagnosticsInfo {
+  version: string;
   webContentsCount: number;
   previewCount: number;
   rssBytes: number;
@@ -65,12 +68,10 @@ const minoApi = {
   addRemoteHost: (address: string, name?: string): Promise<string> =>
     ipcRenderer.invoke("mino:hosts:add", address, name),
   removeRemoteHost: (hostId: string): Promise<void> => ipcRenderer.invoke("mino:hosts:remove", hostId),
-  machineStatus: (
-    hostId: string,
-  ): Promise<{ status: Status | null; settings: MachineSettings | null; logFile: string }> =>
-    ipcRenderer.invoke("mino:hosts:machine", hostId),
+  machineStatus: (hostId: string): Promise<MachineStatus> => ipcRenderer.invoke("mino:hosts:machine", hostId),
   startLocalDaemon: (): Promise<void> => ipcRenderer.invoke("mino:daemon:start"),
   restartLocalDaemon: (): Promise<void> => ipcRenderer.invoke("mino:daemon:restart"),
+  restartIdleDaemon: (): Promise<void> => ipcRenderer.invoke("mino:daemon:restart-idle"),
 
   rpc: <M extends MethodName>(
     hostId: string,
@@ -98,6 +99,18 @@ const minoApi = {
 
   setNotificationPreferences: (preferences: NotificationPreferences): Promise<void> =>
     ipcRenderer.invoke("mino:notifications:set", preferences),
+
+  setViewedSession: (target: { host: string; sessionId: string } | null): Promise<void> =>
+    ipcRenderer.invoke("mino:window:viewing", target),
+
+  updateState: (): Promise<UpdateState> => ipcRenderer.invoke("mino:update:snapshot"),
+  onUpdate: (listener: (state: UpdateState) => void): (() => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, state: UpdateState) => listener(state);
+    ipcRenderer.on("mino:update", handler);
+    return () => ipcRenderer.removeListener("mino:update", handler);
+  },
+  checkForUpdates: (): Promise<void> => ipcRenderer.invoke("mino:update:check"),
+  installUpdate: (): Promise<void> => ipcRenderer.invoke("mino:update:install"),
 
   newWindow: (): Promise<void> => ipcRenderer.invoke("mino:window:new"),
   setThemeBg: (mode: "dark" | "light"): Promise<void> => ipcRenderer.invoke("mino:window:set-theme-bg", mode),

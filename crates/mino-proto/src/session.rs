@@ -104,6 +104,15 @@ impl Method for SessionsQueueEdit {
 }
 
 #[derive(Debug)]
+pub struct SessionsUndoPreview;
+
+impl Method for SessionsUndoPreview {
+    const NAME: &'static str = "sessions/undo/preview";
+    type Params = SessionsUndoPreviewParams;
+    type Output = UndoPreview;
+}
+
+#[derive(Debug)]
 pub struct SessionsRevert;
 
 impl Method for SessionsRevert {
@@ -389,6 +398,19 @@ pub struct SessionsUndoParams {
     #[ts(type = "number")]
     pub turn: u64,
     pub scope: UndoScope,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct SessionsUndoPreviewParams {
+    pub id: String,
+    #[ts(type = "number")]
+    pub turn: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct UndoPreview {
+    pub restored: Vec<String>,
+    pub kept: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

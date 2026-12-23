@@ -1,7 +1,8 @@
 import { CircleAlert } from "lucide-react";
 import type { AnsweredQuestion, OutlineRow, TurnOutline } from "@mino/client";
+import type { Draft } from "@mino/proto";
 
-import { undoTurn } from "@/actions/sessions";
+import { askToUndoEverything, undoTurn } from "@/actions/sessions";
 import { RichText } from "@/components/RichText";
 import { ChangesCard } from "./ChangesCard";
 import { countChangedFiles, type TranscriptItem } from "./items";
@@ -42,7 +43,7 @@ function Row({
 }) {
   switch (row.kind) {
     case "message":
-      return <UserMessage text={row.message.draft.text} turnId={turnId} opensTurn={row.opensTurn} turns={turns} />;
+      return <UserMessage draft={row.message.draft} turnId={turnId} opensTurn={row.opensTurn} turns={turns} />;
     case "text":
       return <Reply text={row.text} fullText={replyText} />;
     case "steps":
@@ -55,31 +56,36 @@ function Row({
 }
 
 function UserMessage({
-  text,
+  draft: { text, attachments },
   turnId,
   opensTurn,
   turns,
 }: {
-  text: string;
+  draft: Draft;
   turnId: number;
   opensTurn: boolean;
   turns: TurnOutline[];
 }) {
   const { host, session } = useTranscript();
   const isBusy = session.status === "working" || session.status === "question";
-  if (!opensTurn || isBusy) return <Message text={text} />;
+  if (!opensTurn || isBusy) return <Message host={host} text={text} attachments={attachments} />;
+  const target = { host, id: session.id };
   return (
     <Message
+      host={host}
       text={text}
+      attachments={attachments}
       undo={{
         fileCount: countChangedFiles(turns, turnId),
-        run: (scope) => void undoTurn({ host, id: session.id }, turnId, scope),
+        undoMessages: () => void undoTurn(target, turnId, "messages"),
+        undoEverything: () => void askToUndoEverything(target, turnId),
       }}
     />
   );
 }
 
 function Answers({ answered }: { answered: AnsweredQuestion[] }) {
+  const { host } = useTranscript();
   return (
     <div className="flex flex-col gap-7">
       {answered.map(({ question, answer }, index) => (
@@ -87,7 +93,7 @@ function Answers({ answered }: { answered: AnsweredQuestion[] }) {
           <div className="text-body select-text">
             <RichText text={question} />
           </div>
-          {answer && <Message text={answer} />}
+          {answer && <Message host={host} text={answer} />}
         </div>
       ))}
     </div>

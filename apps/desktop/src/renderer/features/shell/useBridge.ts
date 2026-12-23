@@ -7,6 +7,7 @@ import { runCommand } from "@/commands/commands";
 import { useIsConnected } from "@/state/hosts";
 import { minoStore, useMino } from "@/state/store";
 import { showError } from "@/state/toasts";
+import { setUpdate } from "@/state/updates";
 
 export function useBridge(): { isReady: boolean; isFullscreen: boolean } {
   const [isReady, setIsReady] = useState(false);
@@ -23,9 +24,11 @@ export function useBridge(): { isReady: boolean; isFullscreen: boolean } {
         bridge.onHosts(setHosts),
         bridge.onFullscreen(setIsFullscreen),
         bridge.onCommand(runCommand),
+        bridge.onUpdate(setUpdate),
         bridge.onFocusSession(({ host, sessionId }) => navigate({ kind: "session", host, sessionId })),
       );
       setIsReady(true);
+      void bridge.updateState().then((update) => !isStale && setUpdate(update));
       const hosts = await bridge.snapshotHosts().catch(() => []);
       if (!isStale && hosts.length > 0) setHosts(hosts);
     });
@@ -37,6 +40,17 @@ export function useBridge(): { isReady: boolean; isFullscreen: boolean } {
   }, []);
 
   return { isReady, isFullscreen };
+}
+
+export function useViewedSession(isReady: boolean): void {
+  const route = useMino((s) => s.route);
+
+  useEffect(() => {
+    if (!isReady) return;
+    void bridgeSync().setViewedSession(
+      route.kind === "session" ? { host: route.host, sessionId: route.sessionId } : null,
+    );
+  }, [isReady, route]);
 }
 
 export function useSessionStream(isReady: boolean): void {

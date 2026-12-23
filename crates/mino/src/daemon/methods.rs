@@ -9,9 +9,9 @@ use mino_proto::{
     Method, Ping, ProjectsAdd, ProjectsBranches, RpcError, SessionsAnswer, SessionsArchive,
     SessionsChanges, SessionsDelete, SessionsHistory, SessionsPin, SessionsQueueCancel,
     SessionsQueueEdit, SessionsRead, SessionsRename, SessionsRevert, SessionsSend, SessionsStart,
-    SessionsStep, SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUnread, SettingsUpdate,
-    TailscaleDisable, TailscaleEnable, TerminalsClose, TerminalsList, TerminalsOpen,
-    TerminalsResize, TerminalsWrite, UploadsAdd, UploadsRead,
+    SessionsStep, SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUndoPreview,
+    SessionsUnread, SettingsUpdate, TailscaleDisable, TailscaleEnable, TerminalsClose,
+    TerminalsList, TerminalsOpen, TerminalsResize, TerminalsWrite, UploadsAdd, UploadsRead,
 };
 
 use crate::daemon::{Daemon, files, git, projects, settings, tailnet};
@@ -67,6 +67,11 @@ async fn call_session(daemon: &Daemon, method: &str, params: Value) -> Result<Va
             let params = params_of::<SessionsUndo>(params)?;
             let session = sessions.get(&params.id).await.map_err(failure)?;
             reply::<SessionsUndo>(session.undo(params.turn, params.scope).await)
+        }
+        SessionsUndoPreview::NAME => {
+            let params = params_of::<SessionsUndoPreview>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            reply::<SessionsUndoPreview>(session.preview_undo(params.turn).await)
         }
         SessionsRead::NAME => {
             let params = params_of::<SessionsRead>(params)?;

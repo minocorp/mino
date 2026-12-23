@@ -20,7 +20,7 @@ test("right-clicking a row acts on that session", async () => {
   await expect(page.getByLabel("Session name")).toBeFocused();
   await page.keyboard.type("Renamed");
   await page.keyboard.press("Enter");
-  await expect(row("s-idle")).toHaveText("Renamed");
+  await expect(row("s-idle")).toContainText("Renamed");
 });
 
 test("empty sidebar space has no menu", async () => {

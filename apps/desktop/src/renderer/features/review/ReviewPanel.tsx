@@ -3,11 +3,8 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { InboxItem } from "@mino/client";
 
 import { keyOf } from "@/actions/sessions";
-import { rpc } from "@/client/bridge";
 import { Spinner } from "@/components/ui/status";
-import { fileName } from "@/lib/path";
 import { minoStore, useMino } from "@/state/store";
-import { showError, showToast } from "@/state/toasts";
 import type { ParsedFileDiff } from "@/worker/types";
 import { CommentBox } from "./CommentBox";
 import { DiffFileHeader } from "./DiffFileHeader";
@@ -27,13 +24,13 @@ export function ReviewPanel({ item }: { item: InboxItem }) {
 }
 
 function Review({ item, turn }: { item: InboxItem; turn: number | null }) {
-  const { diffs, reload } = useDiffs(item.host, item.session, turn);
+  const diffs = useDiffs(item.host, item.session, turn);
   const files = diffs.kind === "loaded" ? diffs.files : NO_FILES;
 
   return (
     <div data-testid="review-panel" className="flex min-h-0 flex-1 flex-col bg-background">
       <ReviewToolbar item={item} files={files} turn={turn} />
-      {files.length > 0 && <DiffList item={item} files={files} canRevert={turn === null} onReverted={reload} />}
+      {files.length > 0 && <DiffList item={item} files={files} />}
       {diffs.kind === "loading" && (
         <Note>
           <Spinner />
@@ -59,13 +56,9 @@ function Note({ children }: { children: ReactNode }) {
 function DiffList({
   item,
   files,
-  canRevert,
-  onReverted,
 }: {
   item: InboxItem;
   files: ParsedFileDiff[];
-  canRevert: boolean;
-  onReverted: () => void;
 }) {
   const mode = useMino((s) => s.diffMode);
   const focusPath = useMino((s) => s.diffFocusPath);
@@ -95,16 +88,6 @@ function DiffList({
     if (index >= 0) virtualizer.scrollToIndex(index, { align: "start" });
   }, [focusPath]);
 
-  const revert = async (path: string) => {
-    try {
-      await rpc(item.host, "sessions/revert", { id: item.session.id, paths: [path] });
-      showToast({ title: `Reverted ${fileName(path)}` });
-      onReverted();
-    } catch (error) {
-      showError(error);
-    }
-  };
-
   const startComment = (anchor: CommentAnchor) => {
     setDraft(anchor);
     setDraftText("");
@@ -124,7 +107,6 @@ function DiffList({
             file={row.file}
             isOpen={row.isOpen}
             onToggle={() => setToggled((current) => ({ ...current, [row.file.path]: !row.isOpen }))}
-            onRevert={canRevert ? () => void revert(row.file.path) : undefined}
           />
         );
       case "gap":

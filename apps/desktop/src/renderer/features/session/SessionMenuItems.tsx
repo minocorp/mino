@@ -3,7 +3,6 @@ import type { InboxItem } from "@mino/client";
 import {
   markRead,
   markUnread,
-  reviewWithAnotherModel,
   startRenaming,
   toggleArchived,
   togglePinned,
@@ -22,7 +21,6 @@ export function SessionMenuItems({ item }: { item: InboxItem }) {
   return (
     <>
       <MenuItem title={project ? `New Session in ${project}` : "New Session"} onClick={startBeside} />
-      <MenuItem title="Review with Another Model" onClick={() => void reviewWithAnotherModel(item)} />
       <MenuDivider />
       {session.is_unread ? (
         <MenuItem title="Mark as Read" onClick={() => markRead(item)} />

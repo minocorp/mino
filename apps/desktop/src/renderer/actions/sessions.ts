@@ -3,11 +3,12 @@ import type { UndoScope } from "@mino/proto";
 import { routeSessionKey, sessionKey } from "@mino/state";
 
 import { bridgeSync, rpc } from "@/client/bridge";
+import { fileManagerName } from "@/lib/editors";
+import { errorMessage } from "@/lib/errors";
+import { openOverlay } from "@/state/overlay";
 import { minoStore } from "@/state/store";
 import { showError, showToast } from "@/state/toasts";
 import { giveBackDraft } from "./drafts";
-
-const REVIEW_EFFORT = "high";
 
 export const keyOf = (item: InboxItem) => sessionKey(item.host, item.session.id);
 
@@ -59,6 +60,20 @@ export async function stopSession({ host, id }: { host: string; id: string }): P
   }
 }
 
+export async function askToUndoEverything(session: { host: string; id: string }, turn: number): Promise<void> {
+  try {
+    const preview = await rpc(session.host, "sessions/undo/preview", { id: session.id, turn });
+    openOverlay({ kind: "undoTurn", request: { session, turn, preview } });
+  } catch (error) {
+    if (!errorMessage(error).includes("unknown method")) return showError(error);
+    showToast({
+      title: "This computer runs an older Mino",
+      detail: "Update Mino there to undo file changes.",
+      tone: "error",
+    });
+  }
+}
+
 export async function undoTurn(
   { host, id }: { host: string; id: string },
   turn: number,
@@ -98,27 +113,9 @@ function announceKeptWorktree(host: string, path: string): void {
   showToast({
     title: "Worktree kept",
     detail: "Uncommitted changes were preserved on disk.",
-    action: { label: "Show in Finder", run: () => void bridgeSync().openInEditor("finder", path) },
+    action: {
+      label: `Show in ${fileManagerName(bridgeSync().platform)}`,
+      run: () => void bridgeSync().openInEditor("finder", path),
+    },
   });
-}
-
-export async function reviewWithAnotherModel({ host, session }: InboxItem): Promise<void> {
-  const reviewer = session.agent === "claude" ? "codex" : "claude";
-  const knownHost = minoStore.getState().hosts.find((candidate) => candidate.id === host);
-  const models = knownHost?.agents.find((catalog) => catalog.agent === reviewer)?.models ?? [];
-  const model = models.find((candidate) => candidate.is_default) ?? models[0];
-  try {
-    const created = await rpc(host, "sessions/start", {
-      project: session.project,
-      checkout: { kind: "current" },
-      agent: reviewer,
-      model: model?.id ?? "default",
-      effort: REVIEW_EFFORT,
-      text: `Review the current uncommitted git diff for session "${session.title}" and report any bugs, edge cases, or regressions.`,
-    });
-    minoStore.getState().navigate({ kind: "session", host, sessionId: created.id });
-    showToast({ title: `Started a review with ${reviewer === "claude" ? "Claude" : "Codex"}` });
-  } catch (error) {
-    showError(error);
-  }
 }

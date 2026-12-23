@@ -1,4 +1,4 @@
-import { ChevronRight, ExternalLink, RotateCcw } from "lucide-react";
+import { ChevronRight, ExternalLink } from "lucide-react";
 import type { InboxItem } from "@mino/client";
 
 import { bridgeSync } from "@/client/bridge";
@@ -24,13 +24,11 @@ export function DiffFileHeader({
   file,
   isOpen,
   onToggle,
-  onRevert,
 }: {
   item: InboxItem;
   file: ParsedFileDiff;
   isOpen: boolean;
   onToggle: () => void;
-  onRevert?: () => void;
 }) {
   const editor = useMino((s) => s.externalEditor);
   const localPath = localPathOf(item, file.path);
@@ -41,7 +39,6 @@ export function DiffFileHeader({
     <>
       <MenuItem title="Copy Path" onClick={() => copyText(file.path)} />
       {open && <MenuItem title={openLabel} onClick={open} />}
-      {onRevert && <MenuItem title="Revert File" isDestructive onClick={onRevert} />}
     </>
   );
 
@@ -62,7 +59,7 @@ export function DiffFileHeader({
             added={file.added}
             removed={file.removed}
             className={cn(
-              (open || onRevert) && "group-hover/file:invisible group-has-[[data-actions]:focus-within]/file:invisible",
+              open && "group-hover/file:invisible group-has-[[data-actions]:focus-within]/file:invisible",
             )}
           />
         </button>
@@ -73,11 +70,6 @@ export function DiffFileHeader({
           {open && (
             <IconButton label={openLabel} size="sm" onClick={open}>
               <ExternalLink />
-            </IconButton>
-          )}
-          {onRevert && (
-            <IconButton label="Revert file" size="sm" onClick={onRevert}>
-              <RotateCcw />
             </IconButton>
           )}
         </div>

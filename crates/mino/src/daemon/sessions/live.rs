@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use mino_proto::{
     Draft, FileChange, FileDiff, History, Latest, Outcome, QueuedMessage, SendDelivery, Session,
-    SessionStatus, SessionsSendParams, TranscriptEvent, UndoScope,
+    SessionStatus, SessionsSendParams, TranscriptEvent, UndoPreview, UndoScope,
 };
 
 use crate::daemon::agent::{self, AttachedFile, Input, Launch, Message, Output};
@@ -46,6 +46,12 @@ struct Process {
     input: mpsc::UnboundedSender<Input>,
     task: JoinHandle<()>,
     receiver: JoinHandle<()>,
+}
+
+#[derive(Debug)]
+struct UndoPlan {
+    restores: Vec<Restore>,
+    kept: Vec<String>,
 }
 
 impl Process {
@@ -206,8 +212,8 @@ impl LiveSession {
             process.close().await;
         }
         if scope == UndoScope::Everything {
-            let restores = state.conversation.restores(turn);
-            self.restore(&state.summary.folder, &restores).await?;
+            let plan = self.plan_undo(&state, turn).await?;
+            self.restore(&state.summary.folder, &plan.restores).await?;
         }
         let undone = state
             .conversation
@@ -220,6 +226,16 @@ impl LiveSession {
         });
         self.publish(&mut state).await;
         Ok(undone.draft)
+    }
+
+    pub async fn preview_undo(&self, turn: u64) -> Result<UndoPreview> {
+        let state = self.state.lock().await;
+        let plan = self.plan_undo(&state, turn).await?;
+        let restored = plan.restores.into_iter().flat_map(|restore| restore.paths);
+        Ok(UndoPreview {
+            restored: restored.collect(),
+            kept: plan.kept,
+        })
     }
 
     pub async fn mark_read(&self) {
@@ -486,6 +502,38 @@ impl LiveSession {
             self.begin_turn(state).await;
         }
         self.shared.projects.refresh().await;
+    }
+
+    async fn plan_undo(&self, state: &State, turn: u64) -> Result<UndoPlan> {
+        let mut plan = UndoPlan {
+            restores: state.conversation.restores(turn),
+            kept: Vec::new(),
+        };
+        if plan.restores.is_empty() {
+            return Ok(plan);
+        }
+        let store = self.store.objects();
+        let snapshots = Snapshots {
+            folder: &state.summary.folder,
+            store: &store,
+        };
+        let now = snapshots.take().await?;
+        let mut edited = HashSet::new();
+        for gap in state.conversation.gaps(turn) {
+            let changes = snapshots.changes(&gap.from, gap.to.as_ref().unwrap_or(&now));
+            let paths = changes.await?.into_iter().map(|change| change.path);
+            edited.extend(paths.filter(|path| gap.touched.contains(path)));
+        }
+        for restore in &mut plan.restores {
+            let changes = snapshots.changes(&restore.tree, &now).await?;
+            let differing: HashSet<String> =
+                changes.into_iter().map(|change| change.path).collect();
+            restore.paths.retain(|path| differing.contains(path));
+            let kept = restore.paths.extract_if(.., |path| edited.contains(path));
+            plan.kept.extend(kept);
+        }
+        plan.restores.retain(|restore| !restore.paths.is_empty());
+        Ok(plan)
     }
 
     async fn restore(&self, folder: &Path, restores: &[Restore]) -> Result<()> {

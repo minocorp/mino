@@ -17,11 +17,12 @@ use mino_proto::{
     SessionsArchiveParams, SessionsChangesParams, SessionsHistoryParams, SessionsPinParams,
     SessionsQueueCancelParams, SessionsQueueEditParams, SessionsRenameParams, SessionsRevertParams,
     SessionsSendParams, SessionsStartParams, SessionsStepParams, SessionsUndoParams,
-    SessionsUnreadParams, SettingsChange, SlashCommand, Status, Step, StepStatus, Subfolder,
-    SubscribeParams, SubscribeResult, TAILNET_PORT, TailscaleEnableParams, TailscaleState,
-    TailscaleStatus, Terminal, TerminalEvent, TerminalParams, TerminalSize, TerminalsListParams,
-    TerminalsOpenParams, TerminalsResizeParams, TerminalsWriteParams, Topic, TranscriptEvent, Turn,
-    TurnEnd, UndoScope, UnsubscribeParams, UploadsAddParams, UploadsReadParams,
+    SessionsUndoPreviewParams, SessionsUnreadParams, SettingsChange, SlashCommand, Status, Step,
+    StepStatus, Subfolder, SubscribeParams, SubscribeResult, TAILNET_PORT, TailscaleEnableParams,
+    TailscaleState, TailscaleStatus, Terminal, TerminalEvent, TerminalParams, TerminalSize,
+    TerminalsListParams, TerminalsOpenParams, TerminalsResizeParams, TerminalsWriteParams, Topic,
+    TranscriptEvent, Turn, TurnEnd, UndoPreview, UndoScope, UnsubscribeParams, UploadsAddParams,
+    UploadsReadParams,
 };
 
 fn main() -> ExitCode {
@@ -152,6 +153,8 @@ fn session_decls(cfg: &Config) -> Vec<String> {
         SessionsRevertParams::decl(cfg),
         SessionsRenameParams::decl(cfg),
         SessionsUndoParams::decl(cfg),
+        SessionsUndoPreviewParams::decl(cfg),
+        UndoPreview::decl(cfg),
         UndoScope::decl(cfg),
         SessionsStepParams::decl(cfg),
         SessionsChangesParams::decl(cfg),
@@ -200,6 +203,7 @@ const METHOD_MAP: &str = r#"export interface MethodMap {
   "sessions/answer": { params: SessionsAnswerParams; output: null };
   "sessions/stop": { params: SessionParams; output: Draft };
   "sessions/undo": { params: SessionsUndoParams; output: Draft };
+  "sessions/undo/preview": { params: SessionsUndoPreviewParams; output: UndoPreview };
   "sessions/read": { params: SessionParams; output: null };
   "sessions/unread": { params: SessionsUnreadParams; output: null };
   "sessions/archive": { params: SessionsArchiveParams; output: null };

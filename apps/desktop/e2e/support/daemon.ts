@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import readline from "node:readline";
@@ -12,6 +12,7 @@ import { scratchFolder } from "./app";
 
 export const DAEMON_BIN = fileURLToPath(new URL("../../../../target/debug/mino-daemon", import.meta.url));
 const SHELL = fileURLToPath(new URL("./shell", import.meta.url));
+export const BARE_SHELL = fileURLToPath(new URL("./bare-shell", import.meta.url));
 
 export interface Daemon {
   home: string;
@@ -20,14 +21,27 @@ export interface Daemon {
   stop: () => void;
 }
 
-export async function startDaemon(): Promise<Daemon> {
+export function daemonPid(home: string): number {
+  return Number(readFileSync(path.join(home, "daemon.pid"), "utf8"));
+}
+
+function stopRunning(home: string): void {
+  try {
+    process.kill(daemonPid(home), "SIGTERM");
+  } catch {
+    return;
+  }
+}
+
+export async function startDaemon(shell = SHELL): Promise<Daemon> {
   const home = scratchFolder("home");
   const socket = path.join(home, "mino.sock");
-  const env = { MINO_HOME: home, MINO_DAEMON_BIN: DAEMON_BIN, SHELL };
+  const env = { MINO_HOME: home, MINO_DAEMON_BIN: DAEMON_BIN, SHELL: shell };
   const daemon = spawn(DAEMON_BIN, [], { env: { ...process.env, ...env }, stdio: "ignore" });
   await expect.poll(() => existsSync(socket)).toBe(true);
   const stop = () => {
     daemon.kill("SIGTERM");
+    stopRunning(home);
     rmSync(home, { recursive: true, force: true });
   };
   return { home, socket, env, stop };

@@ -14,6 +14,9 @@ import {
 
 import type { FrameTransport } from "./transport";
 
+const PING_INTERVAL_MS = 15_000;
+const PING_TIMEOUT_MS = 10_000;
+
 export class RpcClientError extends Error {
   readonly code: number;
   readonly data?: unknown;
@@ -38,6 +41,7 @@ export class Connection {
   private readonly subscriptions = new Map<number, (value: unknown) => void>();
   private readonly closeListeners = new Set<(reason?: string) => void>();
   private closed = false;
+  private heartbeat: ReturnType<typeof setInterval> | undefined;
   private readonly unsubLine: () => void;
   private readonly unsubClose: () => void;
 
@@ -49,6 +53,17 @@ export class Connection {
 
   async initialize(client: Peer): Promise<InitializeResult> {
     return this.call("initialize", { client, revision: REVISION });
+  }
+
+  keepAlive(intervalMs = PING_INTERVAL_MS, timeoutMs = PING_TIMEOUT_MS): void {
+    clearInterval(this.heartbeat);
+    if (!this.closed) this.heartbeat = setInterval(() => void this.check(timeoutMs), intervalMs);
+  }
+
+  async check(timeoutMs = PING_TIMEOUT_MS): Promise<void> {
+    const expiry = setTimeout(() => this.close(), timeoutMs);
+    await this.call("ping", null).catch(() => {});
+    clearTimeout(expiry);
   }
 
   call<M extends MethodName>(
@@ -142,6 +157,7 @@ export class Connection {
   private handleClose(reason?: string): void {
     if (this.closed) return;
     this.closed = true;
+    clearInterval(this.heartbeat);
     this.unsubLine();
     this.unsubClose();
     this.subscriptions.clear();

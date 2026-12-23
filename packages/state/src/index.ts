@@ -243,7 +243,7 @@ export function createMinoStore() {
     externalEditor: "cursor",
     notifyOnQuestion: true,
     notifyOnFailed: true,
-    notifyOnFinished: false,
+    notifyOnFinished: true,
 
     hydratedSessions: {},
     drafts: {},
