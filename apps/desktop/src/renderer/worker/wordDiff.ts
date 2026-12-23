@@ -1,6 +1,6 @@
 import { diffWordsWithSpace } from "diff";
 
-import type { DiffSpan, ParsedDiffLine } from "./types";
+import type { CodeSpan, ParsedDiffLine } from "./types";
 
 const MIN_SHARED = 0.4;
 
@@ -34,7 +34,7 @@ function diffWords(before: string, after: string): WordDiff {
   return { shared, removed, added };
 }
 
-function markChanged(spans: DiffSpan[], ranges: Range[]): DiffSpan[] {
+function markChanged(spans: CodeSpan[], ranges: Range[]): CodeSpan[] {
   const edges = ranges.flat();
   let start = 0;
   return spans.flatMap((span) => {

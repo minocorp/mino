@@ -6,7 +6,7 @@ export type RenderedMdBlock =
   | { kind: "mermaid"; key: string; code: string }
   | { kind: "math"; key: string; html: string };
 
-export interface DiffSpan {
+export interface CodeSpan {
   text: string;
   changed?: boolean;
   color?: string;
@@ -17,7 +17,7 @@ export interface ParsedDiffLine {
   oldLine: number | null;
   newLine: number | null;
   text: string;
-  spans: DiffSpan[];
+  spans: CodeSpan[];
 }
 
 export interface SplitDiffRow {

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 
-import type { DiffSpan, ParsedDiffLine } from "./types";
+import type { CodeSpan, ParsedDiffLine } from "./types";
 import { markWordChanges } from "./wordDiff";
 
-const line = (kind: "add" | "del", ...spans: DiffSpan[]): ParsedDiffLine => ({
+const line = (kind: "add" | "del", ...spans: CodeSpan[]): ParsedDiffLine => ({
   kind,
   oldLine: 1,
   newLine: 1,

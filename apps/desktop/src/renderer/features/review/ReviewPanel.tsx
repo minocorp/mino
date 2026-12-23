@@ -1,8 +1,9 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { InboxItem } from "@mino/client";
 
 import { keyOf } from "@/actions/sessions";
+import { PanelNote } from "@/components/PanelNote";
 import { Spinner } from "@/components/ui/status";
 import { minoStore, useMino } from "@/state/store";
 import type { ParsedFileDiff } from "@/worker/types";
@@ -32,23 +33,15 @@ function Review({ item, turn }: { item: InboxItem; turn: number | null }) {
       <ReviewToolbar item={item} files={files} turn={turn} />
       {files.length > 0 && <DiffList item={item} files={files} />}
       {diffs.kind === "loading" && (
-        <Note>
+        <PanelNote>
           <Spinner />
-        </Note>
+        </PanelNote>
       )}
-      {diffs.kind === "failed" && <Note>{diffs.message}</Note>}
+      {diffs.kind === "failed" && <PanelNote>{diffs.message}</PanelNote>}
       {diffs.kind === "loaded" && files.length === 0 && (
-        <Note>{turn === null ? "No uncommitted changes" : "No changes in this turn"}</Note>
+        <PanelNote>{turn === null ? "No uncommitted changes" : "No changes in this turn"}</PanelNote>
       )}
       <ReviewPacket item={item} />
-    </div>
-  );
-}
-
-function Note({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-muted-foreground">
-      {children}
     </div>
   );
 }
@@ -118,7 +111,7 @@ function DiffList({
       case "comment":
         return (
           <CommentBox
-            anchor={row.anchor}
+            line={row.anchor.line}
             text={draftText}
             onChange={setDraftText}
             onSave={saveComment}
