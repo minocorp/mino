@@ -1,22 +1,33 @@
 appId: ai.minocorp.mino
 productName: Mino
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 directories:
   output: dist
 files:
   - out/**/*
-extraResources:
-  - from: ../../target/release/mino-daemon
-    to: bin/mino-daemon
+publish:
+  provider: github
+  owner: minocorp
+  repo: mino
 mac:
   category: public.app-category.developer-tools
   target:
     - dmg
     - zip
+  extraResources:
+    - from: ../../target/release/mino-daemon
+      to: bin/mino-daemon
   hardenedRuntime: true
   darkModeSupport: true
 linux:
   target:
     - AppImage
+  extraResources:
+    - from: ../../target/release/mino-daemon
+      to: bin/mino-daemon
 win:
   target:
     - nsis
+  extraResources:
+    - from: ../../target/release/mino-daemon.exe
+      to: bin/mino-daemon.exe
