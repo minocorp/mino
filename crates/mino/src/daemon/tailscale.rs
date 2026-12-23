@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Stdio;
 use std::time::Duration;
@@ -12,6 +12,7 @@ use serde::Deserialize;
 
 use crate::daemon::command;
 
+const ANSWER_AS_CLI: &str = "TAILSCALE_BE_CLI";
 const CLI_TIMEOUT: Duration = Duration::from_secs(5);
 #[cfg(unix)]
 const CLI_NAME: &str = "tailscale";
@@ -135,9 +136,7 @@ struct WhoisNodeJson {
 
 async fn run_cli(args: &[&str]) -> Result<Vec<u8>> {
     let program = find_cli().await.context("tailscale is not installed")?;
-    let mut cmd = tokio::process::Command::from(command(&program));
-    cmd.args(args).stdin(Stdio::null()).kill_on_drop(true);
-    let output = tokio::time::timeout(CLI_TIMEOUT, cmd.output())
+    let output = tokio::time::timeout(CLI_TIMEOUT, cli_command(&program, args).output())
         .await
         .context("tailscale did not answer in time")?
         .context("failed to run tailscale")?;
@@ -146,6 +145,15 @@ async fn run_cli(args: &[&str]) -> Result<Vec<u8>> {
         bail!("tailscale {} failed: {}", args.join(" "), stderr.trim());
     }
     Ok(output.stdout)
+}
+
+fn cli_command(program: &Path, args: &[&str]) -> tokio::process::Command {
+    let mut cmd = tokio::process::Command::from(command(program));
+    cmd.args(args)
+        .env(ANSWER_AS_CLI, "1")
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
+    cmd
 }
 
 async fn find_cli() -> Option<PathBuf> {
@@ -297,5 +305,15 @@ mod tests {
         let whois = parse_whois(br#"{"Node": {"StableID": "n3", "Tags": ["tag:ci"]}, "UserProfile": {"LoginName": "tagged-devices"}}"#).unwrap();
         assert_eq!(whois.node, "n3");
         assert_eq!(whois.tags, ["tag:ci"]);
+    }
+
+    #[test]
+    fn the_mac_app_is_asked_to_answer_as_a_cli() {
+        let cmd = cli_command(Path::new("tailscale"), &["status"]);
+        let is_set = cmd
+            .as_std()
+            .get_envs()
+            .any(|(name, value)| name == ANSWER_AS_CLI && value.is_some());
+        assert!(is_set);
     }
 }
