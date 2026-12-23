@@ -1,0 +1,60 @@
+.choices {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 8px 0;
+}
+
+.question {
+  margin: 0;
+  padding: 8px 8px 10px;
+  font-weight: 600;
+}
+
+.option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 9px 8px;
+  border-radius: 10px;
+  text-align: left;
+  transition: background-color 120ms;
+}
+
+.option:hover {
+  background: var(--state-hover);
+}
+
+.option:active {
+  background: var(--state-active);
+}
+
+.number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 5px;
+  background: var(--state-active);
+  color: var(--muted-foreground);
+  font-size: 0.82em;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.option:hover .number {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.description {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 0.9em;
+}
+
+.other {
+  margin: 6px -8px 0;
+  border-top: 1px solid var(--border);
+}

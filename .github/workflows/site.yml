@@ -1,0 +1,50 @@
+name: site
+
+# The page shows the latest release, so a finished release builds it again. A release made with the workflow token sends no release event.
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/site/**
+      - packages/proto/**
+      - packages/state/**
+      - packages/tokens/**
+      - bun.lock
+      - .github/workflows/site.yml
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: bun
+      - run: bun install --frozen-lockfile
+      - run: bun run --filter @mino/site build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: bunx wrangler@4.80.0 pages deploy apps/site/dist --project-name=mino-site --branch=main
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 37c0affa02e97de0074b266bf7f5a890

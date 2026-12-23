@@ -1,0 +1,29 @@
+.changes {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.total,
+.file {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  padding: 3px 0;
+}
+
+.total {
+  font-weight: 600;
+}
+
+.file {
+  color: var(--muted-foreground);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

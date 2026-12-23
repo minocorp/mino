@@ -1,0 +1,48 @@
+.mark {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 3px;
+  border-radius: 50%;
+}
+
+.mark[data-tone="question"] {
+  background: var(--call);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--call) 24%, transparent);
+}
+
+.mark[data-tone="unread"] {
+  background: var(--signal);
+}
+
+.mark[data-tone="working"] {
+  width: 11px;
+  height: 11px;
+  margin: 1px;
+  border: 1.75px solid color-mix(in oklch, currentColor 22%, transparent);
+  border-top-color: currentColor;
+  color: var(--muted-foreground);
+  animation: turn 1s linear infinite;
+}
+
+.counts {
+  display: inline-flex;
+  flex: none;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.added {
+  color: var(--success);
+}
+
+.removed {
+  color: var(--destructive);
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}

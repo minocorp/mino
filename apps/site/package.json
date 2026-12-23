@@ -1,0 +1,28 @@
+{
+  "name": "@mino/site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "typecheck": "astro check",
+    "test": "bun test src"
+  },
+  "dependencies": {
+    "@astrojs/preact": "6.1.7",
+    "@mino/proto": "workspace:*",
+    "@mino/state": "workspace:*",
+    "@mino/tokens": "workspace:*",
+    "@preact/signals": "2.12.0",
+    "astro": "7.5.3",
+    "preact": "11.3.0",
+    "pretendard": "1.3.9"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  }
+}

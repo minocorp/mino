@@ -1,0 +1,82 @@
+.mark {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  fill: currentColor;
+}
+
+.dot,
+.halo,
+.spinner {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.dot {
+  transition:
+    fill 200ms,
+    opacity 160ms,
+    transform 420ms var(--ease-spring);
+}
+
+.halo {
+  fill: var(--call);
+  opacity: 0;
+}
+
+.spinner {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 20;
+  opacity: 0;
+  transition: opacity 160ms;
+}
+
+.track {
+  opacity: 0.2;
+}
+
+.arc {
+  stroke-linecap: round;
+}
+
+.mark[data-tone="question"] .dot {
+  fill: var(--call);
+}
+
+.mark[data-tone="question"] .halo {
+  animation: ring 2.4s cubic-bezier(0.2, 0, 0, 1) infinite;
+}
+
+.mark[data-tone="unread"] .dot {
+  fill: var(--signal);
+}
+
+.mark[data-tone="working"] .dot {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.mark[data-tone="working"] .spinner {
+  opacity: 1;
+  animation: turn 1s linear infinite;
+}
+
+@keyframes ring {
+  0% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
