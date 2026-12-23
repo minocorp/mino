@@ -11,6 +11,7 @@ export interface SessionGroup {
 export interface HeldItem {
   key: string;
   attention: Attention;
+  isRenaming?: boolean;
 }
 
 const ATTENTION_LABELS: Record<Attention, string> = {
@@ -25,6 +26,12 @@ export function attentionOfItem({ session, isOffline }: InboxItem): Attention {
   return attentionOf(session, isOffline);
 }
 
+export function shownAttention(item: InboxItem, held: HeldItem[]): Attention {
+  const attention = attentionOfItem(item);
+  const place = held.find(({ key }) => key === sessionKey(item.host, item.session.id));
+  return place && (place.isRenaming || attention === "idle") ? place.attention : attention;
+}
+
 function compareItems(sortBy: SortBy) {
   return (a: InboxItem, b: InboxItem) => {
     const pinned = Number(Boolean(b.session.is_pinned)) - Number(Boolean(a.session.is_pinned));
@@ -34,15 +41,11 @@ function compareItems(sortBy: SortBy) {
   };
 }
 
-function groupByAttention(items: InboxItem[], held: HeldItem | null): SessionGroup[] {
+function groupByAttention(items: InboxItem[], held: HeldItem[]): SessionGroup[] {
   const archived = items.filter((item) => item.session.is_archived);
   const active = Object.groupBy(
     items.filter((item) => !item.session.is_archived),
-    (item): Attention => {
-      const attention = attentionOfItem(item);
-      const isHeld = attention === "idle" && held?.key === sessionKey(item.host, item.session.id);
-      return isHeld ? held.attention : attention;
-    },
+    (item) => shownAttention(item, held),
   );
   const groups = (Object.keys(ATTENTION_LABELS) as Attention[]).map((attention) => ({
     key: attention as string,
@@ -73,7 +76,7 @@ export function groupSessions(
   }: {
     groupBy: GroupBy;
     sortBy: SortBy;
-    held: HeldItem | null;
+    held: HeldItem[];
   },
 ): SessionGroup[] {
   switch (groupBy) {

@@ -13,6 +13,25 @@ test.beforeEach(async () => {
 test.afterEach(() => launched.close());
 
 const row = (id: string) => page.getByTestId(`session-row-${id}`);
+const group = (label: string) => page.getByTestId("sidebar").locator("section").filter({ hasText: label });
+const nameField = () => page.getByTestId("sidebar").getByLabel("Session name");
+const composer = () => page.getByTestId("composer-editor");
+
+const markUnread = (id: string) =>
+  page.evaluate((id) => window.__minoMock?.rpc("local", "sessions/unread", { id, unread: true }), id);
+const retitle = (id: string, title: string) =>
+  page.evaluate((params) => window.__minoMock?.rpc("local", "sessions/rename", params), { id, title });
+
+async function doubleClickInPlace(id: string): Promise<void> {
+  const box = await row(id).boundingBox();
+  if (!box) throw new Error(`The row of ${id} is not visible`);
+  await page.mouse.move(box.x + 60, box.y + box.height / 2);
+  await page.mouse.down({ clickCount: 1 });
+  await page.mouse.up({ clickCount: 1 });
+  await page.waitForTimeout(150);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+}
 
 test("right-clicking a row acts on that session", async () => {
   await row("s-idle").click({ button: "right" });
@@ -21,6 +40,112 @@ test("right-clicking a row acts on that session", async () => {
   await page.keyboard.type("Renamed");
   await page.keyboard.press("Enter");
   await expect(row("s-idle")).toContainText("Renamed");
+});
+
+test("double-clicking a row opens the session and renames it in place", async () => {
+  await doubleClickInPlace("s-idle");
+  await expect(nameField()).toBeFocused();
+  await expect(page.getByTestId("top-bar")).toContainText("Diff Worker");
+  await page.keyboard.type("Renamed");
+  await page.keyboard.press("Enter");
+  await expect(row("s-idle")).toContainText("Renamed");
+  await expect(row("s-idle")).toBeFocused();
+  await page.keyboard.type("hello");
+  await expect(composer()).toHaveText("hello");
+});
+
+test("escape and an empty name keep the old name", async () => {
+  await doubleClickInPlace("s-idle");
+  await page.keyboard.type("Discarded");
+  await page.keyboard.press("Escape");
+  await expect(row("s-idle")).toContainText("Diff Worker");
+  await doubleClickInPlace("s-idle");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Enter");
+  await expect(row("s-idle")).toContainText("Diff Worker");
+});
+
+test("renaming another session with the keyboard does not open it", async () => {
+  await row("s-running").click();
+  await row("s-idle").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await expect(nameField()).toBeFocused();
+  await page.keyboard.type("Renamed");
+  await page.keyboard.press("Enter");
+  await expect(row("s-idle")).toBeFocused();
+  await expect(row("s-running")).toHaveAttribute("aria-current", "true");
+});
+
+test("double-clicking an unread row renames it where it was", async () => {
+  await markUnread("s-idle");
+  await expect(group("Needs you").getByTestId("session-row-s-idle")).toBeVisible();
+  await doubleClickInPlace("s-idle");
+  await expect(nameField()).toHaveValue("Diff Worker & Shiki 200+ Langs");
+  await expect(group("Needs you").getByLabel("Session name")).toBeFocused();
+});
+
+test("the list holds still between the clicks of a double-click", async () => {
+  await markUnread("s-idle");
+  await expect(group("Needs you").getByTestId("session-row-s-idle")).toBeVisible();
+  await row("s-idle").click();
+  await doubleClickInPlace("s-running");
+  await expect(nameField()).toHaveValue("Electron Zero-FFI Desktop");
+  await expect(group("Sessions").getByTestId("session-row-s-idle")).toBeVisible();
+});
+
+test("a slow first click does not take the focus from the name", async () => {
+  await page.evaluate(() => {
+    const block = () => {
+      const end = performance.now() + 400;
+      while (performance.now() < end);
+    };
+    window.addEventListener("click", block, { once: true });
+  });
+  const box = await row("s-idle").boundingBox();
+  if (!box) throw new Error("The row is not visible");
+  await page.mouse.move(box.x + 60, box.y + box.height / 2);
+  await Promise.all([
+    page.mouse.down({ clickCount: 1 }),
+    page.mouse.up({ clickCount: 1 }),
+    page.mouse.down({ clickCount: 2 }),
+    page.mouse.up({ clickCount: 2 }),
+  ]);
+  await expect(nameField()).toBeVisible();
+  await page.waitForTimeout(200);
+  await expect(nameField()).toBeFocused();
+});
+
+test("a name being typed survives the session changing groups", async () => {
+  await doubleClickInPlace("s-idle");
+  await page.keyboard.type("Half ");
+  await markUnread("s-idle");
+  await page.keyboard.type("done");
+  await expect(nameField()).toHaveValue("Half done");
+  await page.keyboard.press("Enter");
+  await expect(group("Needs you").getByTestId("session-row-s-idle")).toContainText("Half done");
+});
+
+test("hiding the sidebar saves the name", async () => {
+  await doubleClickInPlace("s-idle");
+  await page.keyboard.type("Renamed");
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(page.getByTestId("sidebar")).toHaveCount(0);
+  await expect(page.getByTestId("top-bar")).toContainText("Renamed");
+});
+
+test("leaving an untouched name keeps the title the agent gave meanwhile", async () => {
+  await doubleClickInPlace("s-idle");
+  await expect(nameField()).toBeFocused();
+  await retitle("s-idle", "Agent title");
+  await expect(page.getByTestId("top-bar")).toContainText("Agent title");
+  await composer().click();
+  await expect(row("s-idle")).toContainText("Agent title");
+});
+
+test("double-clicking an offline session only opens it", async () => {
+  await doubleClickInPlace("s-offline");
+  await expect(row("s-offline")).toHaveAttribute("aria-current", "true");
+  await expect(nameField()).toHaveCount(0);
 });
 
 test("empty sidebar space has no menu", async () => {
