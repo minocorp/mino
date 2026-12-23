@@ -2,8 +2,9 @@ import { MoreHorizontal, Pin } from "lucide-react";
 import { memo, useState } from "react";
 import type { InboxItem } from "@mino/client";
 
-import { keyOf, renameSession } from "@/actions/sessions";
+import { keyOf, openSession, renameSession } from "@/actions/sessions";
 import { IconButton } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { Menu } from "@/components/ui/menu";
 import { SessionMenuItems } from "@/features/session/SessionMenuItems";
 import { SessionStatus } from "@/features/session/SessionStatus";
@@ -15,12 +16,12 @@ export const SessionRow = memo(function SessionRow({
   item,
   isCurrent,
   isMenuOpen,
-  onOpen,
+  number,
 }: {
   item: InboxItem;
   isCurrent: boolean;
   isMenuOpen: boolean;
-  onOpen: (item: InboxItem) => void;
+  number: number | null;
 }) {
   const [hasActions, setHasActions] = useState(false);
   const isRenaming = useMino((s) => s.renamingKey === keyOf(item));
@@ -54,7 +55,7 @@ export const SessionRow = memo(function SessionRow({
         type="button"
         data-testid={`session-row-${session.id}`}
         aria-current={isCurrent}
-        onClick={() => onOpen(item)}
+        onClick={() => openSession(item)}
         className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pr-2 pl-2 text-left -outline-offset-2"
       >
         {session.is_pinned && <Pin className="size-3 shrink-0 text-subtle-foreground" />}
@@ -74,7 +75,7 @@ export const SessionRow = memo(function SessionRow({
           </span>
         )}
       </button>
-      <TrailingSlot item={item} hasActions={hasActions} />
+      <TrailingSlot item={item} hasActions={hasActions} number={number} />
     </div>
   );
 });
@@ -86,15 +87,36 @@ function usePlaceLabel({ project, hostName, host }: InboxItem): string | null {
   return parts.filter(Boolean).join(" · ") || null;
 }
 
-function TrailingSlot({ item, hasActions }: { item: InboxItem; hasActions: boolean }) {
+function TrailingSlot({
+  item,
+  hasActions,
+  number,
+}: {
+  item: InboxItem;
+  hasActions: boolean;
+  number: number | null;
+}) {
   return (
     <div className="group/slot relative flex size-5.5 shrink-0 items-center justify-center">
-      <span className="flex transition-opacity group-hover/row:opacity-0 group-focus-within/slot:opacity-0 group-has-[[data-popup-open]]/slot:opacity-0">
-        <SessionStatus item={item} />
-      </span>
-      <div className="absolute inset-0 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100">
-        {hasActions && <SessionActions item={item} />}
+      <div
+        className={cn(
+          "flex size-full items-center justify-center transition-opacity",
+          number !== null && "opacity-0 delay-300",
+        )}
+      >
+        <span className="flex transition-opacity group-hover/row:opacity-0 group-focus-within/slot:opacity-0 group-has-[[data-popup-open]]/slot:opacity-0">
+          <SessionStatus item={item} />
+        </span>
+        <div className="absolute inset-0 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100">
+          {hasActions && <SessionActions item={item} />}
+        </div>
       </div>
+      {number !== null && (
+        <Kbd
+          keys={String(number)}
+          className="pointer-events-none absolute transition-opacity delay-300 starting:opacity-0"
+        />
+      )}
     </div>
   );
 }

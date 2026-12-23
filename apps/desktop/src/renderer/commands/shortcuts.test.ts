@@ -19,3 +19,10 @@ test("keeps shifted shortcuts apart", () => {
 test("ignores plain typing", () => {
   expect(matchShortcut({ key: "k", metaKey: false, ctrlKey: false, shiftKey: false })).toBeNull();
 });
+
+test("opens sessions by number and leaves the screenshot keys alone", () => {
+  expect(matchShortcut(press("1"))).toBe("open-session-1");
+  expect(matchShortcut(press("9"))).toBe("open-session-9");
+  expect(matchShortcut(press("0"))).toBeNull();
+  expect(matchShortcut(press("3", true))).toBeNull();
+});

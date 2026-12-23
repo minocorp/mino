@@ -1,5 +1,5 @@
 import { createStore } from "zustand/vanilla";
-import type { Draft, ModelChoice, Session, Terminal, TranscriptEvent } from "@mino/proto";
+import type { Draft, ModelChoice, Terminal, TranscriptEvent } from "@mino/proto";
 import {
   applyTranscriptEvent,
   buildInbox,
@@ -121,7 +121,6 @@ export interface MinoStoreState {
   navigate: (route: Route) => void;
   goBack: () => void;
   goForward: () => void;
-  jumpToNextNeeded: () => Session | null;
   startBeside: (host: string, project: string | null) => void;
 
   setPlace: (place: Place) => void;
@@ -328,17 +327,6 @@ export function createMinoStore() {
         activePanelTabId: panel.activeTabId,
         panelMaximized: false,
       });
-    },
-
-    jumpToNextNeeded: () => {
-      const state = get();
-      const sections = buildInbox(state.hosts, false);
-      const needs = sections.find((s) => s.attention === "needs_you")?.items ?? [];
-      if (needs.length === 0) return null;
-      const currentId = state.route.kind === "session" ? state.route.sessionId : null;
-      const next = needs.find((item) => item.session.id !== currentId) ?? needs[0];
-      get().navigate({ kind: "session", host: next.host, sessionId: next.session.id });
-      return next.session;
     },
 
     startBeside: (host, project) => {

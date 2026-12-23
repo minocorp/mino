@@ -1,12 +1,13 @@
 import { togglePanel, openTerminal } from "@/actions/panel";
 import { requestProject } from "@/actions/projects";
-import { startRenaming, stopSession } from "@/actions/sessions";
+import { openSession, startRenaming, stopSession } from "@/actions/sessions";
 import { bridgeSync } from "@/client/bridge";
 import { getActiveItem } from "@/state/activeItem";
-import { openOverlay, toggleSearch } from "@/state/overlay";
+import { closeOverlay, openOverlay, toggleSearch, useOverlay } from "@/state/overlay";
+import { getNextNeededItem, getNumberedItem } from "@/state/sidebar";
 import { minoStore } from "@/state/store";
 import { showError } from "@/state/toasts";
-import type { ShortcutCommand } from "./shortcuts";
+import { sessionCommands, type ShortcutCommand } from "./shortcuts";
 
 type Command = ShortcutCommand | "rename-session" | "show-logs";
 
@@ -25,7 +26,10 @@ const COMMANDS: Record<Command, () => void> = {
     if (item) void openTerminal(item);
   },
   "add-project": () => void requestProject(),
-  "next-needed": () => void minoStore.getState().jumpToNextNeeded(),
+  "next-needed": () => {
+    const item = getNextNeededItem();
+    if (item) openSession(item);
+  },
   "stop-session": () => {
     const item = getActiveItem();
     if (item?.session.status === "working") void stopSession({ host: item.host, id: item.session.id });
@@ -37,7 +41,17 @@ const COMMANDS: Record<Command, () => void> = {
     if (item) startRenaming(item);
   },
   "show-logs": () => void showLogs().catch(showError),
+  ...sessionCommands((number) => () => openNumberedSession(number)),
 };
+
+function openNumberedSession(number: number): void {
+  const { overlay } = useOverlay.getState();
+  if (overlay && overlay.kind !== "search") return;
+  const item = getNumberedItem(number);
+  if (!item) return;
+  closeOverlay();
+  openSession(item);
+}
 
 async function showLogs(): Promise<void> {
   const failure = await bridgeSync().openLogFile();
