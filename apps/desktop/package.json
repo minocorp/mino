@@ -1,6 +1,6 @@
 {
   "name": "@mino/desktop",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "main": "./out/main/index.js",
@@ -12,7 +12,7 @@
     "package": "electron-vite build && electron-builder",
     "typecheck": "tsc --noEmit",
     "test": "bun test src",
-    "test:e2e": "playwright test"
+    "test:e2e": "install-electron && playwright test"
   },
   "dependencies": {
     "@mino/client": "workspace:*",
@@ -41,6 +41,7 @@
     "react-dom": "^19.2.0",
     "semver": "^7.7.3",
     "shiki": "^4.8.2",
+    "uqr": "0.1.3",
     "ws": "^8.19.0",
     "zustand": "catalog:"
   },

@@ -7,7 +7,9 @@ import { formatCount } from "@/shared/lib/format";
 import { runCommand } from "@/shared/model/commands";
 import { useMino } from "@/shared/model/store";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { phoneAddress } from "../lib/phoneLink";
 import { useLocalMachine } from "../model/useLocalMachine";
+import { ConnectPhone } from "./ConnectPhone";
 import { RemoteHosts } from "./RemoteHosts";
 import { SettingField, SettingGroup } from "./SettingGroup";
 import { UpdateSettings } from "./UpdateSettings";
@@ -21,6 +23,7 @@ function describeDaemon({ status, isUpdateWaiting }: ReturnType<typeof useLocalM
 export function ComputerSettings() {
   const machine = useLocalMachine();
   const { status, settings, isBusy, isServing } = machine;
+  const address = isServing ? phoneAddress(status?.tailscale.addresses ?? []) : null;
   const activeCount = useMino(
     (s) =>
       s.hosts
@@ -61,6 +64,7 @@ export function ComputerSettings() {
             onCheckedChange={() => void machine.toggleServing()}
           />
         </SettingField>
+        {address && <ConnectPhone address={address} />}
         <SettingField title="Keep awake" detail="Prevent sleep while an agent is working">
           <Switch
             aria-label="Keep awake"

@@ -17,6 +17,8 @@ extension CoreError {
             String(localized: .errorUnknownComputer)
         case .InvalidAddress:
             String(localized: .errorInvalidAddress)
+        case .UnknownName:
+            String(localized: .errorUnknownName)
         case .CannotStart:
             String(localized: .errorCannotStart)
         case .Rejected(let message):
@@ -28,8 +30,8 @@ extension CoreError {
         switch self {
         case .Offline, .TimedOut:
             String(localized: .messageUnsent)
-        case .NotOwner, .Outdated, .Unsupported, .UnknownComputer, .InvalidAddress, .CannotStart,
-            .Rejected:
+        case .NotOwner, .Outdated, .Unsupported, .UnknownComputer, .InvalidAddress, .UnknownName,
+            .CannotStart, .Rejected:
             message
         }
     }

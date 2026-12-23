@@ -176,7 +176,7 @@ test("adds a project from a folder on another computer", async () => {
   const settings = page.getByTestId("settings-modal");
   try {
     await page.getByTestId("btn-settings").click();
-    await settings.getByLabel("Tailscale IP").fill("127.0.0.1");
+    await settings.getByLabel("Tailscale name or IP").fill("127.0.0.1");
     await settings.getByRole("button", { name: "Add", exact: true }).click();
     await expect(settings).toContainText("127.0.0.1Connected");
     await settings.getByRole("button", { name: "Close" }).click();

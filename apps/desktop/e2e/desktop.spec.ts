@@ -169,4 +169,17 @@ test.describe("mino Desktop E2E (Chrome, IME, Review, Preview Leak, Memory Stres
       await close();
     }
   });
+
+  test("shows a phone the name, address and QR code of this computer", async () => {
+    const { page, close } = await launchMockApp();
+    try {
+      await page.getByTestId("btn-settings").click();
+      const settings = page.getByTestId("settings-modal");
+      await expect(settings.getByText("mac", { exact: true })).toBeVisible();
+      await expect(settings.getByText("100.64.0.2", { exact: true })).toBeVisible();
+      await expect(settings.getByRole("img", { name: "QR code for 100.64.0.2" })).toBeVisible();
+    } finally {
+      await close();
+    }
+  });
 });

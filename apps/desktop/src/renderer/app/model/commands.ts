@@ -1,12 +1,14 @@
-import { getActiveItem, startRenaming } from "@/entities/session";
+import { getActiveItem, openSession, startRenaming } from "@/entities/session";
 import { requestProject } from "@/features/add-project";
 import { openTerminal, togglePanel } from "@/features/panel-tabs";
 import { stopSession } from "@/features/stop-session";
 import { bridgeSync } from "@/shared/api/bridge";
+import { sessionCommands } from "@/shared/config/shortcuts";
 import { showError } from "@/shared/lib/toast";
 import type { Command } from "@/shared/model/commands";
-import { openOverlay, toggleSearch } from "@/shared/model/overlay";
+import { closeOverlay, openOverlay, toggleSearch, useOverlay } from "@/shared/model/overlay";
 import { minoStore } from "@/shared/model/store";
+import { getNextNeededItem, getNumberedItem } from "@/widgets/sidebar";
 
 export const COMMANDS: Record<Command, () => void> = {
   "new-session": () => minoStore.getState().navigate({ kind: "newSession" }),
@@ -23,7 +25,10 @@ export const COMMANDS: Record<Command, () => void> = {
     if (item) void openTerminal(item);
   },
   "add-project": () => void requestProject(),
-  "next-needed": () => void minoStore.getState().jumpToNextNeeded(),
+  "next-needed": () => {
+    const item = getNextNeededItem();
+    if (item) openSession(item);
+  },
   "stop-session": () => {
     const item = getActiveItem();
     if (item?.session.status === "working") void stopSession({ host: item.host, id: item.session.id });
@@ -35,7 +40,17 @@ export const COMMANDS: Record<Command, () => void> = {
     if (item) startRenaming(item);
   },
   "show-logs": () => void showLogs().catch(showError),
+  ...sessionCommands((number) => () => openNumberedSession(number)),
 };
+
+function openNumberedSession(number: number): void {
+  const { overlay } = useOverlay.getState();
+  if (overlay && overlay.kind !== "search") return;
+  const item = getNumberedItem(number);
+  if (!item) return;
+  closeOverlay();
+  openSession(item);
+}
 
 async function showLogs(): Promise<void> {
   const failure = await bridgeSync().openLogFile();

@@ -59,8 +59,8 @@ function AddHostForm() {
       <Input
         value={address}
         onChange={(event) => setAddress(event.target.value)}
-        placeholder="Tailscale IP, such as 100.64.0.12"
-        aria-label="Tailscale IP"
+        placeholder="Tailscale name or IP, such as mac or 100.64.0.12"
+        aria-label="Tailscale name or IP"
         className="flex-1"
       />
       <Button type="submit" disabled={!address.trim()}>

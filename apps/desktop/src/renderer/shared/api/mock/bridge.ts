@@ -1,6 +1,7 @@
 import type { KnownHost } from "@mino/client";
 import type {
   Folder,
+  Host,
   MachineSettings,
   MethodMap,
   MethodName,
@@ -313,6 +314,16 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
           } as MethodMap[M]["output"];
         case "sessions/step":
           return "$ cargo test --workspace\ntest result: ok. 179 passed; 0 failed;" as MethodMap[M]["output"];
+        case "hosts/list":
+          return [
+            {
+              node: "n-mac",
+              name: "mac",
+              os: "macOS",
+              self: true,
+              endpoints: [{ kind: "tailnet", address: "100.64.0.2" }],
+            },
+          ] satisfies Host[] as MethodMap[M]["output"];
         case "agents/list":
           return MOCK_AGENTS as MethodMap[M]["output"];
         case "files/search": {
