@@ -68,7 +68,7 @@ private struct WelcomeActions: View {
                     Text(.computersScan)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .prominentAction()
                 .controlSize(.large)
                 .accessibilityIdentifier(AccessibilityID.computersScan)
             }

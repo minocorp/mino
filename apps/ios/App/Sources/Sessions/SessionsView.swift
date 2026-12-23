@@ -66,7 +66,7 @@ private struct SessionsToolbar: ToolbarContent {
             } label: {
                 Label(.sessionsNew, systemImage: "plus")
             }
-            .buttonStyle(.glassProminent)
+            .prominentAction()
             .accessibilityIdentifier(AccessibilityID.sessionsNew)
         }
     }

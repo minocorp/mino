@@ -132,7 +132,7 @@ private struct QuestionAnswerField: View {
                 Image(systemName: model.isLast ? "arrow.up" : "arrow.right")
                     .frame(width: TouchTarget.minimum, height: TouchTarget.minimum)
             }
-            .buttonStyle(.glassProminent)
+            .prominentAction()
             .disabled(!model.canContinue || isSending)
             .accessibilityLabel(Text(model.isLast ? .questionSend : .questionNext))
             .accessibilityIdentifier(AccessibilityID.questionSubmit)

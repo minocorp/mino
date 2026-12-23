@@ -11,7 +11,7 @@ struct MinoApp: App {
             RootView()
                 .environment(home)
                 .environment(navigation)
-                .tint(.mino.primary)
+                .tint(.mino.signal)
                 .task {
                     await home.follow()
                 }

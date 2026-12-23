@@ -88,7 +88,7 @@ private struct NewSessionToolbar: ToolbarContent {
             } label: {
                 Label(.newSessionStart, systemImage: "arrow.up")
             }
-            .buttonStyle(.glassProminent)
+            .prominentAction()
             .disabled(!model.canStart)
             .accessibilityIdentifier(AccessibilityID.newSessionStart)
         }
