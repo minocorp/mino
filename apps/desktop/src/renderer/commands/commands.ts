@@ -1,3 +1,4 @@
+import { findFiles } from "@/actions/files";
 import { togglePanel, openTerminal } from "@/actions/panel";
 import { requestProject } from "@/actions/projects";
 import { openSession, startRenaming, stopSession } from "@/actions/sessions";
@@ -25,6 +26,7 @@ const COMMANDS: Record<Command, () => void> = {
     const item = getActiveItem();
     if (item) void openTerminal(item);
   },
+  "find-file": findFiles,
   "add-project": () => void requestProject(),
   "next-needed": () => {
     const item = getNextNeededItem();

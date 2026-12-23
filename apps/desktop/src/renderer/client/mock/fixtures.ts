@@ -43,6 +43,19 @@ export const MOCK_AGENTS: AgentCatalog[] = [
   },
 ];
 
+const MOCK_CONNECTION = Array.from({ length: 200 }, (_, index) => `const LINE_${index + 1}: usize = ${index + 1};`);
+
+export const MOCK_FILES: Record<string, string> = {
+  "README.md": "# mino\n",
+  "crates/mino/src/daemon/connection.rs": MOCK_CONNECTION.join("\n"),
+  "crates/mino/src/daemon/tailnet.rs": "pub const TAILNET_PORT: u16 = 6466;\n",
+  "crates/mino-proto/src/session.rs": "pub struct Session;\n",
+  "packages/client/src/inbox.ts": "export const inbox = [];\n",
+  "packages/client/src/index.ts": 'export * from "./inbox";\n',
+  "packages/state/src/index.ts": "export const state = {};\n",
+  "apps/desktop/src/renderer/features/composer/Composer.tsx": "export function Composer() {\n  return null;\n}\n",
+};
+
 export const MOCK_DIFFS: FileDiff[] = [
   {
     path: "crates/mino/src/daemon/connection.rs",
@@ -221,6 +234,8 @@ export function createMockTranscripts(): Map<string, TranscriptEvent> {
               "    Ok(res)",
               "}",
               "```",
+              "",
+              "The check runs at `connection.rs:120`.",
               "",
               "Inline math check: $O(1)$ DOM virtualization keeps viewport rows bounded.",
               "",

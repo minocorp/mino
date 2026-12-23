@@ -1,6 +1,6 @@
 import type { FileDiff } from "@mino/proto";
 
-import type { ParsedFileDiff, RenderedMdBlock, WorkerRequest, WorkerResponse } from "./types";
+import type { CodeSpan, ParsedFileDiff, RenderedMdBlock, WorkerRequest, WorkerResponse } from "./types";
 
 interface Waiter {
   resolve: (output: never) => void;
@@ -43,4 +43,8 @@ export function renderMarkdownInWorker(text: string): Promise<RenderedMdBlock[]>
 
 export function parseDiffsInWorker(files: FileDiff[]): Promise<ParsedFileDiff[]> {
   return request({ kind: "diff", files });
+}
+
+export function highlightInWorker(path: string, text: string): Promise<CodeSpan[][]> {
+  return request({ kind: "code", path, text });
 }

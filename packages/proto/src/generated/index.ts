@@ -67,6 +67,16 @@ export type FilesRoot = { "kind": "project", id: string, } | { "kind": "session"
 
 export type FileMatch = { path: string, is_folder: boolean, };
 
+export type FilesListParams = { root: FilesRoot, };
+
+export type FileList = { folder: string, paths: Array<string>, is_truncated: boolean, };
+
+export type FilesReadParams = { root: FilesRoot, path: string, };
+
+export type FileContent = { "kind": "text", text: string, } | { "kind": "image", media_type: string, base64: string, } | { "kind": "unavailable", reason: UnavailableReason, };
+
+export type UnavailableReason = "missing" | "outside" | "folder" | "binary" | "too_large";
+
 export type JsonRpc = "2.0";
 
 export type Request = { jsonrpc: JsonRpc, id: number, method: string, params?: unknown, };
@@ -200,6 +210,8 @@ export interface MethodMap {
   "folders/list": { params: FoldersListParams; output: Folder };
   "folders/create": { params: FoldersCreateParams; output: Folder };
   "files/search": { params: FilesSearchParams; output: Array<FileMatch> };
+  "files/list": { params: FilesListParams; output: FileList };
+  "files/read": { params: FilesReadParams; output: FileContent };
   "uploads/add": { params: UploadsAddParams; output: Attachment };
   "uploads/read": { params: UploadsReadParams; output: string };
   "sessions/start": { params: SessionsStartParams; output: Session };

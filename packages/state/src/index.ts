@@ -42,15 +42,22 @@ export interface InlineReviewComment {
   createdAtMs: number;
 }
 
+export interface FileSpot {
+  path: string;
+  line: number | null;
+}
+
 export interface PanelTab {
   id: string;
-  kind: "review" | "terminal" | "preview";
+  kind: "review" | "files" | "terminal" | "preview";
   label: string;
   terminalId?: string;
   terminalNumber?: number;
   previewUrl?: string;
   turn?: number | null;
   path?: string | null;
+  fileQuery?: string;
+  fileTrail?: FileSpot[];
 }
 
 export interface SessionPanelState {
@@ -70,7 +77,9 @@ export interface SessionCacheEntry {
 
 const MAX_HYDRATED_SESSIONS = 3;
 const MAX_REMEMBERED_PANELS = 100;
+const MAX_FILE_TRAIL = 20;
 const DEFAULT_REVIEW_TAB: PanelTab = { id: "review", kind: "review", label: "Changes", turn: null, path: null };
+const FILES_TAB: PanelTab = { id: "files", kind: "files", label: "Files" };
 
 export function defaultClosedPanel(): SessionPanelState {
   return { isOpen: false, tabs: [DEFAULT_REVIEW_TAB], activeTabId: "review" };
@@ -161,6 +170,10 @@ export interface MinoStoreState {
   setPanelMaximized: (maximized: boolean) => void;
   setActivePanelTab: (tabId: string) => void;
   openPanelTab: (tab: PanelTab) => void;
+  openFilesTab: () => void;
+  showFileList: (query?: string) => void;
+  openFile: (spot: FileSpot) => void;
+  leaveFile: () => void;
   setPreviewUrl: (tabId: string, previewUrl: string) => void;
   closePanelTab: (tabId: string) => void;
   syncTerminalsForSession: (sKey: string, terminals: Terminal[]) => void;
@@ -217,6 +230,18 @@ function updatePanelMap(
     activePanelTabId: isCurrent ? next.activeTabId : state.activePanelTabId,
     panelMaximized: isCurrent ? (next.isOpen ? state.panelMaximized : false) : state.panelMaximized,
   };
+}
+
+function updateFilesTab(state: MinoStoreState, update: (tab: PanelTab) => Partial<PanelTab>) {
+  const key = routeSessionKey(state.route);
+  const { tabs } = getPanelFor(state, key);
+  const current = tabs.find((tab) => tab.kind === "files") ?? FILES_TAB;
+  const next = { ...current, ...update(current) };
+  return updatePanelMap(state, key, {
+    isOpen: true,
+    tabs: tabs.includes(current) ? tabs.map((tab) => (tab === current ? next : tab)) : [...tabs, next],
+    activeTabId: FILES_TAB.id,
+  });
 }
 
 export function createMinoStore() {
@@ -534,6 +559,21 @@ export function createMinoStore() {
         const tabs = exists ? current.tabs : [...current.tabs, tab];
         return updatePanelMap(state, key, { isOpen: true, tabs, activeTabId: tab.id });
       }),
+
+    openFilesTab: () => set((state) => updateFilesTab(state, () => ({}))),
+
+    showFileList: (fileQuery = "") => set((state) => updateFilesTab(state, () => ({ fileQuery, fileTrail: [] }))),
+
+    openFile: (spot) =>
+      set((state) =>
+        updateFilesTab(state, ({ fileTrail = [] }) => {
+          const earlier = fileTrail.at(-1)?.path === spot.path ? fileTrail.slice(0, -1) : fileTrail;
+          return { fileTrail: [...earlier, spot].slice(-MAX_FILE_TRAIL) };
+        }),
+      ),
+
+    leaveFile: () =>
+      set((state) => updateFilesTab(state, ({ fileTrail = [] }) => ({ fileTrail: fileTrail.slice(0, -1) }))),
 
     setPreviewUrl: (tabId, previewUrl) =>
       set((state) => {

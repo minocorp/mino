@@ -130,6 +130,11 @@ export function installAppMenu(
           accelerator: "CmdOrCtrl+T",
           click: (_item, win) => sendCommand(asBrowserWindow(win), "new-terminal"),
         },
+        {
+          label: "Find File…",
+          accelerator: "CmdOrCtrl+P",
+          click: (_item, win) => sendCommand(asBrowserWindow(win), "find-file"),
+        },
         { type: "separator" },
         {
           label: "Rename Session",

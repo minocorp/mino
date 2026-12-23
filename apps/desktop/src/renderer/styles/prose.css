@@ -137,6 +137,14 @@
   text-decoration-color: var(--foreground);
 }
 
+.mino-file-links [data-file] {
+  cursor: pointer;
+}
+
+.mino-file-links code[data-file]:hover {
+  background: var(--state-active);
+}
+
 .mino-prose tr:last-child td {
   border-bottom: none;
 }

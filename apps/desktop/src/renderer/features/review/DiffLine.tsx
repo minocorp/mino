@@ -1,5 +1,4 @@
-import { Plus } from "lucide-react";
-
+import { CodeLine } from "@/components/CodeLine";
 import { cn } from "@/lib/cn";
 import type { ParsedDiffLine, ParsedFileDiff, SplitDiffRow } from "@/worker/types";
 import { anchorOf, type CommentAnchor } from "./diffRows";
@@ -25,35 +24,15 @@ interface DiffLineProps {
 }
 
 export function DiffLine({ file, line, onComment }: DiffLineProps) {
-  const number = line.newLine ?? line.oldLine;
   const anchor = anchorOf(file, line);
-
   return (
-    <div className={cn("group/line flex min-h-5 min-w-max font-mono text-code whitespace-pre", LINE_TONES[line.kind])}>
-      <div className="relative w-11 shrink-0 pr-3 text-right text-muted-foreground tabular-nums select-none">
-        <span className={cn(onComment && "group-hover/line:invisible group-has-focus-visible/line:invisible")}>
-          {number}
-        </span>
-        {onComment && anchor && (
-          <button
-            type="button"
-            data-testid={`comment-line-${anchor.line}`}
-            aria-label={`Comment on line ${anchor.line}`}
-            onClick={() => onComment(anchor)}
-            className="absolute top-0.5 right-2.5 flex size-4 cursor-pointer items-center justify-center rounded-sm bg-primary text-primary-foreground opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100"
-          >
-            <Plus className="size-3" />
-          </button>
-        )}
-      </div>
-      <div className="pr-3">
-        {line.spans.map((span, index) => (
-          <span key={index} style={{ color: span.color }} className={cn(span.changed && CHANGED_TONES[line.kind])}>
-            {span.text}
-          </span>
-        ))}
-      </div>
-    </div>
+    <CodeLine
+      number={line.newLine ?? line.oldLine}
+      spans={line.spans}
+      className={LINE_TONES[line.kind]}
+      changedClassName={CHANGED_TONES[line.kind]}
+      onComment={onComment && anchor ? () => onComment(anchor) : undefined}
+    />
   );
 }
 

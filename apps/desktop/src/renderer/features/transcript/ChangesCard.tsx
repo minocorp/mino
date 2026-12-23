@@ -1,12 +1,14 @@
 import { useState } from "react";
 import type { FileChange } from "@mino/proto";
 
+import { viewFile } from "@/actions/files";
 import { FilePath } from "@/components/FilePath";
 import { LineCounts } from "@/components/LineCounts";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, MenuItem } from "@/components/ui/menu";
 import { copyText } from "@/lib/clipboard";
 import { formatCount } from "@/lib/format";
+import { useCanViewFiles } from "@/state/activeItem";
 import { minoStore, useMino } from "@/state/store";
 
 const FOLD_ABOVE = 4;
@@ -54,10 +56,12 @@ export function ChangesCard({ changes, turnId }: { changes: FileChange[]; turnId
 }
 
 function ChangedFile({ change, turnId }: { change: FileChange; turnId: number }) {
+  const canView = useCanViewFiles();
   const review = () => minoStore.getState().focusDiffFile(change.path, turnId);
   const items = (
     <>
       <MenuItem title="Review" onClick={review} />
+      {canView && <MenuItem title="View File" onClick={() => viewFile(change.path)} />}
       <MenuItem title="Copy Path" onClick={() => copyText(change.path)} />
     </>
   );
