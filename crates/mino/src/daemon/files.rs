@@ -300,7 +300,7 @@ mod tests {
     async fn files_that_cannot_be_shown_say_why() {
         let folder = scratch_dir();
         std::fs::create_dir_all(folder.join("src")).unwrap();
-        std::fs::write(folder.join("nul.bin"), b"a\0b").unwrap();
+        std::fs::write(folder.join("zeros.bin"), b"a\0b").unwrap();
         std::fs::write(folder.join("euc-kr.txt"), b"\xb0\xa1").unwrap();
         assert_eq!(
             reason_for(&folder, "gone.ts").await,
@@ -311,7 +311,7 @@ mod tests {
             Some(UnavailableReason::Folder)
         );
         assert_eq!(
-            reason_for(&folder, "nul.bin").await,
+            reason_for(&folder, "zeros.bin").await,
             Some(UnavailableReason::Binary)
         );
         assert_eq!(
