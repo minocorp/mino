@@ -9,7 +9,7 @@ use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use mino_proto::{
-    Draft, FileChange, FileDiff, History, Outcome, QueuedMessage, SendDelivery, Session,
+    Draft, FileChange, FileDiff, History, Latest, Outcome, QueuedMessage, SendDelivery, Session,
     SessionStatus, SessionsSendParams, TranscriptEvent, UndoScope,
 };
 
@@ -448,6 +448,9 @@ impl LiveSession {
                 if !is_working {
                     self.begin_turn(&mut state).await;
                 }
+                if matches!(output, Output::Asked { .. }) {
+                    state.summary.session.updated_at_ms = unix_now_ms();
+                }
                 state.conversation.apply(output);
             }
         }
@@ -547,6 +550,10 @@ impl LiveSession {
         let session = &mut state.summary.session;
         session.status = state.conversation.status();
         session.working_since_ms = state.conversation.working_since_ms();
+        session.latest = state
+            .conversation
+            .latest()
+            .filter(|latest| session.is_unread || !matches!(latest, Latest::Reply { .. }));
         if is_rewritten {
             self.store.rewrite(&state.conversation.records()).await?;
         } else {

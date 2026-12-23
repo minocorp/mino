@@ -3,14 +3,19 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use mino_proto::{
-    Attachment, Draft, Entry, EntryBody, FileChange, History, Outcome, Question, SessionStatus,
-    Step, StepStatus, TranscriptEvent, Turn, TurnEnd,
+    Attachment, ChangeTotals, Draft, Entry, EntryBody, FileChange, History, Latest, Outcome,
+    Question, SessionStatus, Step, StepStatus, TranscriptEvent, Turn, TurnEnd,
 };
 
 use crate::daemon::agent::{Answer, Output};
 use crate::daemon::git::Restore;
 
 const WINDOW_ENTRIES: usize = 200;
+const REPLY_MAX_CHARS: usize = 280;
+const TARGET_MAX_CHARS: usize = 120;
+const CODE_FENCE: &str = "```";
+const TABLE_EDGE: char = '|';
+const LINE_MARKERS: [&str; 3] = ["- ", "* ", "> "];
 
 #[derive(Debug, Default)]
 pub struct Conversation {
@@ -197,6 +202,26 @@ impl Conversation {
                 ..
             }) => SessionStatus::Failed,
             Some(_) => SessionStatus::Idle,
+        }
+    }
+
+    pub fn latest(&self) -> Option<Latest> {
+        let turn = &self.turns.last()?.turn;
+        match &turn.end {
+            None => self
+                .open_question()
+                .and_then(question_of)
+                .or_else(|| self.running_step()),
+            Some(TurnEnd {
+                outcome: Outcome::Failed { message },
+                ..
+            }) => Some(Latest::Failure {
+                message: message.clone(),
+            }),
+            Some(_) => Some(Latest::Reply {
+                text: self.last_text().map_or_else(String::new, excerpt),
+                changes: totals_of(&turn.changes),
+            }),
         }
     }
 
@@ -411,11 +436,39 @@ impl Conversation {
     }
 
     fn open_question(&self) -> Option<&EntryRecord> {
+        self.latest_entries()
+            .find(|record| matches!(record.entry.body, EntryBody::Question { is_open: true, .. }))
+    }
+
+    fn running_step(&self) -> Option<Latest> {
+        self.latest_entries()
+            .find_map(|record| match &record.entry.body {
+                EntryBody::Step { step } if step.status == StepStatus::Running => {
+                    let target = step.target.lines().next().unwrap_or_default();
+                    Some(Latest::Step {
+                        step: Step {
+                            target: clipped(target, TARGET_MAX_CHARS),
+                            ..step.clone()
+                        },
+                    })
+                }
+                _ => None,
+            })
+    }
+
+    fn last_text(&self) -> Option<&str> {
+        self.latest_entries()
+            .find_map(|record| match &record.entry.body {
+                EntryBody::Text { text } => Some(text.as_str()),
+                _ => None,
+            })
+    }
+
+    fn latest_entries(&self) -> impl Iterator<Item = &EntryRecord> {
         self.entries
             .iter()
             .rev()
             .take_while(|record| record.entry.turn == self.last_turn)
-            .find(|record| matches!(record.entry.body, EntryBody::Question { is_open: true, .. }))
     }
 
     fn position(&self, entry: u64) -> Option<usize> {
@@ -545,6 +598,54 @@ impl Conversation {
 pub enum Reading {
     Waiting,
     Done,
+}
+
+fn question_of(record: &EntryRecord) -> Option<Latest> {
+    match &record.entry.body {
+        EntryBody::Question { questions, .. } => Some(Latest::Question {
+            entry: record.entry.id,
+            questions: questions.clone(),
+        }),
+        _ => None,
+    }
+}
+
+fn totals_of(changes: &[FileChange]) -> ChangeTotals {
+    ChangeTotals {
+        files: u32::try_from(changes.len()).unwrap_or(u32::MAX),
+        added: changes.iter().map(|change| change.added).sum(),
+        removed: changes.iter().map(|change| change.removed).sum(),
+    }
+}
+
+fn excerpt(text: &str) -> String {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| line.is_empty() || line.starts_with(CODE_FENCE))
+        .take_while(|line| !line.starts_with(CODE_FENCE) && !line.starts_with(TABLE_EDGE))
+        .filter(|line| !line.is_empty())
+        .collect();
+    let (headings, prose): (Vec<&str>, Vec<&str>) =
+        lines.into_iter().partition(|line| line.starts_with('#'));
+    let shown = if prose.is_empty() { headings } else { prose };
+    let plain: Vec<&str> = shown.into_iter().map(without_marker).collect();
+    clipped(&plain.join(" "), REPLY_MAX_CHARS)
+}
+
+fn without_marker(line: &str) -> &str {
+    let line = line.trim_start_matches('#').trim_start();
+    LINE_MARKERS
+        .iter()
+        .find_map(|marker| line.strip_prefix(marker))
+        .unwrap_or(line)
+}
+
+fn clipped(text: &str, max_chars: usize) -> String {
+    match text.char_indices().nth(max_chars) {
+        Some((end, _)) => format!("{}…", text[..end].trim_end()),
+        None => text.to_owned(),
+    }
 }
 
 fn is_unread(record: &EntryRecord) -> bool {
@@ -719,6 +820,73 @@ mod tests {
         conversation.finish(ended(Outcome::Stopped, &[]));
         assert_eq!(texts(&conversation), ["Stopped", "question:false"]);
         assert_eq!(conversation.status(), SessionStatus::Idle);
+    }
+
+    #[test]
+    fn the_latest_news_follows_the_turn() {
+        let mut conversation = Conversation::default();
+        assert_eq!(conversation.latest(), None);
+        conversation.begin_turn(10, None, Reading::Done);
+        assert_eq!(conversation.latest(), None);
+        conversation.apply(running_step());
+        assert!(matches!(
+            conversation.latest(),
+            Some(Latest::Step { step }) if step.target == "make"
+        ));
+        conversation.apply(Output::Asked {
+            item: "q".into(),
+            questions: Vec::new(),
+        });
+        assert!(matches!(
+            conversation.latest(),
+            Some(Latest::Question { entry: 2, .. })
+        ));
+        conversation.answer(2, Vec::new()).unwrap();
+        conversation.apply(said(
+            "## Fixed\n\nTotals round once.\n```rust\nlet a = 1;\n```",
+        ));
+        conversation.finish(ended(Outcome::Done, &["a", "b"]));
+        assert_eq!(
+            conversation.latest(),
+            Some(Latest::Reply {
+                text: "Totals round once.".into(),
+                changes: ChangeTotals {
+                    files: 2,
+                    added: 2,
+                    removed: 0,
+                },
+            })
+        );
+        conversation.begin_turn(30, None, Reading::Done);
+        conversation.finish(ended(
+            Outcome::Failed {
+                message: "out of credits".into(),
+            },
+            &[],
+        ));
+        assert_eq!(
+            conversation.latest(),
+            Some(Latest::Failure {
+                message: "out of credits".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn long_replies_are_cut_for_the_session_list() {
+        let cut = excerpt(&"가".repeat(REPLY_MAX_CHARS + 1));
+        assert_eq!(cut.chars().count(), REPLY_MAX_CHARS + 1);
+        assert!(cut.ends_with('…'));
+        assert_eq!(excerpt("```\nonly code\n```"), "only code");
+    }
+
+    #[test]
+    fn session_list_previews_leave_out_markdown_structure() {
+        assert_eq!(
+            excerpt("# Shop\n\nA **tiny** library.\n\n- fast\n> quoted\n\n| a | b |\n|---|---|"),
+            "A **tiny** library. fast quoted"
+        );
+        assert_eq!(excerpt("## Done\n\n| a |\n|---|"), "Done");
     }
 
     #[test]

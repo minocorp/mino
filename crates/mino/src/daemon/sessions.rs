@@ -140,6 +140,7 @@ impl Sessions {
             queued: Vec::new(),
             updated_at_ms: unix_now_ms(),
             working_since_ms: None,
+            latest: None,
         };
         Store::new(&self.shared.root, &id).create().await?;
         let summary = Summary {
@@ -337,8 +338,8 @@ mod tests {
     use tokio::sync::mpsc;
 
     use mino_proto::{
-        Agent, Entry, EntryBody, ModelChoice, Outcome, Question, SessionsSendParams,
-        TranscriptEvent, UndoScope, UploadsAddParams,
+        Agent, ChangeTotals, Entry, EntryBody, Latest, ModelChoice, Outcome, Question,
+        SessionsSendParams, TranscriptEvent, UndoScope, UploadsAddParams,
     };
 
     use super::*;
@@ -652,6 +653,34 @@ mod tests {
             session.send_once(params).await.unwrap();
         }
         assert_eq!(harness.texts(&first.id).await, ["me:Start", "me:Once"]);
+    }
+
+    #[tokio::test]
+    async fn the_list_tells_what_each_session_waits_for() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, agent) = harness.start("Start").await;
+        agent.say("Fixed").await;
+        agent.finish().await;
+        let ended = harness.until(&started.id, is_idle).await;
+        let reply = Latest::Reply {
+            text: "Fixed".into(),
+            changes: ChangeTotals::default(),
+        };
+        assert_eq!(ended.latest, Some(reply.clone()));
+
+        let file = harness.root.join("sessions").join(&started.id);
+        let file = file.join("session.json");
+        let mut saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        saved.as_object_mut().unwrap().remove("latest");
+        std::fs::write(&file, saved.to_string()).unwrap();
+        let reopened = Harness::new(harness.root.clone()).await;
+        let listed = reopened.sessions.subscribe().borrow().clone();
+        assert_eq!(listed[0].latest, Some(reply));
+
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        session.mark_read().await;
+        assert_eq!(session.session().await.latest, None);
     }
 
     #[tokio::test]

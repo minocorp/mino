@@ -55,6 +55,7 @@ enum Sample {
         queued: [],
         updatedAtMs: 0,
         workingSinceMs: nil,
+        latest: nil,
     )
 
     static let item = InboxItem(

@@ -3,10 +3,10 @@ use mino_client::{
     StepGroup, StepRow, StepSummary, TurnOutline, WorkBlock, WorkLabel,
 };
 use mino_proto::{
-    Action, Agent, AgentCatalog, Attachment, Checkout, Deleted, Draft, FileChange, FileMatch,
-    FilesRoot, Folder, MachineSettings, Model, ModelChoice, Project, Question, QuestionOption,
-    QueuedMessage, Session, SessionStatus, SettingsChange, SlashCommand, Step, StepStatus,
-    Subfolder, TailscaleState, Terminal, UndoScope,
+    Action, Agent, AgentCatalog, Attachment, ChangeTotals, Checkout, Deleted, Draft, FileChange,
+    FileMatch, FilesRoot, Folder, Latest, MachineSettings, Model, ModelChoice, Project, Question,
+    QuestionOption, QueuedMessage, Session, SessionStatus, SettingsChange, SlashCommand, Step,
+    StepStatus, Subfolder, TailscaleState, Terminal, UndoScope,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -88,6 +88,32 @@ pub struct Session {
     pub queued: Vec<QueuedMessage>,
     pub updated_at_ms: u64,
     pub working_since_ms: Option<u64>,
+    pub latest: Option<Latest>,
+}
+
+#[uniffi::remote(Enum)]
+pub enum Latest {
+    Step {
+        step: Step,
+    },
+    Question {
+        entry: u64,
+        questions: Vec<Question>,
+    },
+    Reply {
+        text: String,
+        changes: ChangeTotals,
+    },
+    Failure {
+        message: String,
+    },
+}
+
+#[uniffi::remote(Record)]
+pub struct ChangeTotals {
+    pub files: u32,
+    pub added: u32,
+    pub removed: u32,
 }
 
 #[uniffi::remote(Record)]

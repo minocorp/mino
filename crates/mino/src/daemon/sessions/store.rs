@@ -5,10 +5,10 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 
-use mino_proto::{Attachment, Session, SessionStatus};
+use mino_proto::{Attachment, Latest, Session, SessionStatus};
 
 use crate::daemon::agent::Resume;
-use crate::daemon::sessions::conversation::Record;
+use crate::daemon::sessions::conversation::{Conversation, Record};
 use crate::daemon::stored;
 
 const SUMMARY_FILE: &str = "session.json";
@@ -121,7 +121,11 @@ pub async fn load_all(root: &Path) -> Result<Vec<Summary>> {
             continue;
         };
         if let Ok(summary) = serde_json::from_slice(&bytes) {
-            summaries.push(at_rest(summary));
+            let mut summary = at_rest(summary);
+            if is_missing_latest(&summary.session) {
+                summary.session.latest = latest_of(root, &summary).await;
+            }
+            summaries.push(summary);
         }
     }
     Ok(summaries)
@@ -132,7 +136,25 @@ fn at_rest(mut summary: Summary) -> Summary {
         summary.session.status = SessionStatus::Idle;
         summary.session.working_since_ms = None;
     }
+    if matches!(summary.session.latest, Some(Latest::Step { .. })) {
+        summary.session.latest = None;
+    }
     summary
+}
+
+fn is_missing_latest(session: &Session) -> bool {
+    let is_waiting = session.is_unread || session.status != SessionStatus::Idle;
+    is_waiting && !session.is_archived && session.latest.is_none()
+}
+
+async fn latest_of(root: &Path, summary: &Summary) -> Option<Latest> {
+    let store = Store::new(root, &summary.session.id);
+    let records = store.records().await.ok()?;
+    let latest = Conversation::load(records).latest()?;
+    let mut filled = summary.clone();
+    filled.session.latest = Some(latest.clone());
+    let _ = store.save(&filled).await;
+    Some(latest)
 }
 
 fn to_lines(records: &[Record]) -> String {

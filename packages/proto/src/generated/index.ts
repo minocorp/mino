@@ -93,9 +93,13 @@ export type TerminalsResizeParams = { id: string, size: TerminalSize, };
 
 export type TerminalEvent = { "kind": "snapshot", data: string, } | { "kind": "output", data: string, } | { "kind": "exited" };
 
-export type Session = { id: string, title: string, project?: string | null, worktree_branch?: string | null, status: SessionStatus, is_unread: boolean, is_archived?: boolean, is_pinned?: boolean, queued?: Array<QueuedMessage>, updated_at_ms: number, working_since_ms?: number | null, agent: Agent, model: string, effort?: string | null, };
+export type Session = { id: string, title: string, project?: string | null, worktree_branch?: string | null, status: SessionStatus, is_unread: boolean, is_archived?: boolean, is_pinned?: boolean, queued?: Array<QueuedMessage>, updated_at_ms: number, working_since_ms?: number | null, latest?: Latest | null, agent: Agent, model: string, effort?: string | null, };
 
 export type QueuedMessage = { id: string, model: string, effort?: string | null, text: string, attachments?: Array<Attachment>, };
+
+export type Latest = { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, } | { "kind": "question", entry: number, questions: Array<Question>, } | { "kind": "reply", text: string, changes: ChangeTotals, } | { "kind": "failure", message: string, };
+
+export type ChangeTotals = { files: number, added: number, removed: number, };
 
 export type SendDelivery = "steer" | "queue";
 
