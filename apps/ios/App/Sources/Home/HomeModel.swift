@@ -2,23 +2,32 @@ import Foundation
 import MinoCore
 import OSLog
 import SwiftUI
+import UIKit
 
 @Observable
 final class HomeModel {
     private(set) var computers: [Computer] = []
-    private(set) var sections: [InboxSection] = []
+    private(set) var items: [InboxItem] = []
+    private(set) var archived: [InboxItem] = []
     private(set) var isLoaded = false
-    private(set) var failure: CoreError?
-    @ObservationIgnored private(set) var store: HomeStore?
+    private(set) var startFailure: CoreError?
+    var failure: CoreError?
+    var keptFolder: String?
+    private(set) var store: HomeStore?
+    @ObservationIgnored private var suspension: Task<Void, Never>?
 
-    init(computers: [Computer] = [], sections: [InboxSection] = []) {
+    init(computers: [Computer] = [], items: [InboxItem] = []) {
         self.computers = computers
-        self.sections = sections
+        self.items = items
         isLoaded = !computers.isEmpty
     }
 
-    var workingCount: Int {
-        computers.reduce(0) { $0 + Int($1.working) }
+    var board: HomeBoard {
+        HomeBoard(items: items)
+    }
+
+    var offlineComputers: [Computer] {
+        computers.filter(\.isOffline)
     }
 
     func follow() async {
@@ -32,31 +41,41 @@ final class HomeModel {
             )
         } catch {
             Logger.app.error("core failed to open: \(String(describing: error), privacy: .private)")
-            failure = error
+            startFailure = error
             return
         }
         self.store = store
         for await home in store.home() {
             computers = home.computers
-            sections = home.sections
+            items = home.sections.flatMap(\.items)
+            archived = home.archived
             isLoaded = true
         }
     }
 
-    func follow(_ phase: ScenePhase) {
+    func resume() {
+        suspension?.cancel()
+        store?.resume()
+    }
+
+    func suspendLater() {
         guard let store else { return }
-        switch phase {
-        case .active:
-            store.resume()
-        case .background:
-            Task {
+        suspension?.cancel()
+        let activity = UIApplication.shared.beginBackgroundTask()
+        suspension = Task {
+            try? await Task.sleep(for: BackgroundCheck.grace)
+            if !Task.isCancelled {
                 await store.suspend()
             }
-        case .inactive:
-            break
-        @unknown default:
-            break
+            UIApplication.shared.endBackgroundTask(activity)
         }
+    }
+
+    func check(for duration: Duration) async {
+        guard let store else { return }
+        store.resume()
+        try? await Task.sleep(for: duration)
+        await store.suspend()
     }
 
     func computer(_ id: ComputerID) -> Computer? {
@@ -64,15 +83,15 @@ final class HomeModel {
     }
 
     func item(_ ref: SessionRef) -> InboxItem? {
-        sections.lazy.flatMap(\.items).first { $0.id == ref }
+        items.first { $0.id == ref } ?? archived.first { $0.id == ref }
     }
 
-    func sections(matching query: String) -> [InboxSection] {
-        let words = query.trimmingCharacters(in: .whitespaces)
-        guard !words.isEmpty else { return sections }
-        return sections.compactMap { section in
-            let items = section.items.filter { $0.matches(words) }
-            return items.isEmpty ? nil : InboxSection(attention: section.attention, items: items)
+    func perform(_ work: (HomeStore) async throws(CoreError) -> Void) async {
+        guard let store else { return }
+        do throws(CoreError) {
+            try await work(store)
+        } catch {
+            failure = error
         }
     }
 
@@ -93,14 +112,4 @@ final class HomeModel {
     }
 
     private static let clientName = "mino-ios"
-}
-
-extension InboxItem {
-    func matches(_ words: String) -> Bool {
-        [session.title, project ?? "", hostName].contains { $0.localizedStandardContains(words) }
-    }
-
-    var place: String {
-        [project, hostName].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
-    }
 }

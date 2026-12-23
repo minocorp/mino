@@ -7,13 +7,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scan the code mino shows on your computer."
+            "value": "Scan the code mino shows on your computer, and take photos to send."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "컴퓨터의 mino가 보여주는 코드를 스캔해요."
+            "value": "컴퓨터의 mino가 보여주는 코드를 스캔하고, 보낼 사진을 찍어요."
           }
         }
       }

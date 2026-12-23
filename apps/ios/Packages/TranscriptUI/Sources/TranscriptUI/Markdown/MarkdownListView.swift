@@ -7,28 +7,35 @@ struct MarkdownListView: View {
     let items: [MarkdownListItem]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.extraSmall) {
+        VStack(alignment: .leading, spacing: Space.small) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 HStack(alignment: .firstTextBaseline, spacing: Space.small) {
-                    marker(for: item, at: index)
-                        .font(.mino.body)
-                        .foregroundStyle(.mino.mutedForeground)
-                    MarkdownBlocksView(blocks: item.blocks)
+                    ListMarker(task: item.task, number: start.map { $0 + UInt64(index) })
+                    MarkdownBlocksView(blocks: item.blocks, spacing: Space.small)
                 }
             }
         }
     }
+}
 
-    @ViewBuilder
-    private func marker(for item: MarkdownListItem, at index: Int) -> some View {
-        if let task = item.task {
-            TaskMarker(task: task)
-        } else if let start {
-            Text(verbatim: "\(start + UInt64(index)).")
-                .monospacedDigit()
-        } else {
-            Text(verbatim: "•")
+private struct ListMarker: View {
+    let task: MarkdownTask?
+    let number: UInt64?
+
+    var body: some View {
+        Group {
+            if let task {
+                TaskMarker(task: task)
+            } else if let number {
+                Text(verbatim: "\(number).")
+                    .monospacedDigit()
+            } else {
+                Text(verbatim: "•")
+            }
         }
+        .font(.mino.body)
+        .foregroundStyle(.mino.subtleForeground)
+        .frame(minWidth: Space.large, alignment: .trailing)
     }
 }
 
@@ -39,7 +46,7 @@ private struct TaskMarker: View {
         switch task {
         case .done:
             Image(systemName: "checkmark.square.fill")
-                .foregroundStyle(.mino.primary)
+                .foregroundStyle(.mino.foreground)
                 .accessibilityLabel(Text(.markdownTaskDone))
         case .open:
             Image(systemName: "square")

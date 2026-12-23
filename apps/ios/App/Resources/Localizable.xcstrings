@@ -1,6 +1,125 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "activityBrowsing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browsing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹 보는 중"
+          }
+        }
+      }
+    },
+    "activityEditing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정 중"
+          }
+        }
+      }
+    },
+    "activityReading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽는 중"
+          }
+        }
+      }
+    },
+    "activityRunning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 중"
+          }
+        }
+      }
+    },
+    "activitySearching": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "찾는 중"
+          }
+        }
+      }
+    },
+    "activityUsing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Using a tool"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "도구 쓰는 중"
+          }
+        }
+      }
+    },
+    "ageAgo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ago"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 전"
+          }
+        }
+      }
+    },
     "ageDays": {
       "extractionState": "manual",
       "localizations": {
@@ -31,6 +150,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld시간"
+          }
+        }
+      }
+    },
+    "ageJustNow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "just now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방금"
           }
         }
       }
@@ -103,6 +239,273 @@
         }
       }
     },
+    "alertsDenied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are off for mino. Turn them on in iOS Settings."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mino 알림이 꺼져 있어요. iOS 설정에서 켜 주세요."
+          }
+        }
+      }
+    },
+    "alertsFinished": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When work finishes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업이 끝났을 때"
+          }
+        }
+      }
+    },
+    "alertsFootnote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS decides when mino can check in the background, so these can arrive late."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드에서 언제 확인할지는 iOS가 정해서 늦게 올 수 있어요."
+          }
+        }
+      }
+    },
+    "alertsNeeded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When an agent asks or fails"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답이 필요하거나 실패했을 때"
+          }
+        }
+      }
+    },
+    "alertsTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알림"
+          }
+        }
+      }
+    },
+    "changesCommentAdd": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가"
+          }
+        }
+      }
+    },
+    "changesCommentCancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "취소"
+          }
+        }
+      }
+    },
+    "changesCommentHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds a comment to this line"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 줄에 의견을 남겨요"
+          }
+        }
+      }
+    },
+    "changesCommentOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld번째 줄"
+          }
+        }
+      }
+    },
+    "changesCommentPrompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What should change?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어떻게 바꿀까요?"
+          }
+        }
+      }
+    },
+    "changesCommentRequest": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please address these review comments:\n\n%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 검토 의견을 반영해 주세요:\n\n%@"
+          }
+        }
+      }
+    },
+    "changesComments": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comment"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comments"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "의견 %lld개"
+          }
+        }
+      }
+    },
+    "changesCommit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask to commit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 요청"
+          }
+        }
+      }
+    },
+    "changesCommitRequest": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit these changes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 변경 사항을 커밋해 주세요."
+          }
+        }
+      }
+    },
+    "changesCopyPath": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy path"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "경로 복사"
+          }
+        }
+      }
+    },
     "changesCount": {
       "extractionState": "manual",
       "localizations": {
@@ -166,6 +569,52 @@
         }
       }
     },
+    "changesFileMenu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File actions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 메뉴"
+          }
+        }
+      }
+    },
+    "changesFiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 %lld개"
+          }
+        }
+      }
+    },
     "changesHidden": {
       "extractionState": "manual",
       "localizations": {
@@ -191,6 +640,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "바뀌지 않은 %lld줄"
+          }
+        }
+      }
+    },
+    "changesHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a line to comment"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "줄을 누르면 의견을 남길 수 있어요"
+          }
+        }
+      }
+    },
+    "changesInTurn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed in this reply"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이번 작업에서 바뀐 것"
+          }
+        }
+      }
+    },
+    "changesLineAdded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가됨"
+          }
+        }
+      }
+    },
+    "changesLineContext": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unchanged"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그대로"
+          }
+        }
+      }
+    },
+    "changesLineRemoved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제됨"
+          }
+        }
+      }
+    },
+    "changesList": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 목록"
           }
         }
       }
@@ -229,6 +780,57 @@
         }
       }
     },
+    "changesRevert": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 되돌리기"
+          }
+        }
+      }
+    },
+    "changesRevertDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uncommitted changes in this file will be lost."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일의 커밋하지 않은 변경이 사라져요."
+          }
+        }
+      }
+    },
+    "changesRevertTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert %@?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 파일을 되돌릴까요?"
+          }
+        }
+      }
+    },
     "changesReview": {
       "extractionState": "manual",
       "localizations": {
@@ -246,36 +848,36 @@
         }
       }
     },
-    "changesTitle": {
+    "changesSendComments": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Changes"
+            "value": "Send comments"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "변경 사항"
+            "value": "의견 보내기"
           }
         }
       }
     },
-    "changesWrap": {
+    "changesUncommitted": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wrap lines"
+            "value": "Uncommitted changes"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "줄 바꿈"
+            "value": "커밋하지 않은 변경"
           }
         }
       }
@@ -286,13 +888,47 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add photos"
+            "value": "Attach"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "사진 추가"
+            "value": "첨부"
+          }
+        }
+      }
+    },
+    "composerCamera": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take photo"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사진 찍기"
+          }
+        }
+      }
+    },
+    "composerCommand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "명령어"
           }
         }
       }
@@ -314,6 +950,40 @@
         }
       }
     },
+    "composerFiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일"
+          }
+        }
+      }
+    },
+    "composerMention": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mention a file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 언급"
+          }
+        }
+      }
+    },
     "composerNoModel": {
       "extractionState": "manual",
       "localizations": {
@@ -331,13 +1001,13 @@
         }
       }
     },
-    "composerPhoto": {
+    "composerPhotos": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photo"
+            "value": "Photos"
           }
         },
         "ko": {
@@ -348,7 +1018,24 @@
         }
       }
     },
-    "composerPlaceholder": {
+    "composerRemove": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 빼기"
+          }
+        }
+      }
+    },
+    "composerReply": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -360,7 +1047,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "답장"
+            "value": "답장하기"
           }
         }
       }
@@ -382,6 +1069,23 @@
         }
       }
     },
+    "composerStart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What should we work on?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "무엇을 할까요?"
+          }
+        }
+      }
+    },
     "composerStop": {
       "extractionState": "manual",
       "localizations": {
@@ -395,6 +1099,159 @@
           "stringUnit": {
             "state": "translated",
             "value": "멈추기"
+          }
+        }
+      }
+    },
+    "computerAddProject": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a project"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로젝트 추가"
+          }
+        }
+      }
+    },
+    "computerKeepAwake": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep awake while working"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 중에는 잠들지 않기"
+          }
+        }
+      }
+    },
+    "computerProjects": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로젝트"
+          }
+        }
+      }
+    },
+    "computerRemove": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from this phone"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 폰에서 제거"
+          }
+        }
+      }
+    },
+    "computerRemoveDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its sessions stay on the computer. You can add it again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션은 컴퓨터에 그대로 남아요. 다시 추가할 수 있어요."
+          }
+        }
+      }
+    },
+    "computerRemoveTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this computer?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 컴퓨터를 제거할까요?"
+          }
+        }
+      }
+    },
+    "computerStartAtLogin": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start mino at login"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인할 때 mino 시작"
+          }
+        }
+      }
+    },
+    "computerStatus": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상태"
+          }
+        }
+      }
+    },
+    "computerVersion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "버전"
           }
         }
       }
@@ -575,13 +1432,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · seen %@ ago"
+            "value": "Offline · seen %@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "오프라인 · %@ 전 확인"
+            "value": "오프라인 · %@ 확인"
           }
         }
       }
@@ -671,23 +1528,6 @@
         }
       }
     },
-    "computersYours": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your computers"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "내 컴퓨터"
-          }
-        }
-      }
-    },
     "coreFailureTitle": {
       "extractionState": "manual",
       "localizations": {
@@ -701,6 +1541,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mino를 시작하지 못했어요"
+          }
+        }
+      }
+    },
+    "deliveryLater": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deliver when done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝나면 전달"
+          }
+        }
+      }
+    },
+    "deliveryLaterDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts after this work finishes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 작업이 끝나면 이어서 시작해요"
+          }
+        }
+      }
+    },
+    "deliveryNow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deliver now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 전달"
+          }
+        }
+      }
+    },
+    "deliveryNowDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent reads it after the current step"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "하던 단계가 끝나면 바로 읽어요"
           }
         }
       }
@@ -943,6 +1851,358 @@
         }
       }
     },
+    "foldClosed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "접힘"
+          }
+        }
+      }
+    },
+    "foldOpen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "펼쳐짐"
+          }
+        }
+      }
+    },
+    "folderAdd": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 추가"
+          }
+        }
+      }
+    },
+    "folderUp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parent folder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상위 폴더"
+          }
+        }
+      }
+    },
+    "homeComputers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computers"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴퓨터"
+          }
+        }
+      }
+    },
+    "homeEarlier": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전"
+          }
+        }
+      }
+    },
+    "homeFirstBody": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write below what you want done. An agent works on it on %@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래에 할 일을 적으면 에이전트가 %@에서 작업해요."
+          }
+        }
+      }
+    },
+    "homeFirstTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start your first session"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "첫 세션을 시작해 보세요"
+          }
+        }
+      }
+    },
+    "homeFurtherResults": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More new results"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 새 결과"
+          }
+        }
+      }
+    },
+    "homeOffline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is offline · seen %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 오프라인 · %2$@ 확인"
+          }
+        }
+      }
+    },
+    "homeQuestions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld question"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld questions"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "질문 %lld개"
+          }
+        }
+      }
+    },
+    "homeSearch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "검색"
+          }
+        }
+      }
+    },
+    "homeWorking": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 중"
+          }
+        }
+      }
+    },
+    "keyControl": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컨트롤"
+          }
+        }
+      }
+    },
+    "keyDown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Down"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래"
+          }
+        }
+      }
+    },
+    "keyEscape": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escape"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이스케이프"
+          }
+        }
+      }
+    },
+    "keyLeft": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왼쪽"
+          }
+        }
+      }
+    },
+    "keyRight": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오른쪽"
+          }
+        }
+      }
+    },
+    "keyTab": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "탭"
+          }
+        }
+      }
+    },
+    "keyUp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위"
+          }
+        }
+      }
+    },
     "linesAdded": {
       "extractionState": "manual",
       "localizations": {
@@ -977,7 +2237,92 @@
         }
       }
     },
-    "messagePhotos": {
+    "messageCopy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "복사"
+          }
+        }
+      }
+    },
+    "messageDiscard": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지우기"
+          }
+        }
+      }
+    },
+    "messageResend": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 보내기"
+          }
+        }
+      }
+    },
+    "messageUndo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo from here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기부터 되돌리기"
+          }
+        }
+      }
+    },
+    "messageUndoDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The message goes back to the composer."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메시지는 입력창으로 돌아와요."
+          }
+        }
+      }
+    },
+    "messageUndoEverything": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -986,13 +2331,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld photo"
+                  "value": "Undo messages and %lld file"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld photos"
+                  "value": "Undo messages and %lld files"
                 }
               }
             }
@@ -1001,46 +2346,114 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "사진 %lld장"
+            "value": "대화와 파일 %lld개 되돌리기"
           }
         }
       }
     },
-    "messageQueued": {
+    "messageUndoMessages": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Queued"
+            "value": "Undo messages only"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대기 중"
+            "value": "대화만 되돌리기"
           }
         }
       }
     },
-    "newSessionAgent": {
+    "messageUndoTitle": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent"
+            "value": "Undo from this message?"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "에이전트"
+            "value": "이 메시지부터 되돌릴까요?"
           }
         }
       }
     },
-    "newSessionBranch": {
+    "messageUnsent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection dropped, so this wasn't sent."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결이 끊겨서 보내지 못했어요."
+          }
+        }
+      }
+    },
+    "messageWaiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read after the current step"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "하던 단계가 끝나면 읽어요"
+          }
+        }
+      }
+    },
+    "offlineDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seen %@. You can send again once it is back."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 확인. 다시 연결되면 보낼 수 있어요."
+          }
+        }
+      }
+    },
+    "offlineTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is offline"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 오프라인"
+          }
+        }
+      }
+    },
+    "placeBranch": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1057,75 +2470,58 @@
         }
       }
     },
-    "newSessionBranchFootnote": {
+    "placeCurrent": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mino switches the project folder to this branch first."
+            "value": "Project folder"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mino가 먼저 프로젝트 폴더를 이 브랜치로 바꿔요."
+            "value": "프로젝트 폴더에서"
           }
         }
       }
     },
-    "newSessionComputer": {
+    "placeCurrentDetail": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Computer"
+            "value": "Works in the folder as it is"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "컴퓨터"
+            "value": "폴더에서 그대로 작업해요"
           }
         }
       }
     },
-    "newSessionCurrentBranch": {
+    "placeFolder": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Current branch %@"
+            "value": "How to work in %@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "현재 브랜치 %@"
+            "value": "%@에서 작업하는 방법"
           }
         }
       }
     },
-    "newSessionCurrentFootnote": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent works in the project folder as it is."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "에이전트가 프로젝트 폴더에서 그대로 작업해요."
-          }
-        }
-      }
-    },
-    "newSessionNoProject": {
+    "placeNoProject": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1142,138 +2538,70 @@
         }
       }
     },
-    "newSessionProject": {
+    "placeOffline": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Project"
+            "value": "Offline"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "프로젝트"
+            "value": "오프라인"
           }
         }
       }
     },
-    "newSessionPrompt": {
+    "placeTitle": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What should we work on?"
+            "value": "Where to work"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "무엇을 할까요?"
+            "value": "작업할 곳"
           }
         }
       }
     },
-    "newSessionStart": {
+    "placeWorktree": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start"
+            "value": "Separate copy"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "시작"
+            "value": "따로 복사해서"
           }
         }
       }
     },
-    "newSessionTitle": {
+    "placeWorktreeDetail": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New session"
+            "value": "A new worktree and branch, so the folder stays untouched"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 세션"
-          }
-        }
-      }
-    },
-    "newSessionWhere": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Where"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "위치"
-          }
-        }
-      }
-    },
-    "newSessionWorkOn": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Work on"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업 위치"
-          }
-        }
-      }
-    },
-    "newSessionWorktree": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New worktree"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "새 worktree"
-          }
-        }
-      }
-    },
-    "newSessionWorktreeFootnote": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mino makes a separate worktree on a new branch, so your folder stays untouched."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mino가 새 브랜치로 별도 worktree를 만들어서 폴더는 그대로 둬요."
+            "value": "새 worktree와 브랜치를 만들어서 폴더는 그대로 둬요"
           }
         }
       }
@@ -1397,6 +2725,23 @@
         }
       }
     },
+    "questionBack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous question"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 질문"
+          }
+        }
+      }
+    },
     "questionCounter": {
       "extractionState": "manual",
       "localizations": {
@@ -1414,19 +2759,36 @@
         }
       }
     },
+    "questionFold": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folds the question"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "질문을 접어요"
+          }
+        }
+      }
+    },
     "questionNext": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Next question"
+            "value": "Next"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다음 질문"
+            "value": "다음"
           }
         }
       }
@@ -1437,13 +2799,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Or type your own answer"
+            "value": "Type your own answer"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "또는 직접 답하기"
+            "value": "직접 답하기"
           }
         }
       }
@@ -1454,132 +2816,171 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Send answer"
+            "value": "Send"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "답 보내기"
+            "value": "보내기"
           }
         }
       }
     },
-    "sessionsComputers": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld computer"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld computers"
-                }
-              }
-            }
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "컴퓨터 %lld대"
-          }
-        }
-      }
-    },
-    "sessionsEarlier": {
+    "questionUnfold": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Earlier"
+            "value": "Unfolds the question"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이전"
+            "value": "질문을 펼쳐요"
           }
         }
       }
     },
-    "sessionsEmptyDescription": {
+    "queuedCancel": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start one with the + button."
+            "value": "Don't send"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "+ 버튼으로 시작하세요."
+            "value": "보내지 않기"
           }
         }
       }
     },
-    "sessionsEmptyTitle": {
+    "queuedEdit": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No sessions yet"
+            "value": "Edit"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아직 세션이 없어요"
+            "value": "수정"
           }
         }
       }
     },
-    "sessionsNeedsYou": {
+    "queuedHeld": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Needs you"
+            "value": "Stopped, so it wasn't sent"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "확인 필요"
+            "value": "멈춰서 보내지 않았어요"
           }
         }
       }
     },
-    "sessionsNew": {
+    "queuedMenu": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New session"
+            "value": "Message actions"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 세션"
+            "value": "메시지 메뉴"
           }
         }
       }
     },
-    "sessionsSearch": {
+    "queuedSend": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 보내기"
+          }
+        }
+      }
+    },
+    "searchAll": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체"
+          }
+        }
+      }
+    },
+    "searchArchived": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보관함"
+          }
+        }
+      }
+    },
+    "searchPrompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title or project"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제목이나 프로젝트"
+          }
+        }
+      }
+    },
+    "searchTitle": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1596,53 +2997,376 @@
         }
       }
     },
-    "sessionsTitle": {
+    "sessionArchive": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sessions"
+            "value": "Archive"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "세션"
+            "value": "보관"
           }
         }
       }
     },
-    "sessionsWorking": {
+    "sessionConfirm": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld working"
+            "value": "Mark as seen"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld개 작업 중"
+            "value": "확인"
           }
         }
       }
     },
-    "sessionsWorkingSection": {
+    "sessionContinue": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Working"
+            "value": "Continue"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업 중"
+            "value": "계속하기"
+          }
+        }
+      }
+    },
+    "sessionContinueRequest": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계속해 주세요."
+          }
+        }
+      }
+    },
+    "sessionDelete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제"
+          }
+        }
+      }
+    },
+    "sessionDeleteMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation can't be brought back."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화는 되돌릴 수 없어요."
+          }
+        }
+      }
+    },
+    "sessionDeleteTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this session?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 세션을 삭제할까요?"
+          }
+        }
+      }
+    },
+    "sessionKeptMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has changes that aren't committed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 폴더에 커밋하지 않은 변경이 있어요."
+          }
+        }
+      }
+    },
+    "sessionKeptTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The work folder was kept"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 폴더를 남겨 뒀어요"
+          }
+        }
+      }
+    },
+    "sessionMarkRead": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as read"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽음으로 표시"
+          }
+        }
+      }
+    },
+    "sessionMarkUnread": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as unread"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽지 않음으로 표시"
+          }
+        }
+      }
+    },
+    "sessionMore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session menu"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션 메뉴"
+          }
+        }
+      }
+    },
+    "sessionName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름"
+          }
+        }
+      }
+    },
+    "sessionNext": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음"
+          }
+        }
+      }
+    },
+    "sessionPin": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고정"
+          }
+        }
+      }
+    },
+    "sessionPinned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고정됨"
+          }
+        }
+      }
+    },
+    "sessionRename": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름 바꾸기"
+          }
+        }
+      }
+    },
+    "sessionRenameConfirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꾸기"
+          }
+        }
+      }
+    },
+    "sessionReviewRequest": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the uncommitted changes from \"%@\". Don't edit files."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" 세션의 커밋하지 않은 변경을 검토해 주세요. 파일은 고치지 마세요."
+          }
+        }
+      }
+    },
+    "sessionReviewWithOther": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review with the other agent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 에이전트로 검토"
+          }
+        }
+      }
+    },
+    "sessionUnarchive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move out of archive"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보관 해제"
+          }
+        }
+      }
+    },
+    "sessionUnpin": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고정 해제"
           }
         }
       }
@@ -2014,6 +3738,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "도구 %lld개 사용"
+          }
+        }
+      }
+    },
+    "terminalClose": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close this terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 터미널 닫기"
+          }
+        }
+      }
+    },
+    "terminalMenu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminals"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "터미널 목록"
+          }
+        }
+      }
+    },
+    "terminalNew": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 터미널"
+          }
+        }
+      }
+    },
+    "terminalNumbered": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "터미널 %lld"
+          }
+        }
+      }
+    },
+    "terminalTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "터미널"
           }
         }
       }

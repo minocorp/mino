@@ -23,4 +23,14 @@ extension CoreError {
             message
         }
     }
+
+    var unsentMessage: String {
+        switch self {
+        case .Offline, .TimedOut:
+            String(localized: .messageUnsent)
+        case .NotOwner, .Outdated, .Unsupported, .UnknownComputer, .InvalidAddress, .CannotStart,
+            .Rejected:
+            message
+        }
+    }
 }

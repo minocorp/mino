@@ -4,11 +4,9 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(HomeModel.self) private var home
-    @Environment(NavigationModel.self) private var navigation
 
     var body: some View {
-        @Bindable var navigation = navigation
-        if let failure = home.failure {
+        if let failure = home.startFailure {
             ContentUnavailableView {
                 Label(.coreFailureTitle, systemImage: "exclamationmark.triangle")
             } description: {
@@ -17,21 +15,97 @@ struct RootView: View {
         } else if home.isLoaded, home.computers.isEmpty {
             WelcomeView()
         } else {
-            NavigationStack(path: $navigation.path) {
-                SessionsView()
-                    .navigationDestination(for: SessionRef.self) { ref in
-                        SessionView(ref: ref)
-                    }
-                    .navigationDestination(for: ComputersRoute.self) { _ in
-                        ComputersView()
-                    }
+            MainView()
+        }
+    }
+}
+
+private struct MainView: View {
+    @Environment(HomeModel.self) private var home
+    @Environment(NavigationModel.self) private var navigation
+    @Namespace private var space
+
+    var body: some View {
+        @Bindable var navigation = navigation
+        @Bindable var home = home
+        NavigationStack(path: $navigation.path) {
+            HomeView(space: space)
+                .navigationDestination(for: Route.self) { route in
+                    Destination(route: route, space: space)
+                }
+        }
+        .failureAlert($home.failure)
+        .alert(
+            Text(.sessionKeptTitle),
+            isPresented: isShowingKept,
+            presenting: home.keptFolder,
+        ) { _ in
+            Button(role: .close) {}
+        } message: { folder in
+            Text(.sessionKeptMessage(folder))
+        }
+        .task(id: navigation.session?.ref) {
+            await navigation.session?.follow(home.store)
+        }
+        .onChange(of: navigation.session?.ref) { left, _ in
+            guard let left else { return }
+            home.leave(left)
+        }
+        .onChange(of: openItem) { shown, current in
+            guard let shown, current == nil else { return }
+            navigation.close(shown)
+        }
+    }
+
+    private var openItem: SessionRef? {
+        navigation.session.flatMap { home.item($0.ref)?.id }
+    }
+
+    private var isShowingKept: Binding<Bool> {
+        Binding {
+            home.keptFolder != nil
+        } set: { isShown in
+            guard !isShown else { return }
+            home.keptFolder = nil
+        }
+    }
+}
+
+private struct Destination: View {
+    let route: Route
+    let space: Namespace.ID
+    @Environment(NavigationModel.self) private var navigation
+
+    var body: some View {
+        switch route {
+        case .session(let ref):
+            if let session = navigation.session, session.ref == ref {
+                SessionView(model: session)
+                    .id(ref)
+                    .navigationTransition(.zoom(sourceID: ref, in: space))
             }
+        case .review(let scope):
+            if let session = navigation.session {
+                ReviewView(session: session, scope: scope)
+            }
+        case .terminal:
+            if let session = navigation.session {
+                TerminalsView(ref: session.ref)
+            }
+        case .search:
+            SearchView()
+        case .computers:
+            ComputersView()
+        case .computer(let id):
+            ComputerView(id: id)
         }
     }
 }
 
 #Preview {
     RootView()
-        .environment(HomeModel())
+        .environment(HomeModel(computers: [Sample.computer], items: Sample.items))
         .environment(NavigationModel())
+        .environment(ComposersModel())
+        .environment(AlertsModel())
 }

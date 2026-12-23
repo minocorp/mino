@@ -20,8 +20,23 @@ public struct SessionStore: Sendable {
         self.feed = feed
     }
 
-    public func send(_ draft: Draft, choice: ModelChoice) async throws(CoreError) {
-        try await CoreCall.run { try await link.send(draft: draft, choice: choice) }
+    public func send(_ message: OutgoingMessage) async throws(CoreError) {
+        try await CoreCall.run {
+            try await link.send(
+                key: message.key.rawValue,
+                draft: message.draft,
+                choice: message.choice,
+                delivery: message.delivery,
+            )
+        }
+    }
+
+    public func cancelQueued(_ message: QueuedMessage) async throws(CoreError) {
+        try await CoreCall.run { try await link.cancelQueued(queued: message.id) }
+    }
+
+    public func revert(_ paths: [String]) async throws(CoreError) {
+        try await CoreCall.run { try await link.revert(paths: paths) }
     }
 
     public func answer(_ answers: [String], to entry: UInt64) async throws(CoreError) {

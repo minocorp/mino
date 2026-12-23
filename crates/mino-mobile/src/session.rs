@@ -9,9 +9,11 @@ use tokio::time::{Instant, sleep_until};
 use mino_client::{Changed, Link, Outline, Subscription, Transcript};
 use mino_proto::{
     Draft, Method, ModelChoice, SendDelivery, SessionParams, SessionsAnswer, SessionsAnswerParams,
-    SessionsChanges, SessionsChangesParams, SessionsHistory, SessionsHistoryParams, SessionsRead,
-    SessionsSend, SessionsSendParams, SessionsStep, SessionsStepParams, SessionsStop,
-    SessionsUncommitted, SessionsUndo, SessionsUndoParams, Topic, TranscriptEvent, UndoScope,
+    SessionsChanges, SessionsChangesParams, SessionsHistory, SessionsHistoryParams,
+    SessionsQueueCancel, SessionsQueueCancelParams, SessionsRead, SessionsRevert,
+    SessionsRevertParams, SessionsSend, SessionsSendParams, SessionsStep, SessionsStepParams,
+    SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUndoParams, Topic, TranscriptEvent,
+    UndoScope,
 };
 
 use crate::diff::{self, DiffFile};
@@ -79,13 +81,19 @@ impl SessionLink {
 
 #[uniffi::export]
 impl SessionLink {
-    pub async fn send(&self, draft: Draft, choice: ModelChoice) -> Result<(), CoreError> {
+    pub async fn send(
+        &self,
+        key: String,
+        draft: Draft,
+        choice: ModelChoice,
+        delivery: SendDelivery,
+    ) -> Result<(), CoreError> {
         let params = SessionsSendParams {
             id: self.id.clone(),
-            key: None,
+            key: Some(key),
             model: choice.model,
             effort: choice.effort,
-            delivery: SendDelivery::Steer,
+            delivery,
             draft,
         };
         self.call::<SessionsSend>(params).await
@@ -114,6 +122,22 @@ impl SessionLink {
             scope,
         };
         self.call::<SessionsUndo>(params).await
+    }
+
+    pub async fn cancel_queued(&self, queued: String) -> Result<(), CoreError> {
+        let params = SessionsQueueCancelParams {
+            id: self.id.clone(),
+            queued_id: queued,
+        };
+        self.call::<SessionsQueueCancel>(params).await
+    }
+
+    pub async fn revert(&self, paths: Vec<String>) -> Result<(), CoreError> {
+        let params = SessionsRevertParams {
+            id: self.id.clone(),
+            paths,
+        };
+        self.call::<SessionsRevert>(params).await
     }
 
     pub async fn mark_read(&self) -> Result<(), CoreError> {

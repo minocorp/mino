@@ -55,7 +55,7 @@ enum Sample {
         queued: [],
         updatedAtMs: 0,
         workingSinceMs: nil,
-        latest: nil,
+        latest: .step(step: step.step),
     )
 
     static let item = InboxItem(
@@ -66,26 +66,52 @@ enum Sample {
         session: session,
     )
 
-    static let sections = [InboxSection(attention: .working, items: [item])]
+    static let asking = InboxItem(
+        host: "mac",
+        hostName: "MacBook Pro",
+        isOffline: false,
+        project: "mino",
+        session: Session(
+            id: "cache",
+            title: "Move the cache",
+            choice: choice,
+            project: "mino",
+            worktreeBranch: nil,
+            status: .question,
+            isUnread: true,
+            isArchived: false,
+            isPinned: false,
+            queued: [],
+            updatedAtMs: 0,
+            workingSinceMs: nil,
+            latest: .question(entry: 1, questions: questions),
+        ),
+    )
+
+    static let items = [asking, item]
+
+    static let queued = QueuedMessage(
+        id: "queued",
+        model: "opus",
+        effort: "high",
+        draft: Draft(text: "Commit it when you are done", attachments: []),
+    )
 
     static let ref = SessionRef(
         computer: ComputerID(rawValue: "mac"),
         session: SessionID(rawValue: "fix-login"),
     )
 
-    static let question = OpenQuestion(
-        entry: 1,
-        questions: [
-            Question(
-                text: "Where should the cache live?",
-                options: [
-                    QuestionOption(label: "SQLite", description: "One file beside the app"),
-                    QuestionOption(label: "Redis", description: "A separate server"),
-                ],
-                isMultiple: false,
-            )
-        ],
-    )
+    static let questions = [
+        Question(
+            text: "Where should the cache live?",
+            options: [
+                QuestionOption(label: "SQLite", description: "One file beside the app"),
+                QuestionOption(label: "Redis", description: "A separate server"),
+            ],
+            isMultiple: false,
+        )
+    ]
 
     static let step = StepRow(
         id: 3,

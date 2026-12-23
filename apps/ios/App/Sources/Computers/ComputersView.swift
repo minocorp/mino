@@ -7,49 +7,44 @@ struct ComputersView: View {
     @State private var adding = AddComputerModel()
 
     var body: some View {
-        List {
+        SettingsList {
             Section {
                 ForEach(home.computers) { computer in
-                    ComputerRow(computer: computer)
-                        .deleteDisabled(computer.isLocal)
-                }
-                .onDelete { offsets in
-                    for offset in offsets {
-                        home.store?.removeComputer(home.computers[offset].computerID)
+                    NavigationLink(value: Route.computer(computer.computerID)) {
+                        ComputerRow(computer: computer)
                     }
+                    .accessibilityIdentifier(AccessibilityID.computersRow)
                 }
-            } header: {
-                Text(.computersYours)
             }
             Section {
                 AddComputerButtons(model: adding)
             } header: {
                 Text(.computersAdd)
+                    .font(.mino.footnoteMedium)
             } footer: {
                 Text(.computersFootnote)
+                    .font(.mino.footnote)
             }
+            AlertsSection()
         }
         .navigationTitle(Text(.computersTitle))
+        .navigationBarTitleDisplayMode(.inline)
         .addComputerFlows(adding, store: home.store)
     }
 }
 
-struct AddComputerButtons: View {
+private struct AddComputerButtons: View {
     let model: AddComputerModel
 
     var body: some View {
         if QRScannerView.isAvailable {
-            Button {
+            Button(.computersScan, systemImage: "qrcode.viewfinder") {
                 model.isScanning = true
-            } label: {
-                Label(.computersScan, systemImage: "qrcode.viewfinder")
             }
             .accessibilityIdentifier(AccessibilityID.computersScan)
         }
-        Button {
+        Button(.computersAddress, systemImage: "keyboard") {
             model.isEnteringAddress = true
-        } label: {
-            Label(.computersAddress, systemImage: "keyboard")
         }
         .accessibilityIdentifier(AccessibilityID.computersAddress)
     }
@@ -57,70 +52,55 @@ struct AddComputerButtons: View {
 
 private struct ComputerRow: View {
     let computer: Computer
+    @ScaledMetric(relativeTo: .title3) private var iconWidth = Space.section
 
     var body: some View {
         HStack(spacing: Space.medium) {
-            Image(systemName: symbol)
-                .font(.mino.title)
-                .foregroundStyle(.mino.primary)
-                .frame(width: TouchTarget.minimum, height: TouchTarget.minimum)
-                .background(.mino.muted, in: .rect(cornerRadius: Radius.large))
-            VStack(alignment: .leading, spacing: Space.extraSmall / 2) {
+            Image(systemName: computer.symbol)
+                .font(.title3)
+                .frame(width: iconWidth)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: ReadingLine.compact) {
                 Text(verbatim: computer.shownName)
-                    .font(.mino.body)
-                ComputerStatus(computer: computer)
+                    .font(.mino.bodyMedium)
+                ComputerStatusText(computer: computer)
+                    .font(.mino.footnote)
             }
-        }
-    }
-
-    private var symbol: String {
-        Self.symbols[computer.os?.lowercased() ?? ""] ?? "desktopcomputer"
-    }
-
-    private static let symbols = [
-        "macos": "laptopcomputer",
-        "windows": "pc",
-        "linux": "server.rack",
-    ]
-}
-
-private struct ComputerStatus: View {
-    let computer: Computer
-
-    var body: some View {
-        HStack(spacing: Space.small) {
-            switch computer.state {
-            case .connected:
+            Spacer()
+            if computer.state == .connected {
                 Circle()
                     .fill(.mino.success)
                     .frame(width: Space.small, height: Space.small)
-                Text(
-                    computer.working > 0
-                        ? .computersWorking(Int(computer.working)) : .computersConnected
-                )
-            case .connecting:
-                ProgressView()
-                    .controlSize(.mini)
-                Text(.computersConnecting)
-            case .offline:
-                Circle()
-                    .strokeBorder(.mino.mutedForeground)
-                    .frame(width: Space.small, height: Space.small)
-                Text(.computersOffline(lastSeen))
-            case .notOwner:
-                Text(.computersNotOwner)
-                    .foregroundStyle(.mino.destructive)
-            case .outdated:
-                Text(.computersOutdated)
-                    .foregroundStyle(.mino.warning)
+                    .accessibilityHidden(true)
             }
         }
-        .font(.mino.footnote)
-        .foregroundStyle(.mino.mutedForeground)
     }
+}
 
-    private var lastSeen: String {
-        String(localized: Age.resource(since: Date(milliseconds: computer.seenAtMs), now: .now))
+struct ComputerStatusText: View {
+    let computer: Computer
+
+    var body: some View {
+        switch computer.state {
+        case .connected:
+            Text(
+                computer.working > 0
+                    ? .computersWorking(Int(computer.working)) : .computersConnected
+            )
+            .foregroundStyle(.mino.mutedForeground)
+        case .connecting:
+            Text(.computersConnecting)
+                .foregroundStyle(.mino.mutedForeground)
+        case .offline:
+            Text(.computersOffline(Age.sentence(since: computer.seenAt)))
+                .foregroundStyle(.mino.mutedForeground)
+        case .notOwner:
+            Text(.computersNotOwner)
+                .foregroundStyle(.mino.destructive)
+        case .outdated:
+            Text(.computersOutdated)
+                .foregroundStyle(.mino.warning)
+        }
     }
 }
 
@@ -129,4 +109,5 @@ private struct ComputerStatus: View {
         ComputersView()
     }
     .environment(HomeModel(computers: [Sample.computer]))
+    .environment(AlertsModel())
 }

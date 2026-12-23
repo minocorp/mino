@@ -5,14 +5,15 @@ use mino_client::{
 use mino_proto::{
     Action, Agent, AgentCatalog, Attachment, ChangeTotals, Checkout, Deleted, Draft, FileChange,
     FileMatch, FilesRoot, Folder, Latest, MachineSettings, Model, ModelChoice, Project, Question,
-    QuestionOption, QueuedMessage, Session, SessionStatus, SettingsChange, SlashCommand, Step,
-    StepStatus, Subfolder, TailscaleState, Terminal, UndoScope,
+    QuestionOption, QueuedMessage, SendDelivery, Session, SessionStatus, SettingsChange,
+    SlashCommand, Step, StepStatus, Subfolder, TailscaleState, Terminal, UndoScope,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Home {
     pub computers: Vec<Computer>,
     pub sections: Vec<InboxSection>,
+    pub archived: Vec<InboxItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -37,6 +38,7 @@ pub struct TranscriptUpdate {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct StartRequest {
+    pub key: String,
     pub project: Option<String>,
     pub checkout: Checkout,
     pub choice: ModelChoice,
@@ -114,6 +116,12 @@ pub struct ChangeTotals {
     pub files: u32,
     pub added: u32,
     pub removed: u32,
+}
+
+#[uniffi::remote(Enum)]
+pub enum SendDelivery {
+    Steer,
+    Queue,
 }
 
 #[uniffi::remote(Record)]

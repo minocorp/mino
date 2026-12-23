@@ -10,71 +10,79 @@ public struct DiffLineView: View {
     }
 
     public var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            LineNumber(number: line.oldNumber)
-            LineNumber(number: line.newNumber)
-            Text(verbatim: sign)
+        HStack(alignment: .firstTextBaseline, spacing: Space.small) {
+            Text(verbatim: number)
+                .monospacedDigit()
                 .foregroundStyle(.mino.mutedForeground)
-                .frame(width: Space.large)
-            Text(attributed)
+                .frame(minWidth: Space.section, alignment: .trailing)
+                .padding(.leading, Space.extraSmall)
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Text(verbatim: indent)
+                    .fixedSize()
+                Text(attributed)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.mino.code)
+        .padding(.vertical, Self.leading)
         .padding(.trailing, Space.medium)
-        .background(tint)
-    }
-
-    private var sign: String {
-        switch line.kind {
-        case .context:
-            " "
-        case .added:
-            "+"
-        case .removed:
-            "−"
+        .background(tone.opacity(Self.lineFill))
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(tone)
+                .frame(width: Self.edge)
         }
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
     }
 
-    private var tint: Color {
+    private var number: String {
+        (line.newNumber ?? line.oldNumber).map(String.init) ?? ""
+    }
+
+    private var indent: String {
+        guard let first = line.spans.first(where: { !$0.text.isBlank }) else { return "" }
+        let before = line.spans.prefix { $0.text.isBlank }.map(\.text).joined()
+        return before + first.text.prefix(while: \.isWhitespace)
+    }
+
+    private var tone: Color {
         switch line.kind {
         case .context:
             .clear
         case .added:
-            .mino.syntaxInserted.opacity(Self.lineTint)
+            .mino.success
         case .removed:
-            .mino.syntaxDeleted.opacity(Self.lineTint)
+            .mino.destructive
         }
     }
 
     private var attributed: AttributedString {
         var text = AttributedString()
-        let strong = line.kind == .added ? Color.mino.syntaxInserted : Color.mino.syntaxDeleted
+        var hidden = indent.count
         for span in line.spans {
-            var piece = AttributedString(span.text)
+            let skipped = min(hidden, span.text.count)
+            hidden -= skipped
+            var piece = AttributedString(String(span.text.dropFirst(skipped)))
             piece.foregroundColor = span.role?.color ?? .mino.foreground
             if span.isChanged {
-                piece.backgroundColor = strong.opacity(Self.changeTint)
+                piece.backgroundColor = tone.opacity(Self.changeFill)
             }
             text.append(piece)
         }
         return text
     }
 
-    private static let lineTint = 0.12
-    private static let changeTint = 0.3
+    private static let lineFill = 0.1
+    private static let changeFill = 0.22
+    private static let edge: CGFloat = 2
+    private static let leading: CGFloat = 3
 }
 
-private struct LineNumber: View {
-    let number: UInt32?
-
-    var body: some View {
-        Text(verbatim: number.map(String.init) ?? "")
-            .monospacedDigit()
-            .foregroundStyle(.mino.mutedForeground)
-            .frame(width: Self.width, alignment: .trailing)
-            .padding(.trailing, Space.extraSmall)
+extension String {
+    var isBlank: Bool {
+        allSatisfy(\.isWhitespace)
     }
-
-    private static let width = Space.section + Space.small
 }
 
 #Preview {

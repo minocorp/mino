@@ -38,20 +38,22 @@ enum StepText {
         }
     }
 
-    static func symbol(_ action: Action) -> String {
-        switch action {
+    static func activity(_ step: Step?) -> LocalizedStringResource {
+        switch step?.action {
         case .run:
-            "terminal"
+            .activityRunning
         case .read:
-            "doc.text"
+            .activityReading
         case .edit:
-            "pencil"
+            .activityEditing
         case .search:
-            "magnifyingglass"
+            .activitySearching
         case .browse:
-            "globe"
+            .activityBrowsing
         case .use:
-            "wrench.and.screwdriver"
+            .activityUsing
+        case nil:
+            .progressThinking
         }
     }
 
@@ -88,18 +90,21 @@ enum StepText {
         }
     }
 
-    static func looked(_ steps: [StepRow]) -> String {
-        let reads = Set(steps.filter { $0.step.action == .read }.map(\.step.target)).count
-        let searches = steps.count { $0.step.action == .search }
-        let summary = StepSummary(
-            edited: 0,
-            ran: 0,
-            read: UInt32(reads),
-            searched: UInt32(searches),
-            browsed: 0,
-            used: 0,
+    static func describe(_ steps: [Step]) -> String {
+        let targets = Dictionary(grouping: steps, by: \.action)
+            .mapValues { steps in steps.map(\.target) }
+        let distinct = { (action: Action) in UInt32(Set(targets[action] ?? []).count) }
+        let all = { (action: Action) in UInt32(targets[action]?.count ?? 0) }
+        return describe(
+            StepSummary(
+                edited: distinct(.edit),
+                ran: all(.run),
+                read: distinct(.read),
+                searched: all(.search),
+                browsed: all(.browse),
+                used: distinct(.use),
+            )
         )
-        return describe(summary)
     }
 }
 

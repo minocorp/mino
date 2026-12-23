@@ -1,10 +1,9 @@
 import CoreGraphics
 
 nonisolated public enum Radius {
-    public static let small: CGFloat = base * 0.6
-    public static let medium: CGFloat = base * 0.8
-    public static let large: CGFloat = base
-    public static let extraLarge: CGFloat = base * 1.4
-
-    private static let base: CGFloat = 8
+    public static let small: CGFloat = 6
+    public static let medium: CGFloat = 10
+    public static let large: CGFloat = 14
+    public static let extraLarge: CGFloat = 20
+    public static let dock: CGFloat = 26
 }

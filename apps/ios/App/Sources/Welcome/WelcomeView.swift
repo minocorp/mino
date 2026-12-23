@@ -8,14 +8,14 @@ struct WelcomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.extraLarge) {
+            VStack(alignment: .leading, spacing: Space.section) {
                 Image(.minoLogo)
                     .resizable()
                     .scaledToFit()
-                    .frame(height: Self.logoHeight)
+                    .frame(width: Self.logoWidth)
                     .foregroundStyle(.mino.foreground)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: Space.small) {
+                VStack(alignment: .leading, spacing: Space.medium) {
                     Text(.welcomeTitle)
                         .font(.mino.largeTitle)
                     Text(.welcomeBody)
@@ -31,13 +31,15 @@ struct WelcomeView: View {
             .padding(Space.extraLarge)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .safeAreaInset(edge: .bottom) {
+        .background(.mino.background)
+        .scrollEdgeEffectStyle(.soft, for: .all)
+        .safeAreaBar(edge: .bottom) {
             WelcomeActions(model: adding)
         }
         .addComputerFlows(adding, store: home.store)
     }
 
-    private static let logoHeight = Space.section + Space.small
+    private static let logoWidth: CGFloat = 64
 }
 
 private struct WelcomeStep: View {
@@ -47,7 +49,7 @@ private struct WelcomeStep: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.medium) {
             Text(number, format: .number)
-                .font(.mino.footnote.weight(.semibold))
+                .font(.mino.footnoteMedium)
                 .frame(width: Space.extraLarge, height: Space.extraLarge)
                 .background(.mino.muted, in: .circle)
             Text(text)
@@ -68,22 +70,32 @@ private struct WelcomeActions: View {
                     Text(.computersScan)
                         .frame(maxWidth: .infinity)
                 }
-                .prominentAction()
-                .controlSize(.large)
+                .buttonStyle(.minoPrimary)
                 .accessibilityIdentifier(AccessibilityID.computersScan)
+                AddressButton(title: .welcomeAddressInstead, model: model)
+                    .buttonStyle(.minoSecondary)
+            } else {
+                AddressButton(title: .computersAddress, model: model)
+                    .buttonStyle(.minoPrimary)
             }
-            Button {
-                model.isEnteringAddress = true
-            } label: {
-                Text(QRScannerView.isAvailable ? .welcomeAddressInstead : .computersAddress)
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.glass)
-            .controlSize(.large)
-            .accessibilityIdentifier(AccessibilityID.computersAddress)
         }
         .padding(.horizontal, Space.extraLarge)
         .padding(.bottom, Space.medium)
+    }
+}
+
+private struct AddressButton: View {
+    let title: LocalizedStringResource
+    let model: AddComputerModel
+
+    var body: some View {
+        Button {
+            model.isEnteringAddress = true
+        } label: {
+            Text(title)
+                .frame(maxWidth: .infinity)
+        }
+        .accessibilityIdentifier(AccessibilityID.computersAddress)
     }
 }
 

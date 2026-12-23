@@ -5,6 +5,7 @@ enum GalleryPage: String, CaseIterable, Identifiable {
     case colors
     case typography
     case shapes
+    case components
     case markdown
     case streaming
     case diff
@@ -26,6 +27,8 @@ enum GalleryPage: String, CaseIterable, Identifiable {
             "Typography"
         case .shapes:
             "Space and radius"
+        case .components:
+            "Components"
         case .markdown:
             "Markdown"
         case .streaming:
@@ -44,6 +47,8 @@ enum GalleryPage: String, CaseIterable, Identifiable {
             TypographyView()
         case .shapes:
             ShapesView()
+        case .components:
+            ComponentsView()
         case .markdown:
             MarkdownSampleView()
         case .streaming:

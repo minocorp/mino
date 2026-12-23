@@ -8,12 +8,8 @@ struct MarkdownSampleView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Space.medium) {
-                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                    MarkdownBlockView(block: block)
-                }
-            }
-            .padding(Space.large)
+            MarkdownBlocksView(blocks: blocks)
+                .padding(Space.large)
         }
         .background(.mino.background)
         .task {
