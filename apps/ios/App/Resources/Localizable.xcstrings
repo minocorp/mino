@@ -1313,13 +1313,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter the computer's Tailscale address."
+            "value": "Enter the computer's Tailscale name or address."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "컴퓨터의 Tailscale 주소를 입력하세요."
+            "value": "컴퓨터의 Tailscale 이름이나 주소를 입력하세요."
           }
         }
       }
@@ -1330,13 +1330,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "100.64.0.1"
+            "value": "mac or 100.64.0.1"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "100.64.0.1"
+            "value": "mac 또는 100.64.0.1"
           }
         }
       }
@@ -1738,13 +1738,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter a Tailscale address like 100.64.0.1."
+            "value": "Enter a Tailscale name or address, like mac or 100.64.0.1."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "100.64.0.1 같은 Tailscale 주소를 입력하세요."
+            "value": "mac이나 100.64.0.1 같은 Tailscale 이름 또는 주소를 입력하세요."
           }
         }
       }
@@ -1830,6 +1830,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "추가되지 않은 컴퓨터예요."
+          }
+        }
+      }
+    },
+    "errorUnknownName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No computer with that name was found on Tailscale. Check that Tailscale is on, or enter the computer's IP address."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale에서 그 이름의 컴퓨터를 찾지 못했어요. Tailscale이 켜져 있는지 확인하거나 컴퓨터의 IP 주소를 입력하세요."
           }
         }
       }

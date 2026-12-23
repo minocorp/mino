@@ -1,4 +1,3 @@
-use std::net::IpAddr;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -22,10 +21,10 @@ const NOT_RUNNING: u8 = 3;
 struct Cli {
     #[arg(
         long,
-        value_name = "ADDRESS",
-        help = "Talk to the daemon at this tailnet address instead of this machine"
+        value_name = "NAME_OR_ADDRESS",
+        help = "Talk to the daemon on this tailnet machine instead of this one"
     )]
-    host: Option<IpAddr>,
+    host: Option<String>,
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -88,19 +87,20 @@ async fn main() -> ExitCode {
 
 async fn run(cli: Cli) -> Result<ExitCode> {
     let paths = Paths::resolve()?;
-    let endpoint = cli.host.map_or(Endpoint::Local, Endpoint::Tailnet);
+    if cli.host.is_some() && matches!(cli.command, Some(Command::Daemon(_))) {
+        bail!("--host does not apply to daemon commands");
+    }
+    let endpoint = match &cli.host {
+        Some(host) => Endpoint::resolve(host).await?,
+        None => Endpoint::Local,
+    };
     match cli.command {
         None => attach(&paths, endpoint).await,
         Some(Command::Status) => status(&paths, endpoint).await,
         Some(Command::Stop) => stop(&paths, endpoint).await,
         Some(Command::Hosts) => hosts(&paths, endpoint).await,
         Some(Command::Tailscale(command)) => tailscale(&paths, endpoint, command).await,
-        Some(Command::Daemon(command)) => {
-            if cli.host.is_some() {
-                bail!("--host does not apply to daemon commands");
-            }
-            daemon_command(&paths, command).await
-        }
+        Some(Command::Daemon(command)) => daemon_command(&paths, command).await,
     }
 }
 

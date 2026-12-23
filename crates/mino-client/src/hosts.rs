@@ -99,8 +99,8 @@ impl Hosts {
             .map(|joined| Arc::clone(&joined.link))
     }
 
-    pub async fn add(&self, address: IpAddr) -> Result<KnownHost, Error> {
-        let endpoint = Endpoint::Tailnet(address);
+    pub async fn add(&self, name_or_address: &str) -> Result<KnownHost, Error> {
+        let endpoint = Endpoint::resolve(name_or_address).await?;
         let config = &self.inner.config;
         let (connection, _) =
             Connection::open(endpoint, &config.paths, config.client.clone()).await?;

@@ -12,7 +12,7 @@ struct AddComputerFlows: ViewModifier {
                 TextField(text: $model.address) {
                     Text(.computersAddressPlaceholder)
                 }
-                .keyboardType(.numbersAndPunctuation)
+                .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .accessibilityIdentifier(AccessibilityID.computersAddressField)
