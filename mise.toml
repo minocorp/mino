@@ -21,6 +21,11 @@ depends = ["apple:core"]
 dir = "{{config_root}}/apps/ios"
 run = "tuist generate --no-open"
 
+[tasks."ios:archive"]
+depends = ["ios:generate"]
+dir = "{{config_root}}/apps/ios"
+run = "xcodebuild -workspace Mino.xcworkspace -scheme Mino -configuration Release -destination 'generic/platform=iOS' -archivePath build/Mino.xcarchive -skipPackagePluginValidation -quiet archive CURRENT_PROJECT_VERSION=${BUILD_NUMBER:-1}"
+
 [tasks."desktop:daemon"]
 run = "cargo build --package mino --bin mino-daemon --release"
 

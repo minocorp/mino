@@ -33,7 +33,7 @@ let project = Project(
             "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
             "SWIFT_TREAT_WARNINGS_AS_ERRORS": "YES",
             "EXCLUDED_ARCHS[sdk=iphonesimulator*]": "x86_64",
-            "MARKETING_VERSION": "0.1",
+            "MARKETING_VERSION": "0.1.0",
             "CURRENT_PROJECT_VERSION": "1",
         ]
     ),
@@ -52,6 +52,7 @@ let project = Project(
                     "UILaunchScreen": [:],
                     "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"],
                     "CADisableMinimumFrameDurationOnPhone": true,
+                    "ITSAppUsesNonExemptEncryption": false,
                     "NSCameraUsageDescription":
                         "Scan the code mino shows on your computer, and take photos to send.",
                     "UIAppFonts": .array(fontNames.map { .string($0) }),
@@ -70,7 +71,14 @@ let project = Project(
                 .package(product: "TranscriptUI"),
                 .package(product: "SwiftTerm"),
             ],
-            settings: .settings(base: ["ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": ""]),
+            settings: .settings(
+                base: ["ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": ""],
+                release: [
+                    "CODE_SIGN_STYLE": "Manual",
+                    "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "Apple Distribution",
+                    "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": "ai.minocorp.mino App Store",
+                ],
+            ),
         ),
         .target(
             name: "MinoGallery",
