@@ -431,7 +431,7 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
     openLogFile: async () => "",
     openInEditor: async () => {},
     setNotificationPreferences: async () => {},
-    setViewedSession: async () => {},
+    setView: async () => {},
     updateState: async () => ({ kind: "current" }),
     onUpdate: () => () => {},
     checkForUpdates: async () => {},

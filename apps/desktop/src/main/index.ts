@@ -4,7 +4,6 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
-  Notification,
   powerMonitor,
   type Rectangle,
   screen,
@@ -19,8 +18,9 @@ import { openInEditor } from "./editors";
 import { HostManager } from "./host-manager";
 import { keepOnApp, openWebLink } from "./links";
 import { installAppMenu } from "./menu";
-import { DEFAULT_NOTIFICATIONS, describeNotification, type NotificationPreferences } from "./notifications";
+import { DEFAULT_NOTIFICATIONS, type NotificationPreferences } from "./notifications";
 import { PreviewManager } from "./preview";
+import { SessionNotifications } from "./session-notifications";
 import { WindowStreams } from "./streams";
 import { Updates } from "./updates";
 import { loadWindow, saveWindow } from "./window-bounds";
@@ -32,7 +32,8 @@ let hostManager: HostManager;
 const previewManager = new PreviewManager();
 const windows = new Set<BrowserWindow>();
 const windowStreams = new Map<number, WindowStreams>();
-const viewedSessions = new Map<number, SessionTarget | null>();
+const views = new Map<number, WindowView>();
+const notifications = new SessionNotifications(showSession);
 const updates = new Updates((state) => broadcast("mino:update", state));
 let notificationPreferences = DEFAULT_NOTIFICATIONS;
 let pendingFocus: SessionTarget | null = null;
@@ -40,6 +41,11 @@ let pendingFocus: SessionTarget | null = null;
 interface SessionTarget {
   host: string;
   sessionId: string;
+}
+
+interface WindowView {
+  session: SessionTarget | null;
+  isSidebarShown: boolean;
 }
 
 function broadcast(channel: string, payload: unknown): void {
@@ -111,7 +117,7 @@ function createMainWindow(): BrowserWindow {
   });
 
   win.on("closed", () => {
-    viewedSessions.delete(id);
+    views.delete(id);
     windowStreams.get(id)?.closeAll();
     windowStreams.delete(id);
     previewManager.closeAllForWindow(null, id);
@@ -131,10 +137,11 @@ function streamsOf(event: Electron.IpcMainInvokeEvent): WindowStreams | undefine
   return win ? windowStreams.get(win.id) : undefined;
 }
 
-function isViewing({ host, sessionId }: SessionTarget): boolean {
+function isInSight({ host, sessionId }: SessionTarget): boolean {
   const focused = BrowserWindow.getFocusedWindow();
-  const viewed = focused && viewedSessions.get(focused.id);
-  return viewed?.host === host && viewed.sessionId === sessionId;
+  const view = focused && views.get(focused.id);
+  if (!view) return false;
+  return view.isSidebarShown || (view.session?.host === host && view.session.sessionId === sessionId);
 }
 
 function showApp(): void {
@@ -222,9 +229,9 @@ function registerIpc(): void {
     pendingFocus = null;
   });
 
-  ipcMain.handle("mino:window:viewing", (event, target: SessionTarget | null) => {
+  ipcMain.handle("mino:window:viewing", (event, view: WindowView) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (win) viewedSessions.set(win.id, target);
+    if (win) views.set(win.id, view);
   });
 
   ipcMain.handle("mino:update:snapshot", () => updates.snapshot());
@@ -294,6 +301,7 @@ async function start(): Promise<void> {
 
   hostManager.onHosts((hosts) => {
     broadcast("mino:hosts", hosts);
+    notifications.dismissStale(hosts);
     if (process.platform === "darwin" && app.dock) {
       const sections = buildInbox(hosts, false);
       const needsCount = sections.find((s) => s.attention === "needs_you")?.items.length ?? 0;
@@ -304,10 +312,7 @@ async function start(): Promise<void> {
   hostManager.onNotification((event) => {
     if (!notificationPreferences[event.reason]) return;
     const target = { host: event.host, sessionId: event.session.id };
-    if (isViewing(target) || !Notification.isSupported()) return;
-    const note = new Notification(describeNotification(event));
-    note.on("click", () => showSession(target));
-    note.show();
+    if (!isInSight(target)) notifications.show(event);
   });
 
   if (process.env.MINO_MOCK !== "1") {

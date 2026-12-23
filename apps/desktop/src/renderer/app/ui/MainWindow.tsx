@@ -14,7 +14,7 @@ import { SidePanel } from "@/widgets/side-panel";
 import { Sidebar } from "@/widgets/sidebar";
 import { TopBar } from "@/widgets/top-bar";
 import { SubagentPane } from "@/widgets/transcript";
-import { useBridge, useFreshPullRequests, useSessionStream, useViewedSession } from "../model/useBridge";
+import { useBridge, useFreshPullRequests, useSessionStream, useReportedView } from "../model/useBridge";
 import { usePanelWidth } from "../model/usePanelWidth";
 import { useShortcuts } from "../model/useShortcuts";
 import { Overlays } from "./Overlays";
@@ -45,7 +45,7 @@ function useNotificationPreferences(isReady: boolean): void {
 export function MainWindow() {
   const { isReady, isFullscreen } = useBridge();
   useSessionStream(isReady);
-  useViewedSession(isReady);
+  useReportedView(isReady);
   useFreshPullRequests(isReady);
   useShortcuts();
   useAppliedTheme(isReady);

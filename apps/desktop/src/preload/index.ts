@@ -105,8 +105,10 @@ const minoApi = {
   setNotificationPreferences: (preferences: NotificationPreferences): Promise<void> =>
     ipcRenderer.invoke("mino:notifications:set", preferences),
 
-  setViewedSession: (target: { host: string; sessionId: string } | null): Promise<void> =>
-    ipcRenderer.invoke("mino:window:viewing", target),
+  setView: (view: {
+    session: { host: string; sessionId: string } | null;
+    isSidebarShown: boolean;
+  }): Promise<void> => ipcRenderer.invoke("mino:window:viewing", view),
 
   updateState: (): Promise<UpdateState> => ipcRenderer.invoke("mino:update:snapshot"),
   onUpdate: (listener: (state: UpdateState) => void): (() => void) => {
