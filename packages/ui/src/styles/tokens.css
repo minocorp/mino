@@ -157,7 +157,7 @@
   --mino-secondary: var(--secondary);
   --secondary-foreground: oklch(0.955 0.004 264);
   --mino-secondary-foreground: var(--secondary-foreground);
-  --muted: oklch(0.225 0.006 264);
+  --muted: oklch(0.275 0.008 264);
   --mino-muted: var(--muted);
   --muted-foreground: oklch(0.71 0.012 264);
   --mino-muted-foreground: var(--muted-foreground);
@@ -417,11 +417,11 @@
   --mino-secondary: var(--secondary);
   --secondary-foreground: oklch(0.955 0.004 264);
   --mino-secondary-foreground: var(--secondary-foreground);
-  --muted: oklch(0.225 0.006 264);
+  --muted: oklch(0.275 0.008 264);
   --mino-muted: var(--muted);
   --muted-foreground: oklch(0.765 0.012 264);
   --mino-muted-foreground: var(--muted-foreground);
-  --subtle-foreground: oklch(0.61 0.012 264);
+  --subtle-foreground: oklch(0.65 0.012 264);
   --mino-subtle-foreground: var(--subtle-foreground);
   --accent: oklch(0.275 0.008 264);
   --mino-accent: var(--accent);
