@@ -1,0 +1,212 @@
+.review {
+  display: grid;
+  gap: 20px;
+}
+
+.panel {
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--background);
+  box-shadow:
+    0 0 0 1px var(--input),
+    0 32px 64px -36px var(--shadow);
+  font-size: 13px;
+}
+
+.file {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 44px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+
+.path {
+  font-weight: 600;
+}
+
+.scroller {
+  overflow-x: auto;
+  padding: 8px 0;
+  container-type: inline-size;
+}
+
+.rows {
+  min-width: max-content;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 25px;
+  padding-right: 20px;
+  text-align: left;
+}
+
+.row[data-sign="+"] {
+  background: color-mix(in oklch, var(--success) 10%, transparent);
+  box-shadow: inset 2px 0 0 var(--success);
+}
+
+.row[data-sign="-"] {
+  background: color-mix(in oklch, var(--destructive) 10%, transparent);
+  box-shadow: inset 2px 0 0 var(--destructive);
+}
+
+.row[data-fresh="true"] {
+  animation: fresh 1.8s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.row:not(:disabled):hover,
+.row:focus-visible {
+  background: var(--state-selected);
+}
+
+.number {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  width: 46px;
+  padding-right: 14px;
+  color: var(--muted-foreground);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.number svg {
+  display: none;
+  box-sizing: content-box;
+  padding: 2px;
+  border-radius: 4px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.row:not(:disabled):hover .number span,
+.row:focus-visible .number span {
+  display: none;
+}
+
+.row:not(:disabled):hover .number svg,
+.row:focus-visible .number svg {
+  display: block;
+}
+
+.comment,
+.box {
+  position: sticky;
+  left: 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: min(calc(100cqw - 62px), 520px);
+  margin: 6px 16px 8px 46px;
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow:
+    0 0 0 1px var(--input),
+    0 8px 20px -12px var(--shadow);
+  font-size: 14px;
+}
+
+.comment {
+  justify-content: space-between;
+  padding: 10px 8px 10px 14px;
+}
+
+.comment > :last-child {
+  margin-right: 8px;
+}
+
+.comment button:last-child {
+  margin-right: 0;
+}
+
+.comment button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--muted-foreground);
+}
+
+.comment button:hover {
+  background: var(--state-hover);
+  color: var(--foreground);
+}
+
+.box {
+  padding: 6px;
+}
+
+.box input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.foot {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 10px 12px 10px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+
+.foot button {
+  flex: none;
+}
+
+.reply {
+  color: var(--foreground);
+}
+
+.packet {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.packet p {
+  margin: 0 0 8px 16px;
+}
+
+.packet pre {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--muted);
+  color: var(--foreground);
+  font: 12.5px / 1.6 var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@keyframes fresh {
+  from {
+    background: color-mix(in oklch, var(--signal) 45%, transparent);
+  }
+}
+
+@media (pointer: coarse) {
+  .row {
+    min-height: 32px;
+  }
+
+  .box input {
+    font-size: 16px;
+  }
+}

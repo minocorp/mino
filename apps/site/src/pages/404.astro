@@ -1,0 +1,24 @@
+---
+import Page from "@/layouts/Page.astro";
+---
+
+<Page title="Page not found | Mino" description="This page does not exist.">
+  <main class="wrap">
+    <h1>Nothing here.</h1>
+    <p class="lead">The page moved or never existed.</p>
+    <a class="button" href="/">Go to Mino</a>
+  </main>
+</Page>
+
+<style>
+  main {
+    display: grid;
+    gap: 24px;
+    place-content: center start;
+    min-height: 100svh;
+  }
+
+  .button {
+    justify-self: start;
+  }
+</style>

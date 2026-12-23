@@ -1,0 +1,441 @@
+---
+import { Icon } from "@/components/Icon";
+import { Track } from "@/hero/Track";
+import Page from "@/layouts/Page.astro";
+import { latestRelease } from "@/lib/release";
+import { CallCard } from "@/sections/CallCard";
+import { HeaderMark, LiveMark } from "@/sections/LiveMark";
+import { Network } from "@/sections/Network";
+import { Review } from "@/sections/Review";
+import { Story } from "@/sections/Story";
+
+const REPOSITORY = "https://github.com/minocorp/mino";
+const { version, downloads } = await latestRelease();
+
+const features = [
+  ["Send more while it works", "Your message is read after the current step. Or queue it for when the work is done."],
+  ["Work in a separate copy", "Start a session in its own git worktree and branch. Your folder stays as it is."],
+  ["Undo from any message", "The conversation goes back to that point, and so do the files the agent changed."],
+  ["Open a terminal", "It starts in the session’s folder and keeps running when you leave. The iPhone has one too."],
+  ["Get a second opinion", "On the iPhone, have Codex review what Claude Code changed, or the other way round."],
+  ["Look at the result", "Open your local site in a tab beside the conversation."],
+  ["Keep the computer awake", "Turn it on, and the computer won’t fall asleep while an agent is working."],
+  ["Use your own setup", "Mino starts the Claude Code and Codex you already have, with your login and your slash commands."],
+];
+---
+
+<Page
+  title="Mino: Leave your agents running"
+  description="Mino runs Claude Code and Codex on your own computers and tells you when one of them needs you. Free and open source for Mac, Windows and Linux."
+>
+  <header>
+    <div class="wrap bar">
+      <a class="home" href="#top" aria-label="Mino, back to the top"><HeaderMark client:load /></a>
+      <nav>
+        <a href={REPOSITORY}>GitHub</a>
+        <a class="button small" href="#download">Download</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <h1>Leave your agents running.</h1>
+      <div class="intro">
+        <p class="lead">
+          Mino runs Claude Code and Codex on your own computers. When one of them needs you, the dot lights up.
+        </p>
+        <a class="button" id="get" href="#download"><Icon name="download" size={18} /><span>Download</span></a>
+        <p class="fine">Free and open source. Version {version}.</p>
+      </div>
+      <div class="track">
+        <Track client:load />
+        <p class="fine hint">Every dot is an agent. <span>Grab one and throw it.</span></p>
+      </div>
+      <div class="call"><CallCard client:load /></div>
+    </section>
+
+    <Story client:load />
+
+    <section class="review wrap">
+      <div class="side">
+        <h2>Point at the line that’s wrong.</h2>
+        <p class="lead">
+          Read what changed, click a line and say what you want instead. Your comments go to the agent as one message.
+        </p>
+      </div>
+      <Review client:load />
+    </section>
+
+    <section class="network night" data-ground>
+      <div class="wrap">
+        <div class="head">
+          <h2>Mino has no server.</h2>
+          <p class="lead">
+            Your phone reaches your computers over your own Tailscale network, and only the ones where you turn on remote
+            access. Claude Code and Codex still talk to Anthropic and OpenAI, as they always do.
+          </p>
+        </div>
+        <Network client:load />
+      </div>
+    </section>
+
+    <section class="more wrap">
+      <h2>What else it does</h2>
+      <dl>
+        {
+          features.map(([name, detail]) => (
+            <div>
+              <dt>{name}</dt>
+              <dd>{detail}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </section>
+
+    <section class="download wrap" id="download">
+      <h2>Get Mino {version}</h2>
+      <ul>
+        {
+          downloads.map(({ os, name, detail, url, size }) => (
+            <li>
+              <a href={url} data-os={os}>
+                <strong>{name}</strong>
+                <span class="detail">{detail}</span>
+                <span class="size">{size}</span>
+                <Icon name="download" size={22} />
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+      <div class="notes">
+        <p>
+          <strong>Before you start.</strong> Install Claude Code or Codex on the computer and sign in. To use other devices,
+          install Tailscale on each of them.
+        </p>
+        <p>
+          <strong>Agents don’t ask for permission.</strong> Mino starts them with permission prompts off, so they can run
+          commands and change files on that computer. They stop only when they have a question.
+        </p>
+        <p>
+          <strong>The iPhone app</strong> isn’t in the App Store yet. It needs iOS 26, and you can build it from the{" "}
+          <a href={`${REPOSITORY}#development`}>source</a>.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap links">
+    <span>Made by <a href="https://minocorp.io">Mino</a></span>
+    <a href={REPOSITORY}>GitHub</a>
+    <a href={`${REPOSITORY}/releases`}>Releases</a>
+    <a href={`${REPOSITORY}/issues`}>Report a problem</a>
+    <span class="license">MIT or Apache 2.0</span>
+    </div>
+    <div class="wrap"><div class="end"><LiveMark client:visible /></div></div>
+  </footer>
+</Page>
+
+<script>
+  const header = document.querySelector("header")!;
+  const matchGround = () => {
+    const middle = header.offsetHeight / 2;
+    const under = [...document.querySelectorAll("[data-ground]")].find((ground) => {
+      const { top, bottom } = ground.getBoundingClientRect();
+      return top <= middle && bottom > middle;
+    });
+    header.classList.toggle("night", under?.classList.contains("night") ?? false);
+    header.classList.toggle("tinted", under?.hasAttribute("data-step") ?? false);
+  };
+  addEventListener("scroll", matchGround, { passive: true });
+  addEventListener("nightchange", matchGround);
+  matchGround();
+
+  const agent = navigator.userAgent;
+  const isPhone = /iPhone|iPad|Android/.test(agent) || (/Mac/.test(agent) && navigator.maxTouchPoints > 1);
+  const os = isPhone ? null : /Windows/.test(agent) ? "windows" : /Mac/.test(agent) ? "mac" : /Linux/.test(agent) ? "linux" : null;
+  const installer = document.querySelector<HTMLAnchorElement>(`[data-os="${os}"]`);
+  const button = document.querySelector<HTMLAnchorElement>("#get");
+  if (installer && button) {
+    button.href = installer.href;
+    button.lastElementChild!.textContent = `Download for ${installer.querySelector("strong")!.textContent}`;
+  }
+</script>
+
+<style>
+  header {
+    position: sticky;
+    z-index: 10;
+    top: 0;
+    background: color-mix(in oklch, var(--background) 86%, transparent);
+    color: var(--foreground);
+    backdrop-filter: blur(16px);
+    transition: background-color 700ms cubic-bezier(0.65, 0, 0.15, 1);
+  }
+
+  header.tinted {
+    background: transparent;
+    backdrop-filter: none;
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 64px;
+  }
+
+  .home {
+    width: 44px;
+    padding-block: 10px;
+  }
+
+  nav {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  nav a:not(.button),
+  footer a {
+    text-decoration: none;
+  }
+
+  nav a:not(.button):hover,
+  footer a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .hero {
+    display: grid;
+    grid-template: "title intro" auto "track call" 1fr / minmax(0, 1fr) clamp(300px, 27vw, 400px);
+    gap: clamp(96px, 13vh, 140px) clamp(32px, 4.5vw, 72px);
+    max-width: calc(var(--page) + var(--gutter) * 2);
+    min-height: calc(100svh - 64px);
+    margin-inline: auto;
+    padding: clamp(20px, 3.4vh, 44px) var(--gutter) clamp(28px, 4vh, 48px);
+  }
+
+  .hero h1 {
+    grid-area: title;
+  }
+
+  .track {
+    grid-area: track;
+    align-self: end;
+    width: min(100%, max(520px, (100svh - 500px) * 2.03));
+  }
+
+  .track .hint {
+    margin-top: 22px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hint span {
+      display: none;
+    }
+  }
+
+  .intro {
+    display: grid;
+    grid-area: intro;
+    gap: 18px;
+    align-content: end;
+    justify-items: start;
+  }
+
+  .fine {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: 14px;
+  }
+
+  .call {
+    position: relative;
+    grid-area: call;
+    align-self: center;
+    min-height: 330px;
+  }
+
+  section h2 + .lead {
+    margin-top: 0;
+  }
+
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1.62fr) minmax(300px, 1fr);
+    gap: 24px clamp(32px, 5vw, 72px);
+    align-items: end;
+    margin-bottom: clamp(36px, 5vw, 64px);
+  }
+
+  .review {
+    display: grid;
+    grid-template-columns: minmax(280px, 1fr) minmax(0, 1.62fr);
+    gap: 36px clamp(32px, 5vw, 72px);
+    align-items: center;
+    padding-block: clamp(72px, 10vw, 144px);
+  }
+
+  .side {
+    display: grid;
+    gap: 24px;
+  }
+
+  .network {
+    padding-block: clamp(72px, 10vw, 136px);
+    background: var(--background);
+    color: var(--foreground);
+  }
+
+  .network h2 {
+    font-size: clamp(46px, 8.4vw, 132px);
+    letter-spacing: -0.05em;
+  }
+
+  .network .head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .more {
+    padding-block: clamp(72px, 10vw, 136px) 0;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+    gap: 0 clamp(32px, 5vw, 72px);
+    margin: clamp(28px, 4vw, 52px) 0 0;
+  }
+
+  dl div {
+    padding-block: 22px;
+    border-top: 1px solid var(--border);
+  }
+
+  dt {
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  dd {
+    max-width: 32em;
+    margin: 4px 0 0;
+    color: var(--muted-foreground);
+  }
+
+  .download {
+    padding-block: clamp(72px, 10vw, 136px);
+  }
+
+  .download ul {
+    margin: clamp(28px, 4vw, 52px) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .download li a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto 24px;
+    gap: 4px 24px;
+    align-items: center;
+    padding: 22px 0;
+    border-top: 1px solid var(--border);
+    text-decoration: none;
+    transition: padding 200ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms;
+  }
+
+  .download li a:hover {
+    padding-inline: 20px;
+    background: var(--state-hover);
+  }
+
+  .download li strong {
+    font-size: clamp(26px, 3vw, 38px);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+
+  .detail,
+  .size {
+    color: var(--muted-foreground);
+  }
+
+  .notes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 20px clamp(28px, 4vw, 56px);
+    padding-top: 32px;
+    border-top: 1px solid var(--border);
+    font-size: 15px;
+  }
+
+  .notes p {
+    margin: 0;
+    color: var(--muted-foreground);
+  }
+
+  .notes strong {
+    color: var(--foreground);
+  }
+
+  .end {
+    height: min(calc((100vw - var(--gutter) * 2) * 0.36), calc(var(--page) * 0.36));
+    margin-top: clamp(24px, 4vw, 64px);
+    overflow: clip;
+  }
+
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 28px;
+    padding-block: 28px 40px;
+    color: var(--muted-foreground);
+    font-size: 14px;
+  }
+
+  .license {
+    margin-left: auto;
+  }
+
+  @media (max-width: 860px) {
+    .hero {
+      grid-template: "title" auto "intro" auto "track" auto "call" auto / minmax(0, 1fr);
+      gap: 28px;
+      min-height: 0;
+    }
+
+    .track {
+      width: 100%;
+      padding-top: clamp(64px, 14vw, 110px);
+    }
+
+    .head,
+    .review {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .license {
+      margin-left: 0;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .download li a {
+      grid-template-columns: minmax(0, 1fr) auto 24px;
+    }
+
+    .detail {
+      grid-row: 2;
+      grid-column: 1 / -1;
+    }
+  }
+</style>

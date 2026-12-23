@@ -1,0 +1,73 @@
+.track {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  fill: currentColor;
+}
+
+.rest {
+  opacity: 0;
+  transition: opacity 300ms;
+}
+
+.rest[data-shown="true"] {
+  opacity: 1;
+}
+
+.ball {
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ball[data-held="true"] {
+  cursor: grabbing;
+}
+
+.ball[data-mode="gone"] {
+  pointer-events: none;
+}
+
+.body {
+  transition: fill 260ms;
+}
+
+.ball[data-tone="question"] .body {
+  fill: var(--call);
+}
+
+.ball[data-tone="unread"] .body {
+  fill: var(--signal);
+}
+
+.halo {
+  fill: var(--call);
+  opacity: 0;
+}
+
+.ball[data-mode="home"][data-tone="question"] .halo {
+  animation: ring 2.4s cubic-bezier(0.2, 0, 0, 1) 500ms infinite;
+}
+
+.glyph {
+  color: var(--background);
+  transition: opacity 200ms;
+}
+
+.ball:not([data-tone="working"]) .glyph {
+  opacity: 0;
+}
+
+@keyframes ring {
+  0% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
