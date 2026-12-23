@@ -18,6 +18,8 @@ pub struct Summary {
     #[serde(flatten)]
     pub session: Session,
     pub folder: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_branch: Option<String>,
     #[serde(default)]
     pub is_renamed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

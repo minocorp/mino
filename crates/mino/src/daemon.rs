@@ -8,6 +8,7 @@ mod git;
 mod methods;
 mod ports;
 mod projects;
+mod pull_requests;
 mod sessions;
 mod settings;
 mod shell;
@@ -109,10 +110,12 @@ pub async fn run(paths: &Paths, log: Log) -> Result<()> {
 
     let supervisor = tokio::spawn(tailnet::supervise(Arc::clone(&daemon)));
     let awake = tokio::spawn(awake::keep_awake_while_working(Arc::clone(&daemon)));
+    let pull_requests = tokio::spawn(pull_requests::follow(Arc::clone(&daemon)));
     let tidying = tokio::spawn(tidy(Arc::clone(&daemon)));
     accept_until_shutdown(&listener, &daemon).await;
     supervisor.abort();
     awake.abort();
+    pull_requests.abort();
     tidying.abort();
     tailnet::stop(&daemon).await;
     daemon.terminals.close_all();
@@ -192,6 +195,7 @@ impl Daemon {
             projects: Arc::clone(&projects),
             uploads: Arc::clone(&uploads),
             log: log.clone(),
+            pull_request_check: Notify::new(),
             list: watch::Sender::default(),
         };
         let worktrees = paths.data.join("worktrees");

@@ -8,15 +8,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use tokio::sync::{Mutex, watch};
+use tokio::sync::{Mutex, Notify, watch};
 use uuid::Uuid;
 
 use mino_proto::{
-    Checkout, Deleted, Draft, SendDelivery, Session, SessionStatus, SessionsStartParams,
+    Checkout, Deleted, Draft, PullRequest, SendDelivery, Session, SessionStatus,
+    SessionsStartParams,
 };
 
 use crate::daemon::agent::Agents;
 use crate::daemon::projects::{self, Projects};
+use crate::daemon::pull_requests::Tracked;
 use crate::daemon::sessions::store::Store;
 use crate::daemon::uploads::Uploads;
 use crate::daemon::{Log, git, unix_now_ms};
@@ -42,6 +44,7 @@ pub struct Shared {
     pub projects: Arc<Projects>,
     pub uploads: Arc<Uploads>,
     pub log: Log,
+    pub pull_request_check: Notify,
     pub list: watch::Sender<Vec<Session>>,
 }
 
@@ -133,6 +136,7 @@ impl Sessions {
             choice: params.choice,
             project: params.project,
             worktree_branch: place.worktree_branch,
+            pull_request: None,
             status: SessionStatus::Idle,
             is_unread: false,
             is_archived: false,
@@ -146,6 +150,7 @@ impl Sessions {
         let summary = Summary {
             session,
             folder: place.folder,
+            last_branch: None,
             is_renamed: false,
             resume: None,
         };
@@ -225,21 +230,79 @@ impl Sessions {
         }
     }
 
+    pub fn request_pull_request_check(&self) {
+        self.shared.pull_request_check.notify_one();
+    }
+
+    pub async fn pull_request_check_requested(&self) {
+        self.shared.pull_request_check.notified().await;
+    }
+
+    pub async fn tracked(&self) -> HashMap<String, Vec<Tracked>> {
+        let mut projects: HashMap<String, Vec<Tracked>> = HashMap::new();
+        for summary in self.summaries().await {
+            let Some(project) = summary.session.project.clone() else {
+                continue;
+            };
+            if summary.session.is_archived {
+                continue;
+            }
+            let branch = branch_of(&summary).await;
+            let pull_request = summary.session.pull_request;
+            projects.entry(project).or_default().push(Tracked {
+                session: summary.session.id,
+                branch,
+                known: pull_request.map(|pull_request| pull_request.number),
+            });
+        }
+        projects
+    }
+
+    pub async fn set_pull_request(&self, id: &str, pull_request: PullRequest) {
+        let mut known = self.known.lock().await;
+        match known.get_mut(id) {
+            Some(Known::Live(session)) => {
+                let session = Arc::clone(session);
+                drop(known);
+                session.set_pull_request(pull_request).await;
+            }
+            Some(Known::Saved(summary)) => {
+                if summary.session.pull_request.as_ref() == Some(&pull_request) {
+                    return;
+                }
+                summary.session.pull_request = Some(pull_request);
+                self.shared.publish(&summary.session);
+                if let Err(err) = Store::new(&self.shared.root, id).save(summary).await {
+                    self.shared.log.line(format_args!("session {id}: {err:#}"));
+                }
+            }
+            None => {}
+        }
+    }
+
     async fn folders(&self) -> Vec<PathBuf> {
-        let mut folders = Vec::new();
+        let summaries = self.summaries().await;
+        summaries
+            .into_iter()
+            .map(|summary| summary.folder)
+            .collect()
+    }
+
+    async fn summaries(&self) -> Vec<Summary> {
+        let mut summaries = Vec::new();
         let mut live = Vec::new();
         let known = self.known.lock().await;
         for entry in known.values() {
             match entry {
-                Known::Saved(summary) => folders.push(summary.folder.clone()),
+                Known::Saved(summary) => summaries.push(Summary::clone(summary)),
                 Known::Live(session) => live.push(Arc::clone(session)),
             }
         }
         drop(known);
         for session in live {
-            folders.push(session.folder().await);
+            summaries.push(session.summary().await);
         }
-        folders
+        summaries
     }
 
     pub async fn close(&self) {
@@ -283,6 +346,15 @@ impl Sessions {
             folder,
             worktree_branch: None,
         })
+    }
+}
+
+async fn branch_of(summary: &Summary) -> Option<String> {
+    let has_own_folder = summary.session.worktree_branch.is_some();
+    if has_own_folder || summary.session.status == SessionStatus::Working {
+        git::branch(&summary.folder).await
+    } else {
+        summary.last_branch.clone()
     }
 }
 
@@ -338,8 +410,8 @@ mod tests {
     use tokio::sync::mpsc;
 
     use mino_proto::{
-        Agent, ChangeTotals, Entry, EntryBody, Latest, ModelChoice, Outcome, Question,
-        SessionsSendParams, TranscriptEvent, UndoPreview, UndoScope, UploadsAddParams,
+        Agent, ChangeTotals, Entry, EntryBody, Latest, ModelChoice, Outcome, PullRequestState,
+        Question, SessionsSendParams, TranscriptEvent, UndoPreview, UndoScope, UploadsAddParams,
     };
 
     use super::*;
@@ -445,6 +517,7 @@ mod tests {
                 projects: Arc::new(Projects::new(root.join("projects.json"), Vec::new())),
                 uploads: Arc::new(Uploads::new(root.join("uploads"))),
                 log: Log::stderr(),
+                pull_request_check: Notify::new(),
                 list: watch::Sender::default(),
             };
             Self {
@@ -473,10 +546,19 @@ mod tests {
         }
 
         async fn start_worktree(&mut self, project: &str, text: &str) -> (Session, FakeAgent) {
+            self.start_in(project, Checkout::Worktree, text).await
+        }
+
+        async fn start_in(
+            &mut self,
+            project: &str,
+            checkout: Checkout,
+            text: &str,
+        ) -> (Session, FakeAgent) {
             let params = SessionsStartParams {
                 key: None,
                 project: Some(project.into()),
-                checkout: Checkout::Worktree,
+                checkout,
                 choice: ModelChoice {
                     agent: Agent::Claude,
                     model: "opus".into(),
@@ -946,6 +1028,78 @@ mod tests {
 
         session.unarchive().await;
         assert!(!session.session().await.is_archived);
+    }
+
+    fn pull_request(number: u32, state: PullRequestState) -> PullRequest {
+        PullRequest {
+            number,
+            url: format!("https://github.com/shop/web/pull/{number}"),
+            state,
+        }
+    }
+
+    #[tokio::test]
+    async fn pull_requests_are_kept_across_restarts() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, _agent, _) = project_session(&mut harness).await;
+        let open = pull_request(7, PullRequestState::Open);
+        harness.sessions.set_pull_request(&started.id, open).await;
+
+        let reopened = Harness::new(harness.root.clone()).await;
+        let tracked = reopened.sessions.tracked().await;
+        assert_eq!(tracked[&started.project.clone().unwrap()][0].known, Some(7));
+        let merged = pull_request(7, PullRequestState::Merged);
+        reopened
+            .sessions
+            .set_pull_request(&started.id, merged.clone())
+            .await;
+
+        let again = Harness::new(harness.root.clone()).await;
+        let session = again.until(&started.id, is_idle).await;
+        assert_eq!(session.pull_request, Some(merged));
+        assert_eq!(
+            session.updated_at_ms,
+            harness.until(&started.id, is_idle).await.updated_at_ms
+        );
+    }
+
+    #[tokio::test]
+    async fn worktree_sessions_follow_the_branch_checked_out_now() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, _agent, folder) = project_session(&mut harness).await;
+        let project = started.project.unwrap();
+        let branch = harness.sessions.tracked().await[&project][0].branch.clone();
+        assert_eq!(branch, started.worktree_branch);
+
+        git::tests::create_branch(&folder, "feature/total").await;
+        let branch = harness.sessions.tracked().await[&project][0].branch.clone();
+        assert_eq!(branch.as_deref(), Some("feature/total"));
+    }
+
+    #[tokio::test]
+    async fn sessions_in_a_shared_folder_follow_the_branch_they_worked_on() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let repository = git::tests::repository().await;
+        let projects = Arc::clone(&harness.sessions.shared.projects);
+        let project = projects.add(&repository.display().to_string()).await;
+        let project = project.unwrap().id;
+        git::tests::create_branch(&repository, "fix/total").await;
+        let (started, agent) = harness.start_in(&project, Checkout::Current, "Fix").await;
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+
+        git::tests::create_branch(&repository, "someone/else").await;
+        let branch = harness.sessions.tracked().await[&project][0].branch.clone();
+        assert_eq!(branch.as_deref(), Some("fix/total"));
+    }
+
+    #[tokio::test]
+    async fn archived_sessions_are_not_tracked() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, _agent, _) = project_session(&mut harness).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        session.archive().await;
+        assert!(harness.sessions.tracked().await.is_empty());
     }
 
     #[tokio::test]

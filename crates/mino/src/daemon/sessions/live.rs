@@ -9,12 +9,13 @@ use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use mino_proto::{
-    Draft, FileChange, FileDiff, History, Latest, Outcome, QueuedMessage, SendDelivery, Session,
-    SessionStatus, SessionsSendParams, TranscriptEvent, UndoPreview, UndoScope,
+    Draft, FileChange, FileDiff, History, Latest, Outcome, PullRequest, QueuedMessage,
+    SendDelivery, Session, SessionStatus, SessionsSendParams, TranscriptEvent, UndoPreview,
+    UndoScope,
 };
 
 use crate::daemon::agent::{self, AttachedFile, Input, Launch, Message, Output};
-use crate::daemon::git::{Restore, Snapshots};
+use crate::daemon::git::{self, Restore, Snapshots};
 use crate::daemon::sessions::Shared;
 use crate::daemon::sessions::conversation::{Conversation, Ended, Reading};
 use crate::daemon::sessions::store::{Store, Summary};
@@ -111,6 +112,10 @@ impl LiveSession {
 
     pub async fn session(&self) -> Session {
         self.state.lock().await.summary.session.clone()
+    }
+
+    pub async fn summary(&self) -> Summary {
+        self.state.lock().await.summary.clone()
     }
 
     pub async fn send_once(self: &Arc<Self>, params: SessionsSendParams) -> Result<()> {
@@ -273,6 +278,12 @@ impl LiveSession {
     pub async fn unpin(&self) {
         let mut state = self.state.lock().await;
         state.summary.session.is_pinned = false;
+        self.publish(&mut state).await;
+    }
+
+    pub async fn set_pull_request(&self, pull_request: PullRequest) {
+        let mut state = self.state.lock().await;
+        state.summary.session.pull_request = Some(pull_request);
         self.publish(&mut state).await;
     }
 
@@ -501,6 +512,10 @@ impl LiveSession {
         if state.process.is_some() && state.conversation.has_unread() {
             self.begin_turn(state).await;
         }
+        if state.summary.session.project.is_some() {
+            state.summary.last_branch = git::branch(&state.summary.folder).await;
+        }
+        self.shared.pull_request_check.notify_one();
         self.shared.projects.refresh().await;
     }
 

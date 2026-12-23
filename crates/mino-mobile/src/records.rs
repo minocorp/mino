@@ -4,9 +4,10 @@ use mino_client::{
 };
 use mino_proto::{
     Action, Agent, AgentCatalog, Attachment, ChangeTotals, Checkout, Deleted, Draft, FileChange,
-    FileMatch, FilesRoot, Folder, Latest, MachineSettings, Model, ModelChoice, Project, Question,
-    QuestionOption, QueuedMessage, SendDelivery, Session, SessionStatus, SettingsChange,
-    SlashCommand, Step, StepStatus, Subfolder, TailscaleState, Terminal, UndoScope,
+    FileMatch, FilesRoot, Folder, Latest, MachineSettings, Model, ModelChoice, Project,
+    PullRequest, PullRequestState, Question, QuestionOption, QueuedMessage, SendDelivery, Session,
+    SessionStatus, SettingsChange, SlashCommand, Step, StepStatus, Subfolder, TailscaleState,
+    Terminal, UndoScope,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -83,6 +84,7 @@ pub struct Session {
     pub choice: ModelChoice,
     pub project: Option<String>,
     pub worktree_branch: Option<String>,
+    pub pull_request: Option<PullRequest>,
     pub status: SessionStatus,
     pub is_unread: bool,
     pub is_archived: bool,
@@ -91,6 +93,21 @@ pub struct Session {
     pub updated_at_ms: u64,
     pub working_since_ms: Option<u64>,
     pub latest: Option<Latest>,
+}
+
+#[uniffi::remote(Record)]
+pub struct PullRequest {
+    pub number: u32,
+    pub url: String,
+    pub state: PullRequestState,
+}
+
+#[uniffi::remote(Enum)]
+pub enum PullRequestState {
+    Draft,
+    Open,
+    Merged,
+    Closed,
 }
 
 #[uniffi::remote(Enum)]
