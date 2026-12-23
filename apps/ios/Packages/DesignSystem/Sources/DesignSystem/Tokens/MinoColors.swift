@@ -5,14 +5,19 @@ public enum MinoColorToken: String, CaseIterable, Sendable {
     case foreground
     case card
     case cardForeground
+    case raised
     case popover
     case popoverForeground
     case primary
     case primaryForeground
+    case signal
+    case signalFill
+    case signalForeground
     case secondary
     case secondaryForeground
     case muted
     case mutedForeground
+    case subtleForeground
     case accent
     case accentForeground
     case destructive
@@ -26,6 +31,13 @@ public enum MinoColorToken: String, CaseIterable, Sendable {
     case border
     case input
     case ring
+    case stateHover
+    case stateSelected
+    case stateActive
+    case segment
+    case scrim
+    case shadow
+    case highlight
     case chart1
     case chart2
     case chart3
@@ -59,14 +71,19 @@ public struct MinoColors: Sendable {
     public var foreground: Color { MinoColorToken.foreground.color }
     public var card: Color { MinoColorToken.card.color }
     public var cardForeground: Color { MinoColorToken.cardForeground.color }
+    public var raised: Color { MinoColorToken.raised.color }
     public var popover: Color { MinoColorToken.popover.color }
     public var popoverForeground: Color { MinoColorToken.popoverForeground.color }
     public var primary: Color { MinoColorToken.primary.color }
     public var primaryForeground: Color { MinoColorToken.primaryForeground.color }
+    public var signal: Color { MinoColorToken.signal.color }
+    public var signalFill: Color { MinoColorToken.signalFill.color }
+    public var signalForeground: Color { MinoColorToken.signalForeground.color }
     public var secondary: Color { MinoColorToken.secondary.color }
     public var secondaryForeground: Color { MinoColorToken.secondaryForeground.color }
     public var muted: Color { MinoColorToken.muted.color }
     public var mutedForeground: Color { MinoColorToken.mutedForeground.color }
+    public var subtleForeground: Color { MinoColorToken.subtleForeground.color }
     public var accent: Color { MinoColorToken.accent.color }
     public var accentForeground: Color { MinoColorToken.accentForeground.color }
     public var destructive: Color { MinoColorToken.destructive.color }
@@ -80,6 +97,13 @@ public struct MinoColors: Sendable {
     public var border: Color { MinoColorToken.border.color }
     public var input: Color { MinoColorToken.input.color }
     public var ring: Color { MinoColorToken.ring.color }
+    public var stateHover: Color { MinoColorToken.stateHover.color }
+    public var stateSelected: Color { MinoColorToken.stateSelected.color }
+    public var stateActive: Color { MinoColorToken.stateActive.color }
+    public var segment: Color { MinoColorToken.segment.color }
+    public var scrim: Color { MinoColorToken.scrim.color }
+    public var shadow: Color { MinoColorToken.shadow.color }
+    public var highlight: Color { MinoColorToken.highlight.color }
     public var chart1: Color { MinoColorToken.chart1.color }
     public var chart2: Color { MinoColorToken.chart2.color }
     public var chart3: Color { MinoColorToken.chart3.color }
