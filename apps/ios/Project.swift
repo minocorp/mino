@@ -10,6 +10,10 @@ let project = Project(
         .local(path: "Packages/DesignSystem"),
         .local(path: "Packages/MinoCore"),
         .local(path: "Packages/TranscriptUI"),
+        .remote(
+            url: "https://github.com/migueldeicaza/SwiftTerm",
+            requirement: .exact("1.99.6"),
+        ),
     ],
     settings: .settings(
         base: [
@@ -54,6 +58,7 @@ let project = Project(
                 .package(product: "DesignSystem"),
                 .package(product: "MinoCore"),
                 .package(product: "TranscriptUI"),
+                .package(product: "SwiftTerm"),
             ],
             settings: .settings(base: ["ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": ""]),
         ),
