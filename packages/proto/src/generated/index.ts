@@ -137,6 +137,10 @@ export type SessionsRenameParams = { id: string, title: string, };
 
 export type SessionsUndoParams = { id: string, turn: number, scope: UndoScope, };
 
+export type SessionsUndoPreviewParams = { id: string, turn: number, };
+
+export type UndoPreview = { restored: Array<string>, kept: Array<string>, };
+
 export type UndoScope = "messages" | "everything";
 
 export type SessionsStepParams = { id: string, entry: number, };
@@ -203,6 +207,7 @@ export interface MethodMap {
   "sessions/answer": { params: SessionsAnswerParams; output: null };
   "sessions/stop": { params: SessionParams; output: Draft };
   "sessions/undo": { params: SessionsUndoParams; output: Draft };
+  "sessions/undo/preview": { params: SessionsUndoPreviewParams; output: UndoPreview };
   "sessions/read": { params: SessionParams; output: null };
   "sessions/unread": { params: SessionsUnreadParams; output: null };
   "sessions/archive": { params: SessionsArchiveParams; output: null };

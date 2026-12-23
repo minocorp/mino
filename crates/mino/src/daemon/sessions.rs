@@ -339,7 +339,7 @@ mod tests {
 
     use mino_proto::{
         Agent, ChangeTotals, Entry, EntryBody, Latest, ModelChoice, Outcome, Question,
-        SessionsSendParams, TranscriptEvent, UndoScope, UploadsAddParams,
+        SessionsSendParams, TranscriptEvent, UndoPreview, UndoScope, UploadsAddParams,
     };
 
     use super::*;
@@ -979,6 +979,97 @@ mod tests {
         agent.finish().await;
         assert_eq!(agent.message().await.1, "Second edited");
         assert_eq!(session.session().await.queued, Vec::new());
+    }
+
+    async fn agent_turn(
+        harness: &mut Harness,
+        id: &str,
+        agent: &mut FakeAgent,
+        work: impl FnOnce(&Path),
+    ) {
+        let session = harness.sessions.get(id).await.unwrap();
+        send(&session, "Next").await;
+        agent.message().await;
+        work(&session.folder().await);
+        agent.finish().await;
+        harness.until(id, is_idle).await;
+    }
+
+    async fn project_session(harness: &mut Harness) -> (Session, FakeAgent, PathBuf) {
+        let repository = git::tests::repository().await;
+        let projects = Arc::clone(&harness.sessions.shared.projects);
+        let project = projects.add(&repository.display().to_string()).await;
+        let (started, agent) = harness.start_worktree(&project.unwrap().id, "Undo").await;
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        let folder = session.folder().await;
+        (started, agent, folder)
+    }
+
+    fn read(folder: &Path, name: &str) -> String {
+        std::fs::read_to_string(folder.join(name)).unwrap()
+    }
+
+    #[tokio::test]
+    async fn undo_keeps_files_someone_edited_after_the_agent() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent, folder) = project_session(&mut harness).await;
+        agent_turn(&mut harness, &started.id, &mut agent, |folder| {
+            std::fs::write(folder.join("a.txt"), "agent\n").unwrap();
+            std::fs::write(folder.join("mine.txt"), "agent\n").unwrap();
+            std::fs::write(folder.join("new.txt"), "agent\n").unwrap();
+        })
+        .await;
+        std::fs::write(folder.join("mine.txt"), "agent\nand me\n").unwrap();
+        std::fs::write(folder.join("other.txt"), "me\n").unwrap();
+
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        let preview = session.preview_undo(2).await.unwrap();
+        assert_eq!(preview.restored, ["a.txt", "new.txt"]);
+        assert_eq!(preview.kept, ["mine.txt"]);
+
+        session.undo(2, UndoScope::Everything).await.unwrap();
+        assert_eq!(read(&folder, "a.txt"), "one\ntwo\n");
+        assert_eq!(read(&folder, "mine.txt"), "agent\nand me\n");
+        assert_eq!(read(&folder, "other.txt"), "me\n");
+        assert!(!folder.join("new.txt").exists());
+    }
+
+    #[tokio::test]
+    async fn undo_keeps_files_someone_edited_between_two_turns() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent, folder) = project_session(&mut harness).await;
+        agent_turn(&mut harness, &started.id, &mut agent, |folder| {
+            std::fs::write(folder.join("a.txt"), "agent\n").unwrap();
+        })
+        .await;
+        std::fs::write(folder.join("a.txt"), "agent\nme\n").unwrap();
+        agent_turn(&mut harness, &started.id, &mut agent, |folder| {
+            std::fs::write(folder.join("a.txt"), "agent\nme\nagent\n").unwrap();
+        })
+        .await;
+
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        assert_eq!(session.preview_undo(2).await.unwrap().kept, ["a.txt"]);
+        assert_eq!(session.preview_undo(3).await.unwrap().restored, ["a.txt"]);
+
+        session.undo(3, UndoScope::Everything).await.unwrap();
+        assert_eq!(read(&folder, "a.txt"), "agent\nme\n");
+    }
+
+    #[tokio::test]
+    async fn undo_leaves_out_files_that_are_already_back() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent, folder) = project_session(&mut harness).await;
+        agent_turn(&mut harness, &started.id, &mut agent, |folder| {
+            std::fs::write(folder.join("a.txt"), "agent\n").unwrap();
+        })
+        .await;
+        std::fs::write(folder.join("a.txt"), "one\ntwo\n").unwrap();
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        let preview = session.preview_undo(2).await.unwrap();
+        assert_eq!(preview, UndoPreview::default());
     }
 
     #[tokio::test]

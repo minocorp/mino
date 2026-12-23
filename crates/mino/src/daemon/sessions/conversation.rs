@@ -88,6 +88,13 @@ pub struct Ended {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+pub struct Gap {
+    pub from: String,
+    pub to: Option<String>,
+    pub touched: HashSet<String>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub struct Undone {
     pub draft: Draft,
     pub last_kept: Option<String>,
@@ -385,6 +392,30 @@ impl Conversation {
                 (!paths.is_empty()).then_some(Restore { tree, paths })
             })
             .collect()
+    }
+
+    pub fn gaps(&self, turn: u64) -> Vec<Gap> {
+        let mut gaps = Vec::new();
+        let mut touched = HashSet::new();
+        let mut last_after: Option<&String> = None;
+        for record in self.turns.iter().filter(|record| record.turn.id >= turn) {
+            if let Some((from, to)) = last_after.zip(record.before.as_ref()) {
+                gaps.push(Gap {
+                    from: from.clone(),
+                    to: Some(to.clone()),
+                    touched: touched.clone(),
+                });
+            }
+            let paths = record.turn.changes.iter().map(|change| change.path.clone());
+            touched.extend(paths);
+            last_after = record.after.as_ref().or(last_after);
+        }
+        gaps.extend(last_after.map(|from| Gap {
+            from: from.clone(),
+            to: None,
+            touched,
+        }));
+        gaps
     }
 
     pub fn undo(&mut self, turn: u64) -> Option<Undone> {
