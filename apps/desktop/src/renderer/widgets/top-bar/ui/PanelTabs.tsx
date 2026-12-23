@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { Diff, Globe, type LucideIcon, Maximize2, Minimize2, PanelRight, Plus, Terminal, X } from "lucide-react";
+import { Diff, Files, Globe, type LucideIcon, Maximize2, Minimize2, PanelRight, Plus, Terminal, X } from "lucide-react";
 import type { InboxItem } from "@mino/client";
 import type { PanelTab } from "@mino/state";
 
@@ -11,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@mino/ui/components/dropdown-menu";
-import { keyOf } from "@/entities/session";
+import { canViewFiles, keyOf } from "@/entities/session";
 import { closeTab, openPreview, openTerminal } from "@/features/panel-tabs";
 import { SHORTCUTS } from "@/shared/config/shortcuts";
 import { runCommand } from "@/shared/model/commands";
@@ -19,7 +19,12 @@ import { setMenuOverPanel } from "@/shared/model/overlay";
 import { minoStore, useMino } from "@/shared/model/store";
 import { IconButton } from "@/shared/ui/IconButton";
 
-const TAB_ICONS: Record<PanelTab["kind"], LucideIcon> = { review: Diff, terminal: Terminal, preview: Globe };
+const TAB_ICONS: Record<PanelTab["kind"], LucideIcon> = {
+  review: Diff,
+  files: Files,
+  terminal: Terminal,
+  preview: Globe,
+};
 
 export function PanelTabs({ item, width }: { item: InboxItem; width: number | null }) {
   const tabs = useMino((s) => s.panelTabs);
@@ -80,6 +85,14 @@ function AddTabMenu({ item, hasReviewTab }: { item: InboxItem; hasReviewTab: boo
           <DropdownMenuItem disabled={hasReviewTab} onClick={() => minoStore.getState().focusDiffFile(null, null)}>
             <Diff />
             Changes
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            data-testid="menu-add-files"
+            disabled={!canViewFiles(item)}
+            onClick={() => minoStore.getState().openFilesTab()}
+          >
+            <Files />
+            Files
           </DropdownMenuItem>
           <DropdownMenuItem
             data-testid="menu-add-terminal"

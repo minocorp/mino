@@ -2,8 +2,8 @@ import { cn } from "cn";
 import { Check, ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { RichText } from "@/entities/session";
 import { IconButton } from "@/shared/ui/IconButton";
-import { RichText } from "@/shared/ui/RichText";
 import type { QuestionFlow } from "../model/useQuestionFlow";
 
 export function QuestionDock({ flow, onPick }: { flow: QuestionFlow; onPick: (label: string) => void }) {

@@ -1,8 +1,12 @@
 import { cn } from "cn";
+import { FileText } from "lucide-react";
+import type { ReactNode } from "react";
 import type { StepGroup, StepRow } from "@mino/client";
 import type { Step } from "@mino/proto";
 
 import { Spinner } from "@mino/ui/components/spinner";
+import { FileLink, openFileReference, useCanViewFiles } from "@/entities/session";
+import { IconButton } from "@/shared/ui/IconButton";
 import { LineCounts } from "@/shared/ui/LineCounts";
 import { describeSteps, stepTarget, stepVerb } from "../lib/stepText";
 import { useTranscript } from "../model/TranscriptContext";
@@ -50,20 +54,31 @@ function StepList({ groups }: { groups: StepGroup[] }) {
 function LookedSteps({ id, steps }: { id: number; steps: StepRow[] }) {
   const { openKeys, toggle } = useTranscript();
   const key = `looked-${id}`;
-  const lines = steps.map(({ step }) => (step.action === "search" ? `Searched ${step.target}` : step.target));
   return (
     <Disclosure
       label={describeSteps(steps.map(({ step }) => step))}
       isOpen={openKeys.has(key)}
       onToggle={() => toggle(key)}
     >
-      <DetailLines lines={lines} />
+      <Details>
+        {steps.map(({ id, step }) => (
+          <div key={id} className="min-h-5 text-muted-foreground">
+            <LookedStep step={step} />
+          </div>
+        ))}
+      </Details>
     </Disclosure>
   );
 }
 
+function LookedStep({ step: { action, target } }: { step: Step }) {
+  if (action === "read") return <FileLink reference={target}>{target}</FileLink>;
+  return action === "search" ? `Searched ${target}` : target;
+}
+
 function SingleStep({ id, step }: StepRow) {
   const { openKeys, stepDetails, toggle, loadStepDetail } = useTranscript();
+  const canViewFiles = useCanViewFiles();
   if (step.action === "browse" || step.action === "use") return <StepLabel step={step} />;
 
   const key = `step-${id}`;
@@ -75,8 +90,14 @@ function SingleStep({ id, step }: StepRow) {
     if (!isOpen) void loadStepDetail(id);
   };
 
+  const viewButton = canViewFiles && (step.action === "read" || step.action === "edit") && (
+    <IconButton label="View File" size="icon-xs" className="size-5" onClick={() => void openFileReference(step.target)}>
+      <FileText />
+    </IconButton>
+  );
+
   return (
-    <Disclosure label={<StepLabel step={step} />} isOpen={isOpen} onToggle={handleToggle}>
+    <Disclosure label={<StepLabel step={step} />} isOpen={isOpen} onToggle={handleToggle} action={viewButton}>
       {detail === undefined ? (
         <Spinner className="mt-2 text-muted-foreground" />
       ) : (
@@ -100,14 +121,22 @@ function StepLabel({ step }: { step: Step }) {
   );
 }
 
-function DetailLines({ lines }: { lines: string[] }) {
+function Details({ children }: { children: ReactNode }) {
   return (
     <div className="surface mt-2 max-h-80 overflow-auto px-3.5 py-2.5 font-mono text-xs/5 whitespace-pre select-text">
+      {children}
+    </div>
+  );
+}
+
+function DetailLines({ lines }: { lines: string[] }) {
+  return (
+    <Details>
       {lines.map((line, index) => (
         <div key={index} className={cn("min-h-5 text-muted-foreground", LINE_TONES[line[0]])}>
           {line}
         </div>
       ))}
-    </div>
+    </Details>
   );
 }

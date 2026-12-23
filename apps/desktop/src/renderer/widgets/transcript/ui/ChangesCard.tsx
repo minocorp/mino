@@ -4,6 +4,7 @@ import type { FileChange } from "@mino/proto";
 import { Button } from "@mino/ui/components/button";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@mino/ui/components/context-menu";
 import { DropdownMenuItem } from "@mino/ui/components/dropdown-menu";
+import { useCanViewFiles, viewFile } from "@/entities/session";
 import { copyText } from "@/shared/lib/clipboard";
 import { formatCount } from "@/shared/lib/format";
 import { minoStore, useMino } from "@/shared/model/store";
@@ -55,10 +56,12 @@ export function ChangesCard({ changes, turnId }: { changes: FileChange[]; turnId
 }
 
 function ChangedFile({ change, turnId }: { change: FileChange; turnId: number }) {
+  const canView = useCanViewFiles();
   const review = () => minoStore.getState().focusDiffFile(change.path, turnId);
   const items = (
     <>
       <DropdownMenuItem onClick={review}>Review</DropdownMenuItem>
+      {canView && <DropdownMenuItem onClick={() => viewFile(change.path)}>View File</DropdownMenuItem>}
       <DropdownMenuItem onClick={() => copyText(change.path)}>Copy Path</DropdownMenuItem>
     </>
   );

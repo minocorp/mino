@@ -3,7 +3,7 @@ import { sessionKey } from "@mino/state";
 
 import { giveBackDraft } from "@/entities/draft";
 import { rpc } from "@/shared/api/bridge";
-import { errorMessage } from "@/shared/lib/errors";
+import { isUnknownMethod } from "@/shared/lib/errors";
 import { showError, showToast } from "@/shared/lib/toast";
 import { openOverlay } from "@/shared/model/overlay";
 import { minoStore } from "@/shared/model/store";
@@ -13,7 +13,7 @@ export async function askToUndoEverything(session: { host: string; id: string },
     const preview = await rpc(session.host, "sessions/undo/preview", { id: session.id, turn });
     openOverlay({ kind: "undoTurn", request: { session, turn, preview } });
   } catch (error) {
-    if (!errorMessage(error).includes("unknown method")) return showError(error);
+    if (!isUnknownMethod(error)) return showError(error);
     showToast({
       title: "This computer runs an older Mino",
       detail: "Update Mino there to undo file changes.",

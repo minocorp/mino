@@ -61,6 +61,28 @@ test("reviews real changes from a session", async () => {
   await expect(page.getByTestId("review-panel")).toContainText("value_1_0");
 });
 
+test("opens the line a reply points at and follows edits to the file", async () => {
+  await startSession("write 3 files");
+  await expect(conversation()).toContainText("3 files changed");
+  await write("see [the value](file-2.ts:30)");
+  await page.keyboard.press("Enter");
+  await conversation().locator("a[data-file]").last().click();
+  const viewer = page.getByTestId("file-viewer");
+  await expect(viewer.getByText("export const value_2_29 = 29;")).toBeInViewport();
+
+  appendFileSync(path.join(repository, "src", "file-2.ts"), "// mine\n");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await viewer.getByText("export const value_2_29 = 29;").hover();
+  await page.mouse.wheel(0, 2000);
+  await expect(viewer).toContainText("// mine");
+});
+
+test("says why a file outside the project is not shown", async () => {
+  await startSession("see [the hosts](/etc/hosts)");
+  await conversation().locator("a[data-file]").last().click();
+  await expect(page.getByTestId("file-viewer")).toContainText("This file is outside the project");
+});
+
 test("answers a question and continues", async () => {
   await startSession("ask");
   await page.getByTestId("question-dock").getByText("SQLite").click();

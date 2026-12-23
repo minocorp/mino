@@ -4,21 +4,14 @@ import type { InboxItem } from "@mino/client";
 
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@mino/ui/components/context-menu";
 import { DropdownMenuItem } from "@mino/ui/components/dropdown-menu";
-import { bridgeSync } from "@/shared/api/bridge";
+import { canOpenInEditor, canViewFiles, openInEditor, viewFile } from "@/entities/session";
 import { EDITOR_NAMES } from "@/shared/config/editors";
 import { copyText } from "@/shared/lib/clipboard";
 import type { ParsedFileDiff } from "@/shared/lib/render/types";
-import { showError } from "@/shared/lib/toast";
-import { minoStore, useMino } from "@/shared/model/store";
+import { useMino } from "@/shared/model/store";
 import { FilePath } from "@/shared/ui/FilePath";
 import { IconButton } from "@/shared/ui/IconButton";
 import { LineCounts } from "@/shared/ui/LineCounts";
-
-function localPathOf({ host, session }: InboxItem, path: string): string | null {
-  const knownHost = minoStore.getState().hosts.find((candidate) => candidate.id === host);
-  const project = knownHost?.projects.find((candidate) => candidate.id === session.project);
-  return knownHost?.isLocal && project && !session.worktree_branch ? `${project.path}/${path}` : null;
-}
 
 export function DiffFileHeader({
   item,
@@ -32,12 +25,12 @@ export function DiffFileHeader({
   onToggle: () => void;
 }) {
   const editor = useMino((s) => s.externalEditor);
-  const localPath = localPathOf(item, file.path);
   const openLabel = `Open in ${EDITOR_NAMES[editor]}`;
-  const open = localPath ? () => void bridgeSync().openInEditor(editor, localPath).catch(showError) : undefined;
+  const open = canOpenInEditor(item) ? () => void openInEditor(item, file.path) : undefined;
 
   const items = (
     <>
+      {canViewFiles(item) && <DropdownMenuItem onClick={() => viewFile(file.path)}>View File</DropdownMenuItem>}
       <DropdownMenuItem onClick={() => copyText(file.path)}>Copy Path</DropdownMenuItem>
       {open && <DropdownMenuItem onClick={open}>{openLabel}</DropdownMenuItem>}
     </>

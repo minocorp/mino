@@ -27,3 +27,14 @@ export function getActiveItem(): InboxItem | null {
 export function useActiveItem(): InboxItem | null {
   return useMino(selectActiveItem);
 }
+
+export function canViewFiles({ session, isOffline }: InboxItem): boolean {
+  return Boolean(session.project) && !isOffline;
+}
+
+export function useCanViewFiles(): boolean {
+  return useMino((state) => {
+    const item = selectActiveItem(state);
+    return item !== null && canViewFiles(item);
+  });
+}

@@ -6,7 +6,7 @@ import { IconButton } from "./IconButton";
 
 const CONFIRMATION_MS = 2000;
 
-export function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [isCopied, setIsCopied] = useState(false);
 
   useEffect(() => {
@@ -21,7 +21,7 @@ export function CopyButton({ text }: { text: string }) {
   };
 
   return (
-    <IconButton size="icon-xs" label={isCopied ? "Copied" : "Copy"} onClick={copy}>
+    <IconButton size="icon-xs" label={isCopied ? "Copied" : label} onClick={copy}>
       {isCopied ? <Check className="text-success" /> : <Copy />}
     </IconButton>
   );

@@ -2,7 +2,7 @@ import type { Highlighter } from "shiki";
 import type { FileDiff } from "@mino/proto";
 
 import { ensureLang, getHighlighter, HIGHLIGHT_THEME, langFromPath } from "./highlighter";
-import type { DiffSpan, ParsedDiffLine, ParsedFileDiff, SplitDiffRow } from "./types";
+import type { CodeSpan, ParsedDiffLine, ParsedFileDiff, SplitDiffRow } from "./types";
 import { markWordChanges } from "./wordDiff";
 
 export async function parseFileDiffs(files: FileDiff[]): Promise<ParsedFileDiff[]> {
@@ -91,7 +91,7 @@ function parseUnified(patch: string, hl: Highlighter, lang: string): ParsedDiffL
   return lines;
 }
 
-function highlightLine(hl: Highlighter, lang: string, text: string): DiffSpan[] {
+function highlightLine(hl: Highlighter, lang: string, text: string): CodeSpan[] {
   if (!text || lang === "text") return [{ text }];
   try {
     const tokens = hl.codeToTokensBase(text, { lang: lang as never, theme: HIGHLIGHT_THEME as never })[0] ?? [];

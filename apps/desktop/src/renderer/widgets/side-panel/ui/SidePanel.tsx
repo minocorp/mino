@@ -8,6 +8,7 @@ import { PreviewPane } from "@/features/preview";
 import { ReviewPanel } from "@/features/review";
 import { TerminalPane } from "@/features/terminal";
 import { minoStore, useMino } from "@/shared/model/store";
+import { FilesPanel } from "./FilesPanel";
 
 export function SidePanel({ item, width }: { item: InboxItem; width: number | null }) {
   const tabs = useMino((s) => s.panelTabs);
@@ -35,6 +36,8 @@ function PanelContent({ tab, item, isVisible }: { tab: PanelTab; item: InboxItem
   switch (tab.kind) {
     case "review":
       return <ReviewPanel item={item} />;
+    case "files":
+      return <FilesPanel key={keyOf(item)} item={item} tab={tab} isVisible={isVisible} />;
     case "preview":
       return (
         <PreviewPane

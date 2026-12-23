@@ -1,4 +1,4 @@
-import { getActiveItem, openSession, startRenaming } from "@/entities/session";
+import { findFiles, getActiveItem, openSession, startRenaming } from "@/entities/session";
 import { requestProject } from "@/features/add-project";
 import { openTerminal, togglePanel } from "@/features/panel-tabs";
 import { stopSession } from "@/features/stop-session";
@@ -24,6 +24,7 @@ export const COMMANDS: Record<Command, () => void> = {
     const item = getActiveItem();
     if (item) void openTerminal(item);
   },
+  "find-file": findFiles,
   "add-project": () => void requestProject(),
   "next-needed": () => {
     const item = getNextNeededItem();

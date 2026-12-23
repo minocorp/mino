@@ -2,16 +2,15 @@ import type { KeyboardEvent } from "react";
 
 import { Button } from "@mino/ui/components/button";
 import { Input } from "@mino/ui/components/input";
-import type { CommentAnchor } from "../model/diffRows";
 
 export function CommentBox({
-  anchor,
+  line,
   text,
   onChange,
   onSave,
   onCancel,
 }: {
-  anchor: CommentAnchor;
+  line: number;
   text: string;
   onChange: (text: string) => void;
   onSave: (comment: string) => void;
@@ -33,7 +32,7 @@ export function CommentBox({
           value={text}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={`Comment on line ${anchor.line}…`}
+          placeholder={`Comment on line ${line}…`}
           aria-label="Review comment"
           className="flex-1"
         />

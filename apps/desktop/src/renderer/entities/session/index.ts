@@ -8,6 +8,10 @@ export {
   toggleArchived,
   togglePinned,
 } from "./api/sessions";
-export { getActiveItem, useActiveItem } from "./model/activeItem";
+export { canOpenInEditor, findFiles, openFileReference, openInEditor, viewFile } from "./api/files";
+export { canViewFiles, getActiveItem, useActiveItem, useCanViewFiles } from "./model/activeItem";
+export { loadFileList, setFilterWanted, useFileList, useFiles } from "./model/files";
+export { FileLink } from "./ui/FileLink";
+export { RichText } from "./ui/RichText";
 export { SessionStatus } from "./ui/SessionStatus";
 export { TitleField } from "./ui/TitleField";

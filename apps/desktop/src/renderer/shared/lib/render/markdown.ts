@@ -1,6 +1,7 @@
 import katex from "katex";
 import { Marked, type Token, type TokenizerAndRendererExtension, type Tokens } from "marked";
 
+import { fileReferenceOfLink, isFileReference } from "@/shared/lib/fileReference";
 import { ensureLang, getHighlighter, HIGHLIGHT_THEME } from "./highlighter";
 import type { RenderedMdBlock } from "./types";
 
@@ -23,7 +24,14 @@ const inlineMath: TokenizerAndRendererExtension = {
 const marked = new Marked({
   gfm: true,
   extensions: [inlineMath],
-  renderer: { html: ({ text }) => escapeHtml(text.replace(HTML_COMMENT, "")).replace(HARMLESS_TAG, "<$1>") },
+  renderer: {
+    html: ({ text }) => escapeHtml(text.replace(HTML_COMMENT, "")).replace(HARMLESS_TAG, "<$1>"),
+    codespan: ({ text }) => (isFileReference(text) ? `<code${fileAttribute(text)}>${escapeHtml(text)}</code>` : false),
+    link({ href, tokens }) {
+      const file = fileReferenceOfLink(href);
+      return file !== null && `<a href="#"${fileAttribute(file)}>${this.parser.parseInline(tokens)}</a>`;
+    },
+  },
 });
 
 const MAX_CACHE = 800;
@@ -96,6 +104,10 @@ function hashString(str: string): string {
     hash = Math.imul(hash, 16777619);
   }
   return (hash >>> 0).toString(36);
+}
+
+function fileAttribute(reference: string): string {
+  return ` data-file="${escapeHtml(reference).replaceAll('"', "&quot;")}"`;
 }
 
 function escapeHtml(text: string): string {

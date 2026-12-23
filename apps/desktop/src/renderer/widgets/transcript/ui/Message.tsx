@@ -10,11 +10,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@mino/ui/components/dropdown-menu";
+import { RichText } from "@/entities/session";
 import { copyText } from "@/shared/lib/clipboard";
 import { formatCount } from "@/shared/lib/format";
 import { CopyButton } from "@/shared/ui/CopyButton";
 import { IconButton } from "@/shared/ui/IconButton";
-import { RichText } from "@/shared/ui/RichText";
 import { HoverActions } from "./HoverActions";
 import { MessageAttachments } from "./MessageAttachments";
 

@@ -2,8 +2,8 @@ import { CircleAlert } from "lucide-react";
 import type { AnsweredQuestion, OutlineRow, TurnOutline } from "@mino/client";
 import type { Draft } from "@mino/proto";
 
+import { RichText } from "@/entities/session";
 import { askToUndoEverything, undoTurn } from "@/features/undo-turn";
-import { RichText } from "@/shared/ui/RichText";
 import { useTranscript } from "../model/TranscriptContext";
 import { countChangedFiles, type TranscriptItem } from "../model/items";
 import { ChangesCard } from "./ChangesCard";
