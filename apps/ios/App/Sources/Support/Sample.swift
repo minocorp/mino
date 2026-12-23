@@ -115,7 +115,32 @@ enum Sample {
 
     static let step = StepRow(
         id: 3,
-        step: Step(action: .edit, target: "src/login.rs", status: .done, added: 12, removed: 3),
+        step: Step(
+            action: .edit,
+            target: "src/login.rs",
+            status: .done,
+            added: 12,
+            removed: 3,
+            subagent: nil,
+        ),
+    )
+
+    static let agent = StepRow(
+        id: 4,
+        step: Step(
+            action: .use,
+            target: "Audit the redirect tests",
+            status: .running,
+            added: 0,
+            removed: 0,
+            subagent: Subagent(
+                id: "audit",
+                role: "Explore",
+                startedAtMs: 0,
+                endedAtMs: nil,
+                doing: Activity(action: .read, target: "tests/login.rs"),
+            ),
+        ),
     )
 
     static let turn = TurnOutline(

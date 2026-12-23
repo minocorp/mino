@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import type { ReactNode } from "react";
 import type { InboxItem } from "@mino/client";
 import type { PanelTab } from "@mino/state";
 
@@ -10,7 +11,13 @@ import { TerminalPane } from "@/features/terminal";
 import { minoStore, useMino } from "@/shared/model/store";
 import { FilesPanel } from "./FilesPanel";
 
-export function SidePanel({ item, width }: { item: InboxItem; width: number | null }) {
+interface SidePanelProps {
+  item: InboxItem;
+  width: number | null;
+  renderSubagent: (subagentId: string) => ReactNode;
+}
+
+export function SidePanel({ item, width, renderSubagent }: SidePanelProps) {
   const tabs = useMino((s) => s.panelTabs);
   const activeTabId = useMino((s) => s.activePanelTabId);
 
@@ -24,7 +31,7 @@ export function SidePanel({ item, width }: { item: InboxItem; width: number | nu
         const isVisible = tab.id === activeTabId;
         return (
           <div key={tab.id} className={isVisible ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-            <PanelContent tab={tab} item={item} isVisible={isVisible} />
+            <PanelContent tab={tab} item={item} isVisible={isVisible} renderSubagent={renderSubagent} />
           </div>
         );
       })}
@@ -32,7 +39,12 @@ export function SidePanel({ item, width }: { item: InboxItem; width: number | nu
   );
 }
 
-function PanelContent({ tab, item, isVisible }: { tab: PanelTab; item: InboxItem; isVisible: boolean }) {
+interface PanelContentProps extends Pick<SidePanelProps, "item" | "renderSubagent"> {
+  tab: PanelTab;
+  isVisible: boolean;
+}
+
+function PanelContent({ tab, item, isVisible, renderSubagent }: PanelContentProps) {
   switch (tab.kind) {
     case "review":
       return <ReviewPanel item={item} />;
@@ -47,6 +59,8 @@ function PanelContent({ tab, item, isVisible }: { tab: PanelTab; item: InboxItem
           isVisible={isVisible}
         />
       );
+    case "subagent":
+      return tab.subagentId ? renderSubagent(tab.subagentId) : null;
     case "terminal": {
       const { terminalId } = tab;
       if (!terminalId) return null;

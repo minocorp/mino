@@ -28,13 +28,17 @@ public struct HomeStore: Sendable {
         }
     }
 
-    public func session(
-        _ session: SessionID,
-        on computer: ComputerID,
+    public func session(_ ref: SessionRef) throws(CoreError) -> SessionStore {
+        try SessionStore(core: core, ref: ref, subagent: nil)
+    }
+
+    public func subagent(
+        _ subagent: SubagentID,
+        of ref: SessionRef,
     ) throws(CoreError)
         -> SessionStore
     {
-        try SessionStore(core: core, computer: computer, session: session)
+        try SessionStore(core: core, ref: ref, subagent: subagent)
     }
 
     public func addComputer(address: String) async throws(CoreError) -> ComputerID {

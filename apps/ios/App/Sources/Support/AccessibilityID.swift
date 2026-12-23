@@ -13,6 +13,7 @@ enum AccessibilityID {
     static let sessionMore = "session.more"
     static let sessionNext = "session.next"
     static let sessionContinue = "session.continue"
+    static let transcriptAgent = "transcript.agent"
     static let transcriptEarlier = "transcript.earlier"
     static let transcriptStep = "transcript.step"
     static let transcriptWork = "transcript.work"

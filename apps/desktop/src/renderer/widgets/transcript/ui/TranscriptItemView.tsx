@@ -6,6 +6,7 @@ import { RichText } from "@/entities/session";
 import { askToUndoEverything, undoTurn } from "@/features/undo-turn";
 import { useTranscript } from "../model/TranscriptContext";
 import { countChangedFiles, type TranscriptItem } from "../model/items";
+import { Agents } from "./Agents";
 import { ChangesCard } from "./ChangesCard";
 import { LiveStatus } from "./LiveStatus";
 import { Message, WaitingMessage } from "./Message";
@@ -48,6 +49,8 @@ function Row({
       return <Reply text={row.text} fullText={replyText} />;
     case "steps":
       return <Steps id={row.id} groups={row.groups} />;
+    case "agents":
+      return <Agents steps={row.steps} />;
     case "asked":
       return <Answers answered={row.answered} />;
     case "work":
@@ -66,9 +69,9 @@ function UserMessage({
   opensTurn: boolean;
   turns: TurnOutline[];
 }) {
-  const { host, session } = useTranscript();
+  const { host, session, subagent } = useTranscript();
   const isBusy = session.status === "working" || session.status === "question";
-  if (!opensTurn || isBusy) return <Message host={host} text={text} attachments={attachments} />;
+  if (!opensTurn || isBusy || subagent) return <Message host={host} text={text} attachments={attachments} />;
   const target = { host, id: session.id };
   return (
     <Message

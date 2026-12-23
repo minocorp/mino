@@ -1,1 +1,1 @@
-export { closeTab, DEFAULT_PREVIEW_URL, openPreview, openTerminal, togglePanel } from "./model/panelTabs";
+export { closeTab, DEFAULT_PREVIEW_URL, openPreview, openSubagent, openTerminal, togglePanel } from "./model/panelTabs";

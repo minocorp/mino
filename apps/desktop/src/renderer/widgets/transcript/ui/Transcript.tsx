@@ -21,16 +21,44 @@ const LOAD_EARLIER_WITHIN = 400;
 
 export function Transcript({ host, session }: { host: string; session: Session }) {
   const turns = useMino((s) => s.hydratedSessions[sessionKey(host, session.id)]?.turns) ?? NO_TURNS;
+  const { isLoading, loadEarlier } = useEarlierHistory(host, session.id);
+
+  return (
+    <TranscriptProvider host={host} session={session}>
+      <TranscriptList
+        testId="conversation-scroll"
+        turns={turns}
+        isWorking={session.status === "working"}
+        workingSinceMs={session.working_since_ms}
+        isLoading={isLoading}
+        onReachStart={loadEarlier}
+      />
+    </TranscriptProvider>
+  );
+}
+
+export function TranscriptList({
+  testId,
+  turns,
+  isWorking,
+  workingSinceMs,
+  isLoading = false,
+  onReachStart,
+}: {
+  testId: string;
+  turns: TurnOutline[];
+  isWorking: boolean;
+  workingSinceMs?: number | null;
+  isLoading?: boolean;
+  onReachStart?: () => Promise<void>;
+}) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const { isFollowing, trackScroll } = useFollowEnd(scrollRef, contentRef);
-  const { isLoading, loadEarlier } = useEarlierHistory(host, session.id);
   const rangeExtractor = useSelectionPin(scrollRef);
-
-  const isWorking = session.status === "working";
   const items = useMemo(
-    () => buildTranscriptItems(turns, { isWorking, workingSinceMs: session.working_since_ms }),
-    [turns, isWorking, session.working_since_ms],
+    () => buildTranscriptItems(turns, { isWorking, workingSinceMs }),
+    [turns, isWorking, workingSinceMs],
   );
 
   const virtualizer = useVirtualizer({
@@ -46,7 +74,7 @@ export function Transcript({ host, session }: { host: string; session: Session }
     const scroller = scrollRef.current;
     if (!scroller) return;
     trackScroll(scroller);
-    if (scroller.scrollTop < LOAD_EARLIER_WITHIN) void loadEarlier();
+    if (scroller.scrollTop < LOAD_EARLIER_WITHIN) void onReachStart?.();
   };
 
   const scrollToEnd = () => {
@@ -54,49 +82,47 @@ export function Transcript({ host, session }: { host: string; session: Session }
   };
 
   return (
-    <TranscriptProvider host={host} session={session}>
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <div
-          ref={scrollRef}
-          data-testid="conversation-scroll"
-          onScroll={handleScroll}
-          className="min-h-0 flex-1 overflow-y-auto px-4.5 pt-6 select-text [scrollbar-gutter:stable_both-edges]"
-        >
-          <div ref={contentRef} className="mx-auto max-w-186">
-            {isLoading && <Spinner className="mx-auto mb-6 block text-muted-foreground" />}
-            <div
-              data-testid="virtual-transcript-list"
-              className="relative"
-              style={{ height: virtualizer.getTotalSize() }}
-            >
-              {virtualizer.getVirtualItems().map(({ index, key, start }) => (
-                <div
-                  key={key}
-                  ref={virtualizer.measureElement}
-                  data-index={index}
-                  data-testid="virtual-row"
-                  className="absolute inset-x-0 top-0"
-                  style={{ transform: `translateY(${start}px)`, paddingBottom: items[index].gap }}
-                >
-                  <TranscriptItemView item={items[index]} turns={turns} />
-                </div>
-              ))}
-            </div>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scrollRef}
+        data-testid={testId}
+        onScroll={handleScroll}
+        className="min-h-0 flex-1 overflow-y-auto px-4.5 pt-6 select-text [scrollbar-gutter:stable_both-edges]"
+      >
+        <div ref={contentRef} className="mx-auto max-w-186">
+          {isLoading && <Spinner className="mx-auto mb-6 block text-muted-foreground" />}
+          <div
+            data-testid="virtual-transcript-list"
+            className="relative"
+            style={{ height: virtualizer.getTotalSize() }}
+          >
+            {virtualizer.getVirtualItems().map(({ index, key, start }) => (
+              <div
+                key={key}
+                ref={virtualizer.measureElement}
+                data-index={index}
+                data-testid="virtual-row"
+                className="absolute inset-x-0 top-0"
+                style={{ transform: `translateY(${start}px)`, paddingBottom: items[index].gap }}
+              >
+                <TranscriptItemView item={items[index]} turns={turns} />
+              </div>
+            ))}
           </div>
         </div>
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-linear-to-t from-background to-transparent" />
-        {!isFollowing && (
-          <div className="absolute inset-x-0 bottom-3 flex justify-center pointer-events-none">
-            <IconButton
-              label="Scroll to end"
-              onClick={scrollToEnd}
-              className="pointer-events-auto animate-in rounded-full bg-popover text-foreground shadow-md ring-1 ring-foreground/10 fade-in-0 slide-in-from-bottom-2 hover:bg-accent dark:hover:bg-accent"
-            >
-              <ArrowDown />
-            </IconButton>
-          </div>
-        )}
       </div>
-    </TranscriptProvider>
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-linear-to-t from-background to-transparent" />
+      {!isFollowing && (
+        <div className="absolute inset-x-0 bottom-3 flex justify-center pointer-events-none">
+          <IconButton
+            label="Scroll to end"
+            onClick={scrollToEnd}
+            className="pointer-events-auto animate-in rounded-full bg-popover text-foreground shadow-md ring-1 ring-foreground/10 fade-in-0 slide-in-from-bottom-2 hover:bg-accent dark:hover:bg-accent"
+          >
+            <ArrowDown />
+          </IconButton>
+        </div>
+      )}
+    </div>
   );
 }

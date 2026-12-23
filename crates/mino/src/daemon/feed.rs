@@ -37,6 +37,7 @@ pub struct SessionList {
 #[derive(Debug)]
 pub struct Transcript {
     session: Arc<LiveSession>,
+    subagent: Option<String>,
     snapshot: Option<TranscriptEvent>,
     events: broadcast::Receiver<TranscriptEvent>,
 }
@@ -66,6 +67,17 @@ impl Feed {
                 let (snapshot, events) = session.subscribe().await;
                 Ok(Self::Transcript(Transcript {
                     session,
+                    subagent: None,
+                    snapshot: Some(snapshot),
+                    events,
+                }))
+            }
+            Topic::Subagent { session, id } => {
+                let session = daemon.sessions.get(&session).await?;
+                let (snapshot, events) = session.subscribe_subagent(&id).await?;
+                Ok(Self::Transcript(Transcript {
+                    session,
+                    subagent: Some(id),
                     snapshot: Some(snapshot),
                     events,
                 }))
@@ -133,7 +145,10 @@ impl Transcript {
             Ok(event) => Some(event),
             Err(broadcast::error::RecvError::Closed) => None,
             Err(broadcast::error::RecvError::Lagged(_)) => {
-                let (snapshot, events) = self.session.subscribe().await;
+                let (snapshot, events) = match &self.subagent {
+                    Some(id) => self.session.subscribe_subagent(id).await.ok()?,
+                    None => self.session.subscribe().await,
+                };
                 self.events = events;
                 Some(snapshot)
             }
@@ -229,6 +244,7 @@ mod tests {
                     status: StepStatus::Running,
                     added: 0,
                     removed: 0,
+                    subagent: None,
                 },
             }),
         }

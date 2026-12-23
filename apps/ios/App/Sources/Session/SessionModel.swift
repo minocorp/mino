@@ -4,6 +4,7 @@ import MinoCore
 @Observable
 final class SessionModel {
     let ref: SessionRef
+    let subagent: SubagentID?
     private(set) var turns: [TurnContent] = []
     private(set) var hasEarlier = false
     private(set) var isLoaded = false
@@ -14,8 +15,9 @@ final class SessionModel {
     @ObservationIgnored private var parsed: [UInt64: ParsedText] = [:]
     @ObservationIgnored private var isFresh = true
 
-    init(ref: SessionRef) {
+    init(ref: SessionRef, subagent: SubagentID? = nil) {
         self.ref = ref
+        self.subagent = subagent
     }
 
     var question: OpenQuestion? {
@@ -26,11 +28,16 @@ final class SessionModel {
         turns.last?.outline.running?.step
     }
 
+    var workingSince: Date? {
+        guard let turn = turns.last?.outline, turn.ending == nil else { return nil }
+        return Date(milliseconds: turn.startedAtMs)
+    }
+
     func follow(_ home: HomeStore?) async {
         guard let home else { return }
         let store: SessionStore
         do throws(CoreError) {
-            store = try home.session(ref.session, on: ref.computer)
+            store = try open(in: home)
         } catch {
             failure = error
             return
@@ -105,6 +112,11 @@ final class SessionModel {
             try await store.loadEarlier()
         }
         isLoadingEarlier = false
+    }
+
+    private func open(in home: HomeStore) throws(CoreError) -> SessionStore {
+        guard let subagent else { return try home.session(ref) }
+        return try home.subagent(subagent, of: ref)
     }
 
     private func deliver(_ message: OutgoingMessage) async {

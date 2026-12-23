@@ -7,8 +7,8 @@ use std::process::ExitCode;
 use ts_rs::{Config, TS};
 
 use mino_proto::{
-    Action, Agent, AgentCatalog, AgentsListParams, Attachment, ChangeTotals, Checkout, Deleted,
-    Draft, Endpoint, Entry, EntryBody, Event, FileChange, FileContent, FileDiff, FileList,
+    Action, Activity, Agent, AgentCatalog, AgentsListParams, Attachment, ChangeTotals, Checkout,
+    Deleted, Draft, Endpoint, Entry, EntryBody, Event, FileChange, FileContent, FileDiff, FileList,
     FileMatch, FilesListParams, FilesReadParams, FilesRoot, FilesSearchParams, Folder,
     FoldersCreateParams, FoldersListParams, History, Host, InitializeParams, InitializeResult,
     JsonRpc, Latest, MIN_REVISION, MachineSettings, Model, ModelChoice, Notification, Outcome,
@@ -18,7 +18,7 @@ use mino_proto::{
     SessionsHistoryParams, SessionsPinParams, SessionsQueueCancelParams, SessionsQueueEditParams,
     SessionsRenameParams, SessionsRevertParams, SessionsSendParams, SessionsStartParams,
     SessionsStepParams, SessionsUndoParams, SessionsUndoPreviewParams, SessionsUnreadParams,
-    SettingsChange, SlashCommand, Status, Step, StepStatus, Subfolder, SubscribeParams,
+    SettingsChange, SlashCommand, Status, Step, StepStatus, Subagent, Subfolder, SubscribeParams,
     SubscribeResult, TAILNET_PORT, TailscaleEnableParams, TailscaleState, TailscaleStatus,
     Terminal, TerminalEvent, TerminalParams, TerminalSize, TerminalsListParams,
     TerminalsOpenParams, TerminalsResizeParams, TerminalsWriteParams, Topic, TranscriptEvent, Turn,
@@ -177,6 +177,8 @@ fn session_decls(cfg: &Config) -> Vec<String> {
         Entry::decl(cfg),
         EntryBody::decl(cfg),
         Step::decl(cfg),
+        Subagent::decl(cfg),
+        Activity::decl(cfg),
         Action::decl(cfg),
         StepStatus::decl(cfg),
         Question::decl(cfg),

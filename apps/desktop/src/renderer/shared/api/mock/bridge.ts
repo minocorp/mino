@@ -14,7 +14,14 @@ import type {
 } from "@mino/proto";
 
 import type { DiagnosticsInfo, MinoBridgeApi } from "../../../../preload/index";
-import { createMockHosts, createMockTranscripts, MOCK_AGENTS, MOCK_DIFFS, MOCK_FILES } from "./fixtures";
+import {
+  createMockHosts,
+  createMockSubagent,
+  createMockTranscripts,
+  MOCK_AGENTS,
+  MOCK_DIFFS,
+  MOCK_FILES,
+} from "./fixtures";
 
 export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: number, turns: number) => void } {
   let hosts = createMockHosts();
@@ -402,6 +409,11 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
       return async () => {
         set?.delete(onEvent as (ev: TranscriptEvent) => void);
       };
+    },
+
+    subscribeSubagent: async (_hostId, { id }, onEvent) => {
+      onEvent(createMockSubagent(id));
+      return async () => {};
     },
 
     subscribeTerminal: async (_hostId, _terminalId, onEvent) => {

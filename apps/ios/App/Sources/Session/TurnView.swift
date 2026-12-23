@@ -6,7 +6,7 @@ import TranscriptUI
 struct TurnView: View {
     let turn: TurnContent
     let model: SessionModel
-    let undo: (UInt64, UndoScope) -> Void
+    let undo: ((UInt64, UndoScope) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.large) {
@@ -39,7 +39,7 @@ private struct TurnRow: View {
     let row: Row
     let turn: TurnContent
     let model: SessionModel
-    let undo: (UInt64, UndoScope) -> Void
+    let undo: ((UInt64, UndoScope) -> Void)?
 
     var body: some View {
         switch row {
@@ -47,12 +47,14 @@ private struct TurnRow: View {
             SentBubble(
                 draft: message.draft,
                 changedFiles: model.changedFiles(since: turn.id),
-                undo: opensTurn ? { undo(turn.id, $0) } : nil,
+                undo: opensTurn ? undo.map { undo in { undo(turn.id, $0) } } : nil,
             )
         case .text(let id, let text):
             ReplyText(blocks: turn.texts[id] ?? [], text: text)
         case .steps(_, let groups):
             StepsFold(groups: groups)
+        case .agents(_, let steps):
+            AgentLines(steps: steps)
         case .asked(_, let answered):
             AnsweredRow(answered: answered)
         case .work(_, let label, let blocks):

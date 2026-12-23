@@ -13,6 +13,7 @@ import type {
   Session,
   Status,
   TerminalEvent,
+  Topic,
   TranscriptEvent,
 } from "@mino/proto";
 
@@ -248,16 +249,32 @@ export class HostManager {
     return entry.connection.call(method, params);
   }
 
-  async subscribeSession(
+  subscribeSession(
     hostId: string,
     sessionId: string,
+    onEvent: (event: TranscriptEvent) => void,
+  ): Promise<() => Promise<void>> {
+    return this.subscribeTranscript(hostId, { session: sessionId }, onEvent);
+  }
+
+  subscribeSubagent(
+    hostId: string,
+    target: { session: string; id: string },
+    onEvent: (event: TranscriptEvent) => void,
+  ): Promise<() => Promise<void>> {
+    return this.subscribeTranscript(hostId, { subagent: target }, onEvent);
+  }
+
+  private async subscribeTranscript(
+    hostId: string,
+    topic: Topic,
     onEvent: (event: TranscriptEvent) => void,
   ): Promise<() => Promise<void>> {
     const entry = this.hosts.get(hostId);
     if (!entry?.connection) {
       throw new Error(`host ${hostId} is offline`);
     }
-    const sub = await entry.connection.subscribe<TranscriptEvent>({ session: sessionId }, onEvent);
+    const sub = await entry.connection.subscribe<TranscriptEvent>(topic, onEvent);
     onEvent(sub.initial);
     return sub.unsubscribe;
   }

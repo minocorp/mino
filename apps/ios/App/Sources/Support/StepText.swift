@@ -21,25 +21,32 @@ enum StepText {
 
     static func progress(_ step: Step?) -> LocalizedStringResource {
         guard let step else { return .progressThinking }
-        let target = shownTarget(step)
-        switch step.action {
+        guard step.subagent == nil else { return .progressAgent(step.target) }
+        return progress(Activity(action: step.action, target: step.target))
+    }
+
+    static func progress(_ activity: Activity) -> LocalizedStringResource {
+        let target = shownTarget(activity)
+        return switch activity.action {
         case .run:
-            return .progressRunning(target)
+            .progressRunning(target)
         case .read:
-            return .progressReading(target)
+            .progressReading(target)
         case .edit:
-            return .progressEditing(target)
+            .progressEditing(target)
         case .search:
-            return .progressSearching(target)
+            .progressSearching(target)
         case .browse:
-            return .progressBrowsing(target)
+            .progressBrowsing(target)
         case .use:
-            return .progressUsing(target)
+            .progressUsing(target)
         }
     }
 
     static func activity(_ step: Step?) -> LocalizedStringResource {
         switch step?.action {
+        case _ where step?.subagent != nil:
+            .activityAgent
         case .run:
             .activityRunning
         case .read:
@@ -58,11 +65,15 @@ enum StepText {
     }
 
     static func shownTarget(_ step: Step) -> String {
-        switch step.action {
+        shownTarget(Activity(action: step.action, target: step.target))
+    }
+
+    private static func shownTarget(_ activity: Activity) -> String {
+        switch activity.action {
         case .read, .edit:
-            FilePath.name(step.target)
+            FilePath.name(activity.target)
         case .run, .search, .browse, .use:
-            step.target
+            activity.target
         }
     }
 
@@ -74,6 +85,7 @@ enum StepText {
             summary.searched > 0 ? .summarySearched : nil,
             summary.browsed > 0 ? .summaryBrowsed : nil,
             summary.used > 0 ? .summaryUsed(Int(summary.used)) : nil,
+            summary.delegated > 0 ? .summaryDelegated(Int(summary.delegated)) : nil,
         ]
         let texts = parts.compactMap(\.self).map { String(localized: $0) }
         return texts.formatted(.list(type: .and, width: .narrow)).sentenceCased
@@ -103,6 +115,7 @@ enum StepText {
                 searched: all(.search),
                 browsed: all(.browse),
                 used: distinct(.use),
+                delegated: 0,
             )
         )
     }

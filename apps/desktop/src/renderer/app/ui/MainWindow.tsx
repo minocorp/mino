@@ -13,6 +13,7 @@ import { ToastStack } from "@/shared/ui/ToastStack";
 import { SidePanel } from "@/widgets/side-panel";
 import { Sidebar } from "@/widgets/sidebar";
 import { TopBar } from "@/widgets/top-bar";
+import { SubagentPane } from "@/widgets/transcript";
 import { useBridge, useSessionStream, useViewedSession } from "../model/useBridge";
 import { usePanelWidth } from "../model/usePanelWidth";
 import { useShortcuts } from "../model/useShortcuts";
@@ -94,7 +95,13 @@ export function MainWindow() {
                 onResize={setPanelWidth}
               />
             )}
-            {isPanelShown && <SidePanel item={item} width={isPanelMaximized ? null : panelWidth} />}
+            {isPanelShown && (
+              <SidePanel
+                item={item}
+                width={isPanelMaximized ? null : panelWidth}
+                renderSubagent={(subagentId) => <SubagentPane item={item} subagentId={subagentId} />}
+              />
+            )}
             <ToastStack rightInset={isPanelShown && !isPanelMaximized ? panelWidth : 0} />
           </div>
         </main>

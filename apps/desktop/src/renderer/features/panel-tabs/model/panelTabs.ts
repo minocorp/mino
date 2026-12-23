@@ -5,6 +5,7 @@ import { bridgeSync, rpc } from "@/shared/api/bridge";
 import { showError } from "@/shared/lib/toast";
 import { minoStore } from "@/shared/model/store";
 
+const MAX_TAB_LABEL = 24;
 const INITIAL_TERMINAL_SIZE = { cols: 80, rows: 24 };
 export const DEFAULT_PREVIEW_URL = "http://localhost:5173";
 
@@ -30,6 +31,15 @@ export function openPreview(): void {
     kind: "preview",
     label: "Preview",
     previewUrl: DEFAULT_PREVIEW_URL,
+  });
+}
+
+export function openSubagent(subagentId: string, name: string): void {
+  minoStore.getState().openPanelTab({
+    id: `agent-${subagentId}`,
+    kind: "subagent",
+    label: name.length > MAX_TAB_LABEL ? `${name.slice(0, MAX_TAB_LABEL).trimEnd()}…` : name,
+    subagentId,
   });
 }
 

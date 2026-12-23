@@ -7,6 +7,7 @@ import { showError } from "@/shared/lib/toast";
 interface TranscriptContextValue {
   host: string;
   session: Session;
+  subagent?: string;
   openKeys: ReadonlySet<string>;
   stepDetails: ReadonlyMap<number, string>;
   toggle: (key: string) => void;
@@ -18,10 +19,12 @@ const TranscriptContext = createContext<TranscriptContextValue | null>(null);
 export function TranscriptProvider({
   host,
   session,
+  subagent,
   children,
 }: {
   host: string;
   session: Session;
+  subagent?: string;
   children: ReactNode;
 }) {
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(new Set());
@@ -31,20 +34,21 @@ export function TranscriptProvider({
     () => ({
       host,
       session,
+      subagent,
       openKeys,
       stepDetails,
       toggle: (key) => setOpenKeys((keys) => keys.symmetricDifference(new Set([key]))),
       loadStepDetail: async (entry) => {
         if (stepDetails.has(entry)) return;
         try {
-          const detail = await rpc(host, "sessions/step", { id: session.id, entry });
+          const detail = await rpc(host, "sessions/step", { id: session.id, subagent, entry });
           setStepDetails((details) => new Map(details).set(entry, detail));
         } catch (error) {
           showError(error);
         }
       },
     }),
-    [host, session, openKeys, stepDetails],
+    [host, session, subagent, openKeys, stepDetails],
   );
 
   return <TranscriptContext value={value}>{children}</TranscriptContext>;
