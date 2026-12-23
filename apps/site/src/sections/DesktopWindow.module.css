@@ -130,12 +130,6 @@
   white-space: nowrap;
 }
 
-.computer {
-  color: var(--subtle-foreground);
-  font-size: 12px;
-  font-weight: 400;
-}
-
 .slot {
   display: grid;
   flex: none;
