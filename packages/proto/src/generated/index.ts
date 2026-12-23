@@ -109,9 +109,9 @@ export type Attachment = { id: string, name: string, media_type: string, };
 
 export type Checkout = { "kind": "current" } | { "kind": "branch", name: string, } | { "kind": "worktree" };
 
-export type SessionsStartParams = { project?: string | null, checkout: Checkout, agent: Agent, model: string, effort?: string | null, text: string, attachments?: Array<Attachment>, };
+export type SessionsStartParams = { key?: string, project?: string | null, checkout: Checkout, agent: Agent, model: string, effort?: string | null, text: string, attachments?: Array<Attachment>, };
 
-export type SessionsSendParams = { id: string, model: string, effort?: string | null, delivery: SendDelivery, text: string, attachments?: Array<Attachment>, };
+export type SessionsSendParams = { id: string, key?: string, model: string, effort?: string | null, delivery: SendDelivery, text: string, attachments?: Array<Attachment>, };
 
 export type SessionsAnswerParams = { id: string, entry: number, answers: Array<string>, };
 

@@ -46,13 +46,12 @@ async fn call_session(daemon: &Daemon, method: &str, params: Value) -> Result<Va
     match method {
         SessionsStart::NAME => {
             let params = params_of::<SessionsStart>(params)?;
-            reply::<SessionsStart>(sessions.start(params).await)
+            reply::<SessionsStart>(sessions.start_once(params).await)
         }
         SessionsSend::NAME => {
             let params = params_of::<SessionsSend>(params)?;
             let session = sessions.get(&params.id).await.map_err(failure)?;
-            let sent = session.send(params.draft, params.model, params.effort, params.delivery);
-            reply::<SessionsSend>(sent.await)
+            reply::<SessionsSend>(session.send_once(params).await)
         }
         SessionsAnswer::NAME => {
             let params = params_of::<SessionsAnswer>(params)?;

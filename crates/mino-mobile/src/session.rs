@@ -82,6 +82,7 @@ impl SessionLink {
     pub async fn send(&self, draft: Draft, choice: ModelChoice) -> Result<(), CoreError> {
         let params = SessionsSendParams {
             id: self.id.clone(),
+            key: None,
             model: choice.model,
             effort: choice.effort,
             delivery: SendDelivery::Steer,

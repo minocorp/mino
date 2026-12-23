@@ -168,6 +168,7 @@ impl Core {
     ) -> Result<Session, CoreError> {
         let link = self.link(&host)?;
         let params = SessionsStartParams {
+            key: None,
             project: request.project,
             checkout: request.checkout,
             choice: request.choice,

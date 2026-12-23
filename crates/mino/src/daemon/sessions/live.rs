@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -9,7 +10,7 @@ use uuid::Uuid;
 
 use mino_proto::{
     Draft, FileChange, FileDiff, History, Outcome, QueuedMessage, SendDelivery, Session,
-    SessionStatus, TranscriptEvent, UndoScope,
+    SessionStatus, SessionsSendParams, TranscriptEvent, UndoScope,
 };
 
 use crate::daemon::agent::{self, AttachedFile, Input, Launch, Message, Output};
@@ -20,6 +21,7 @@ use crate::daemon::sessions::store::{Store, Summary};
 use crate::daemon::unix_now_ms;
 
 const EVENTS_CAPACITY: usize = 1024;
+const REMEMBERED_KEYS: usize = 64;
 
 #[derive(Debug)]
 pub struct LiveSession {
@@ -27,6 +29,7 @@ pub struct LiveSession {
     store: Store,
     state: Mutex<State>,
     events: broadcast::Sender<TranscriptEvent>,
+    sent_keys: Mutex<VecDeque<String>>,
 }
 
 #[derive(Debug)]
@@ -83,6 +86,7 @@ impl LiveSession {
                 is_deleted: false,
             }),
             events: broadcast::Sender::new(EVENTS_CAPACITY),
+            sent_keys: Mutex::default(),
         })
     }
 
@@ -101,6 +105,30 @@ impl LiveSession {
 
     pub async fn session(&self) -> Session {
         self.state.lock().await.summary.session.clone()
+    }
+
+    pub async fn send_once(self: &Arc<Self>, params: SessionsSendParams) -> Result<()> {
+        let SessionsSendParams {
+            key,
+            draft,
+            model,
+            effort,
+            delivery,
+            ..
+        } = params;
+        let Some(key) = key else {
+            return self.send(draft, model, effort, delivery).await;
+        };
+        let mut sent_keys = self.sent_keys.lock().await;
+        if sent_keys.contains(&key) {
+            return Ok(());
+        }
+        self.send(draft, model, effort, delivery).await?;
+        if sent_keys.len() == REMEMBERED_KEYS {
+            sent_keys.pop_front();
+        }
+        sent_keys.push_back(key);
+        Ok(())
     }
 
     pub async fn send(
