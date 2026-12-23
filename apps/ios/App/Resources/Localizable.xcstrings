@@ -1398,13 +1398,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your phone and computers must be on the same Tailscale network, with \"Use this computer from your other machines\" turned on in mino."
+            "value": "Your phone and computers must be on the same Tailscale network, with Remote access turned on in mino's settings on the computer. The QR code is there too."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "폰과 컴퓨터가 같은 Tailscale 네트워크에 있어야 하고, mino에서 \"다른 기기에서 이 컴퓨터 사용\"을 켜야 해요."
+            "value": "폰과 컴퓨터가 같은 Tailscale 네트워크에 있어야 하고, 컴퓨터의 mino 설정에서 Remote access를 켜야 해요. QR 코드도 거기에 있어요."
           }
         }
       }
@@ -3935,13 +3935,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In mino settings, turn on \"Use this computer from your other machines\"."
+            "value": "In mino's settings on the computer, turn on Remote access to show a QR code."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "mino 설정에서 \"다른 기기에서 이 컴퓨터 사용\"을 켜세요."
+            "value": "컴퓨터의 mino 설정에서 Remote access를 켜면 QR 코드가 나와요."
           }
         }
       }
