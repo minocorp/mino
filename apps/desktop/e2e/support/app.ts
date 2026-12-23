@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { _electron as electron, type ElectronApplication, type Page } from "@playwright/test";
 
 const MAIN_ENTRY = fileURLToPath(new URL("../../out/main/index.js", import.meta.url));
+const QUIET_HOOK = fileURLToPath(new URL("./quiet.cjs", import.meta.url));
+const HOOKS = process.env.MINO_E2E_SHOW === "1" ? [] : ["-r", QUIET_HOOK];
 
 export interface LaunchedApp {
   app: ElectronApplication;
@@ -19,7 +21,7 @@ export function scratchFolder(name: string): string {
 export async function launchApp(env: Record<string, string>): Promise<LaunchedApp> {
   const userDataDir = scratchFolder("ud");
   const app = await electron.launch({
-    args: [`--user-data-dir=${userDataDir}`, MAIN_ENTRY],
+    args: [...HOOKS, `--user-data-dir=${userDataDir}`, MAIN_ENTRY],
     env: { ...(process.env as Record<string, string>), ...env },
   });
   const page = await app.firstWindow();
