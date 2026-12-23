@@ -168,7 +168,7 @@ test("toasts leave the composer and the side panel clickable", async () => {
   await page.getByTestId("btn-open-panel").click();
   await row("s-idle").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Archive" }).click();
-  await expect(page.getByRole("status")).toContainText("Archived");
+  await expect(page.locator('[data-slot="toast"]')).toContainText("Archived");
   await page.getByTestId("toggle-diff-mode").click({ timeout: 2000 });
   await page.getByTestId("btn-send").click({ timeout: 2000 });
 });
@@ -228,7 +228,7 @@ test("rows show the pull request instead of the project when grouped by status",
   await expect(idle.getByRole("img", { name: "Pull request #28, merged" })).toBeVisible();
   await expect(idle).not.toContainText("mino");
   await page.getByLabel("Customize Sidebar").click({ force: true });
-  await page.getByRole("menuitem", { name: "None" }).click();
+  await page.getByRole("menuitemradio", { name: "None" }).click();
   await expect(idle).toContainText("mino");
 });
 

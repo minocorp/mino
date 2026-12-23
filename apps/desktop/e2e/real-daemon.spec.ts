@@ -41,7 +41,7 @@ async function write(text: string): Promise<void> {
 async function startSession(text: string): Promise<void> {
   await page.getByTestId("btn-new-session").click();
   await page.getByRole("button", { name: "No project" }).click();
-  await page.getByRole("menuitem", { name: "shop" }).click();
+  await page.getByRole("menuitemradio", { name: "shop" }).click();
   await expect(page.getByTestId("btn-model-selector")).toContainText("Opus");
   await write(text);
   await page.keyboard.press("Enter");
@@ -307,5 +307,5 @@ test("says what to install when no agent is found", async () => {
   const notice = launched.page.getByTestId("agent-notice");
   await expect(notice).toContainText("claude is not installed on this host");
   await notice.getByRole("button", { name: "Check Again" }).click();
-  await expect(launched.page.getByRole("status")).toContainText("Still not found");
+  await expect(launched.page.locator('[data-slot="toast"]')).toContainText("Still not found");
 });

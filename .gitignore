@@ -18,4 +18,5 @@ apps/desktop/out
 apps/desktop/dist
 apps/desktop/test-results
 apps/desktop/playwright-report
+packages/ui/dist
 xcuserdata/

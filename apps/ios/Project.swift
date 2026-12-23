@@ -2,7 +2,7 @@ import ProjectDescription
 
 let fontNames = ["Pretendard-Regular.otf", "Pretendard-Medium.otf", "Pretendard-SemiBold.otf"]
 let fonts: ResourceFileElements = .resources(
-    fontNames.map { "../desktop/src/renderer/assets/fonts/\($0)" }
+    fontNames.map { "../../packages/ui/src/assets/fonts/\($0)" }
 )
 
 let project = Project(

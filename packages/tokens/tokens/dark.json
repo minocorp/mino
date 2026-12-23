@@ -14,7 +14,7 @@
   "signal-foreground": { "$value": { "colorSpace": "oklch", "components": [0.99, 0, 0] } },
   "secondary": { "$value": { "colorSpace": "oklch", "components": [0.24, 0.006, 264] } },
   "secondary-foreground": { "$value": "{foreground}" },
-  "muted": { "$value": { "colorSpace": "oklch", "components": [0.225, 0.006, 264] } },
+  "muted": { "$value": { "colorSpace": "oklch", "components": [0.275, 0.008, 264] } },
   "muted-foreground": { "$value": { "colorSpace": "oklch", "components": [0.71, 0.012, 264] } },
   "subtle-foreground": { "$value": { "colorSpace": "oklch", "components": [0.56, 0.012, 264] } },
   "accent": { "$value": { "colorSpace": "oklch", "components": [0.275, 0.008, 264] } },
