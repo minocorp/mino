@@ -86,8 +86,7 @@ jobs:
             apps/desktop/dist/*.dmg
             apps/desktop/dist/*.zip
             apps/desktop/dist/*.blockmap
-            apps/desktop/dist/latest*.yml
-            apps/desktop/dist/beta*.yml
+            apps/desktop/dist/latest-mac.yml
           if-no-files-found: error
           retention-days: 7
 
@@ -133,7 +132,6 @@ jobs:
             apps/desktop/dist/*.AppImage
             apps/desktop/dist/*.blockmap
             apps/desktop/dist/latest*.yml
-            apps/desktop/dist/beta*.yml
           if-no-files-found: error
           retention-days: 7
 
