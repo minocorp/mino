@@ -2,7 +2,6 @@ import { Bot } from "lucide-react";
 import type { StepRow } from "@mino/client";
 import type { Step, Subagent } from "@mino/proto";
 
-import { Spinner } from "@mino/ui/components/spinner";
 import { openSubagent } from "@/features/panel-tabs";
 import { formatElapsed } from "@/shared/lib/format";
 import { describeActivity } from "../lib/stepText";
@@ -10,7 +9,7 @@ import { useNow } from "../model/useNow";
 
 export function Agents({ steps }: { steps: StepRow[] }) {
   return (
-    <div className="flex flex-col items-start gap-2">
+    <div className="surface @container flex flex-col p-1.5">
       {steps.map(({ id, step }) => step.subagent && <Agent key={id} step={step} subagent={step.subagent} />)}
     </div>
   );
@@ -27,19 +26,21 @@ function Agent({ step, subagent }: { step: Step; subagent: Subagent }) {
       title={subagent.role ? `${step.target} (${subagent.role})` : step.target}
       data-testid={`agent-${subagent.id}`}
       onClick={() => openSubagent(subagent.id, step.target)}
-      className="inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm text-left text-muted-foreground transition-colors hover:text-foreground"
+      className="row h-8 w-full min-w-0 gap-2 px-2 text-muted-foreground"
     >
       {isRunning ? (
-        <Spinner role="presentation" aria-label={undefined} className="size-3.5" />
+        <span className="flex size-3.5 shrink-0 items-center justify-center">
+          <span className="size-1.5 rounded-full bg-foreground" />
+        </span>
       ) : (
         <Bot className="size-3.5 shrink-0" />
       )}
-      <span className="shrink-0">Agent</span>
-      <span className="min-w-16 truncate text-foreground">{step.target}</span>
+      <span className="hidden shrink-0 @3xs:inline">Agent</span>
+      <span className="min-w-16 truncate font-medium text-foreground">{step.target}</span>
       {isRunning && subagent.doing && <span className="min-w-0 truncate">{describeActivity(subagent.doing)}</span>}
       {step.status === "failed" && <span className="shrink-0 text-destructive">failed</span>}
       {step.status === "stopped" && <span className="shrink-0">stopped</span>}
-      <span className="shrink-0 text-xs tabular-nums">{formatElapsed(durationMs)}</span>
+      <span className="ml-auto shrink-0 text-xs tabular-nums">{formatElapsed(durationMs)}</span>
     </button>
   );
 }

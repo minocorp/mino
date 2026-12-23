@@ -30,7 +30,7 @@ function EffortBars({ level, count }: { level: number; count: number }) {
           width={2.25}
           height={height}
           rx={1}
-          className={index < filled ? "text-foreground" : "text-subtle-foreground/40"}
+          opacity={index < filled ? 1 : 0.25}
         />
       ))}
     </svg>

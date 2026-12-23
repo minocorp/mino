@@ -1,4 +1,5 @@
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+const systemContrast = window.matchMedia("(prefers-contrast: more)");
 
 export type ThemeName = "dark" | "light" | "dark-hc" | "light-hc";
 
@@ -9,6 +10,15 @@ export function readSystemTheme(): "dark" | "light" {
 export function subscribeSystemTheme(onChange: () => void): () => void {
   systemDark.addEventListener("change", onChange);
   return () => systemDark.removeEventListener("change", onChange);
+}
+
+export function readSystemContrast(): boolean {
+  return systemContrast.matches;
+}
+
+export function subscribeSystemContrast(onChange: () => void): () => void {
+  systemContrast.addEventListener("change", onChange);
+  return () => systemContrast.removeEventListener("change", onChange);
 }
 
 export function tokenHex(name: string): string {

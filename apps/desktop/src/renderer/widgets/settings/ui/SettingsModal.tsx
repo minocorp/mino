@@ -37,17 +37,17 @@ export function SettingsModal({ openTab }: { openTab: SettingsTab | null }) {
         data-testid="settings-modal"
         className="flex h-125 gap-0 overflow-hidden p-0 sm:max-w-170"
       >
-        <nav className="flex w-43 shrink-0 flex-col gap-px border-r border-border bg-sidebar p-2">
+        <nav className="flex w-43 shrink-0 flex-col gap-px bg-sidebar p-2">
           <h2 className="p-2 text-xs font-medium text-muted-foreground">Settings</h2>
           {TABS.map((tab) => (
             <SectionButton key={tab} tab={tab} isCurrent={tab === shownTab.current} />
           ))}
         </nav>
         <div className="flex min-w-0 flex-1 flex-col">
-          <DialogHeader className="px-5 pt-4 pb-3">
-            <DialogTitle>{title}</DialogTitle>
+          <DialogHeader className="px-4 pt-4 pb-3">
+            <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
           </DialogHeader>
-          <div key={shownTab.current} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pt-1 pb-5">
+          <div key={shownTab.current} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-1 pb-4">
             <Content />
           </div>
         </div>

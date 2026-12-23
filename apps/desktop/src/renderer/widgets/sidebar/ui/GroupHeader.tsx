@@ -4,11 +4,15 @@ import type { ReactNode } from "react";
 
 export function GroupHeader({
   title,
+  count,
+  tone,
   isCollapsed = false,
   onToggle,
   actions,
 }: {
   title: string;
+  count?: number;
+  tone?: "warning";
   isCollapsed?: boolean;
   onToggle?: () => void;
   actions?: ReactNode;
@@ -20,9 +24,13 @@ export function GroupHeader({
         disabled={!onToggle}
         aria-expanded={onToggle && !isCollapsed}
         onClick={onToggle}
-        className="flex min-w-0 cursor-pointer items-center gap-1 text-xs font-medium text-muted-foreground transition-colors enabled:hover:text-foreground disabled:cursor-default"
+        className={cn(
+          "flex h-6 min-w-0 cursor-pointer items-center gap-1.5 text-xs font-semibold transition-colors disabled:cursor-default",
+          tone === "warning" ? "text-warning" : "text-muted-foreground enabled:hover:text-foreground",
+        )}
       >
         <span className="truncate">{title}</span>
+        {count !== undefined && <span className="font-normal tabular-nums">{count}</span>}
         {onToggle && (
           <ChevronRight
             className={cn(

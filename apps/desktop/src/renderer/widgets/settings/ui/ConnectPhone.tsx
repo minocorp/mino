@@ -9,7 +9,7 @@ const QUIET_ZONE = 4;
 export function ConnectPhone({ address }: { address: string }) {
   const name = useTailnetName();
   return (
-    <div className="flex items-center gap-4 py-3 pr-3 pl-3.5">
+    <div className="flex items-center gap-4 py-3 pr-3 pl-3">
       <div className="min-w-0 flex-1">
         <div>Connect your phone</div>
         <p className="text-xs text-muted-foreground">

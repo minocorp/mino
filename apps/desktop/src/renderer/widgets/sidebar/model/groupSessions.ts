@@ -17,7 +17,7 @@ export interface HeldItem {
 const ATTENTION_LABELS: Record<Attention, string> = {
   needs_you: "Needs you",
   working: "Working",
-  idle: "Sessions",
+  idle: "Idle",
 };
 
 const NO_PROJECT = "No project";
@@ -47,10 +47,18 @@ function groupByAttention(items: InboxItem[], held: HeldItem[]): SessionGroup[] 
     items.filter((item) => !item.session.is_archived),
     (item) => shownAttention(item, held),
   );
-  const groups = (Object.keys(ATTENTION_LABELS) as Attention[]).map((attention) => ({
-    key: attention as string,
-    label: ATTENTION_LABELS[attention],
-    items: (active[attention] ?? []).toSorted(compareItems("updated")),
+  const [asking = [], finished = []] = [true, false].map((isAsking) =>
+    (active.needs_you ?? []).filter(({ session }) => (session.status !== "idle") === isAsking),
+  );
+  const groups = [
+    { key: "needs_you", label: ATTENTION_LABELS.needs_you, members: asking },
+    { key: "working", label: ATTENTION_LABELS.working, members: active.working ?? [] },
+    { key: "finished", label: "Finished", members: finished },
+    { key: "idle", label: ATTENTION_LABELS.idle, members: active.idle ?? [] },
+  ].map(({ key, label, members }) => ({
+    key,
+    label,
+    items: members.toSorted(compareItems("updated")),
     isCollapsible: true,
   }));
   groups.push({ key: "archived", label: "Archived", items: archived, isCollapsible: true });

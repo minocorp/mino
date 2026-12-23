@@ -55,7 +55,7 @@ function AddHostForm() {
   };
 
   return (
-    <form onSubmit={(event) => void handleSubmit(event)} className="flex items-center gap-2 p-2.5">
+    <form onSubmit={(event) => void handleSubmit(event)} className="flex items-center gap-2 p-2">
       <Input
         value={address}
         onChange={(event) => setAddress(event.target.value)}

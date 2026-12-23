@@ -36,6 +36,10 @@
   .lucide {
     stroke-width: 1.75;
   }
+
+  .lucide.size-3 {
+    stroke-width: 2;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

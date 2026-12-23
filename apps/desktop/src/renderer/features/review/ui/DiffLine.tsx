@@ -11,6 +11,8 @@ const LINE_TONES: Record<ParsedDiffLine["kind"], string> = {
   hunk: "",
 };
 
+const SIGNS: Record<ParsedDiffLine["kind"], string> = { add: "+", del: "−", context: "", hunk: "" };
+
 const CHANGED_TONES: Record<ParsedDiffLine["kind"], string> = {
   add: "rounded-[2px] bg-diff-add-word",
   del: "rounded-[2px] bg-diff-del-word",
@@ -29,6 +31,7 @@ export function DiffLine({ file, line, onComment }: DiffLineProps) {
   return (
     <CodeLine
       number={line.newLine ?? line.oldLine}
+      sign={SIGNS[line.kind]}
       spans={line.spans}
       className={LINE_TONES[line.kind]}
       changedClassName={CHANGED_TONES[line.kind]}

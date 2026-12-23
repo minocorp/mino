@@ -40,7 +40,7 @@ function Files({ title, paths }: { title: string; paths: string[] }) {
   return (
     <section className="mt-3">
       <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
-      <ul className="surface mt-1 max-h-36 overflow-y-auto px-2.5 py-1.5">
+      <ul className="surface mt-1 max-h-36 overflow-y-auto px-2 py-1.5">
         {paths.map((path) => (
           <li key={path} className="flex h-6 items-center">
             <FilePath path={path} />

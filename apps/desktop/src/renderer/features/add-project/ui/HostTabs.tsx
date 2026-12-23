@@ -24,7 +24,7 @@ export function HostTabs({
   }));
 
   return (
-    <div className="no-scrollbar overflow-x-auto px-5">
+    <div className="no-scrollbar overflow-x-auto px-4">
       <Segmented ariaLabel="Computer" value={selectedId} options={options} onChange={onSelect} />
     </div>
   );

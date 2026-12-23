@@ -29,15 +29,15 @@ export function ChangesCard({ changes, turnId }: { changes: FileChange[]; turnId
   };
 
   return (
-    <div className="surface p-1.5">
-      <div className="flex h-7 items-center gap-2 pr-0.5 pl-2">
-        <span className="font-medium">{formatCount(changes.length, "file")} changed</span>
-        <LineCounts added={added} removed={removed} />
-        <Button variant="secondary" size="xs" className="ml-auto" onClick={toggleReview}>
+    <div className="surface @container overflow-hidden">
+      <div className="flex h-9 items-center gap-2 pt-1 pr-2 pl-3">
+        <span className="min-w-0 truncate font-semibold">{formatCount(changes.length, "file")} changed</span>
+        <LineCounts added={added} removed={removed} className="hidden @3xs:inline-flex" />
+        <Button variant={isReviewing ? "outline" : "default"} size="xs" className="ml-auto" onClick={toggleReview}>
           {isReviewing ? "Hide Review" : "Review"}
         </Button>
       </div>
-      <div className="mt-1 flex flex-col">
+      <div className="flex flex-col p-1 pt-0.5">
         {shown.map((change) => (
           <ChangedFile key={change.path} change={change} turnId={turnId} />
         ))}
@@ -69,7 +69,7 @@ function ChangedFile({ change, turnId }: { change: FileChange; turnId: number })
     <ContextMenu>
       <ContextMenuTrigger
         render={
-          <button type="button" onClick={review} className="row h-7 w-full gap-2 px-2">
+          <button type="button" onClick={review} className="row h-8 w-full gap-2 px-2">
             <FilePath path={change.path} />
             <LineCounts added={change.added} removed={change.removed} />
           </button>

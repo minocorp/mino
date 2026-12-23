@@ -27,7 +27,7 @@ export function LocalFolderPicker() {
   };
 
   return (
-    <div className="px-5 pb-5">
+    <div className="px-4 pb-4">
       <button
         type="button"
         onClick={() => void closeWhenAdded(pickLocalProject())}

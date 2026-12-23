@@ -40,7 +40,7 @@ export function DiffFileHeader({
     <ContextMenu>
       <ContextMenuTrigger
         render={
-          <div className="group/file sticky left-0 flex h-9 w-[100cqw] items-center border-b border-border bg-background">
+          <div className="group/file sticky left-0 flex h-9 w-[100cqw] items-center border-b border-background bg-card">
             <button
               type="button"
               aria-expanded={isOpen}

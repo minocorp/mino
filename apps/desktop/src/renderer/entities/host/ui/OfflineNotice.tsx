@@ -8,7 +8,7 @@ import { showError } from "@/shared/lib/toast";
 
 export function OfflineNotice({ host, detail }: { host: KnownHost | null; detail?: string }) {
   return (
-    <div className="surface-raised flex min-h-13 items-center gap-3 py-2.5 pr-3 pl-4 text-muted-foreground">
+    <div className="surface-raised flex min-h-12 items-center gap-3 py-2 pr-3 pl-4 text-muted-foreground">
       {!host || host.isLocal ? (
         <>
           <span className="flex-1">The local daemon is not running.</span>

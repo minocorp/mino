@@ -78,19 +78,19 @@ test("renaming another session with the keyboard does not open it", async () => 
 
 test("double-clicking an unread row renames it where it was", async () => {
   await markUnread("s-idle");
-  await expect(group("Needs you").getByTestId("session-row-s-idle")).toBeVisible();
+  await expect(group("Finished").getByTestId("session-row-s-idle")).toBeVisible();
   await doubleClickInPlace("s-idle");
   await expect(nameField()).toHaveValue("Diff Worker & Shiki 200+ Langs");
-  await expect(group("Needs you").getByLabel("Session name")).toBeFocused();
+  await expect(group("Finished").getByLabel("Session name")).toBeFocused();
 });
 
 test("the list holds still between the clicks of a double-click", async () => {
   await markUnread("s-idle");
-  await expect(group("Needs you").getByTestId("session-row-s-idle")).toBeVisible();
+  await expect(group("Finished").getByTestId("session-row-s-idle")).toBeVisible();
   await row("s-idle").click();
   await doubleClickInPlace("s-running");
   await expect(nameField()).toHaveValue("Electron Zero-FFI Desktop");
-  await expect(group("Sessions").getByTestId("session-row-s-idle")).toBeVisible();
+  await expect(group("Idle").getByTestId("session-row-s-idle")).toBeVisible();
 });
 
 test("a slow first click does not take the focus from the name", async () => {
@@ -122,7 +122,7 @@ test("a name being typed survives the session changing groups", async () => {
   await page.keyboard.type("done");
   await expect(nameField()).toHaveValue("Half done");
   await page.keyboard.press("Enter");
-  await expect(group("Needs you").getByTestId("session-row-s-idle")).toContainText("Half done");
+  await expect(group("Finished").getByTestId("session-row-s-idle")).toContainText("Half done");
 });
 
 test("hiding the sidebar saves the name", async () => {
@@ -184,15 +184,15 @@ test("holding the command key numbers the rows and keeps the numbers while switc
 
   await page.keyboard.down("Meta");
   await expect(rowNumber("s-question")).toHaveText("1");
-  await expect(rowNumber("s-idle")).toHaveText("2");
-  await expect(rowNumber("s-running")).toHaveText("3");
+  await expect(rowNumber("s-running")).toHaveText("2");
+  await expect(rowNumber("s-idle")).toHaveText("3");
   await expect(rowNumber("s-idle")).toHaveCSS("opacity", "1");
 
-  await page.keyboard.press("2");
+  await page.keyboard.press("3");
   await expect(row("s-idle")).toHaveAttribute("aria-current", "true");
   await page.keyboard.press("1");
   await expect(row("s-question")).toHaveAttribute("aria-current", "true");
-  await page.keyboard.press("3");
+  await page.keyboard.press("2");
   await expect(row("s-running")).toHaveAttribute("aria-current", "true");
 
   await page.keyboard.up("Meta");

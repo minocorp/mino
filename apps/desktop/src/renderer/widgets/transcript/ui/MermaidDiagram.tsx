@@ -50,13 +50,13 @@ export function MermaidDiagram({ code }: { code: string }) {
   if (drawing.kind === "drawn") {
     return (
       <div
-        className="surface flex justify-center overflow-x-auto p-3.5"
+        className="surface flex justify-center overflow-x-auto p-3"
         dangerouslySetInnerHTML={{ __html: drawing.svg }}
       />
     );
   }
   if (drawing.kind === "failed") {
-    return <pre className="surface overflow-x-auto p-3.5! font-mono text-xs/5">{code}</pre>;
+    return <pre className="surface overflow-x-auto p-3! font-mono text-xs/5">{code}</pre>;
   }
-  return <div className="surface p-3.5 text-xs text-muted-foreground">Drawing diagram…</div>;
+  return <div className="surface p-3 text-xs text-muted-foreground">Drawing diagram…</div>;
 }

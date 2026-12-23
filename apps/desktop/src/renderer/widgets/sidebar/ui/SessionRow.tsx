@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { Archive, ArchiveRestore, MoreHorizontal, Pin } from "lucide-react";
+import { Archive, ArchiveRestore, MoreHorizontal, Pin, WifiOff } from "lucide-react";
 import { memo, type ReactNode, useState } from "react";
 import type { InboxItem } from "@mino/client";
 
@@ -18,6 +18,7 @@ import {
 } from "@/entities/session";
 import { SessionMenuItems } from "@/features/session-menu";
 import { minoStore, useMino } from "@/shared/model/store";
+import { formatAge } from "@/shared/lib/format";
 import { IconButton } from "@/shared/ui/IconButton";
 
 export const SessionRow = memo(function SessionRow({
@@ -44,7 +45,7 @@ export const SessionRow = memo(function SessionRow({
       void renameSession(item, title);
     };
     return (
-      <div className={cn("flex h-7.5 shrink-0 items-center pr-0.5", session.is_pinned ? "pl-2" : "pl-0.5")}>
+      <div className={cn("flex h-8 shrink-0 items-center pr-0.5", session.is_pinned ? "pl-2" : "pl-0.5")}>
         {session.is_pinned && <PinMark />}
         <TitleField title={session.title} onDone={finish} />
       </div>
@@ -52,6 +53,8 @@ export const SessionRow = memo(function SessionRow({
   }
 
   const isCalling = session.is_unread || session.status === "question";
+  const isStopped = session.status === "question" || session.status === "failed";
+  const waited = formatAge(session.updated_at_ms);
 
   return (
     <div
@@ -60,7 +63,7 @@ export const SessionRow = memo(function SessionRow({
       data-popup-open={isMenuOpen || undefined}
       onPointerEnter={() => setHasActions(true)}
       onFocus={() => setHasActions(true)}
-      className="row group/row relative h-7.5 shrink-0 pr-1 has-[[data-popup-open]]:bg-state-hover"
+      className="row group/row relative h-8 shrink-0 pr-1 has-[[data-popup-open]]:bg-state-hover"
     >
       <button
         type="button"
@@ -76,20 +79,29 @@ export const SessionRow = memo(function SessionRow({
         <span
           className={cn(
             "min-w-0 flex-1 truncate transition-colors",
-            isCalling && "font-medium",
+            (isCalling || isCurrent) && "font-medium",
             !isCalling && !isCurrent && "text-foreground/80 group-hover/row:text-foreground",
             item.isOffline && "text-muted-foreground",
           )}
         >
           {session.title}
         </span>
-        {place && <span className="max-w-2/5 shrink-0 truncate text-xs text-subtle-foreground">{place}</span>}
+        {place && <span className="max-w-2/5 shrink-0 truncate text-xs text-muted-foreground">{place}</span>}
+        {isStopped && !item.isOffline && waited !== "now" && (
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{waited}</span>
+        )}
       </button>
       <Slot action={hasActions && !item.isOffline && <ArchiveButton item={item} />}>
         {session.pull_request && <PullRequestMark pullRequest={session.pull_request} />}
       </Slot>
       <Slot action={hasActions && <SessionActions item={item} />} number={number}>
-        <SessionStatus item={item} />
+        {item.isOffline ? (
+          <WifiOff role="img" aria-label="Offline" className="size-3.5 text-subtle-foreground" />
+        ) : session.status === "idle" && !session.is_unread ? (
+          <span className="text-xs text-muted-foreground tabular-nums">{formatAge(session.updated_at_ms)}</span>
+        ) : (
+          <SessionStatus item={item} />
+        )}
       </Slot>
     </div>
   );
@@ -107,10 +119,10 @@ function usePlaceLabel({ project, hostName, host }: InboxItem): string | null {
   return parts.filter(Boolean).join(" · ") || null;
 }
 
-function describe({ project, hostName, session }: InboxItem): string {
+function describe({ project, hostName, session, isOffline }: InboxItem): string {
   const place = [project, hostName].filter(Boolean).join(" · ");
   const pullRequest = session.pull_request && describePullRequest(session.pull_request);
-  return [session.title, place, pullRequest].filter(Boolean).join("\n");
+  return [session.title, place, isOffline && "Offline", pullRequest].filter(Boolean).join("\n");
 }
 
 function Slot({ children, action, number = null }: { children: ReactNode; action: ReactNode; number?: number | null }) {

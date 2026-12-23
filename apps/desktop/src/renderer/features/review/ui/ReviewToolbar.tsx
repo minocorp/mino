@@ -33,12 +33,12 @@ export function ReviewToolbar({
   const removed = files.reduce((sum, file) => sum + file.removed, 0);
 
   return (
-    <div className="flex h-9 shrink-0 items-center gap-2.5 border-b border-border pr-2 pl-3 text-xs text-muted-foreground">
+    <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border pr-2 pl-3 text-xs text-muted-foreground">
       {turn !== null && (
-        <div className="flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-state-selected pl-2.5">
+        <div className="flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-state-selected pl-2">
           <span className="font-medium text-foreground">Turn {turn}</span>
           <IconButton
-            label="Show all uncommitted changes"
+            label="Show All Uncommitted Changes"
             size="icon-xs"
             onClick={() => minoStore.getState().setDiffTurnFilter(null)}
           >
@@ -52,7 +52,7 @@ export function ReviewToolbar({
           <span className="truncate">{branch}</span>
         </div>
       )}
-      <div className="ml-auto flex shrink-0 items-center gap-2.5">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         {files.length > 0 && (
           <span className="flex items-center gap-2 tabular-nums">
             {formatCount(files.length, "file")}

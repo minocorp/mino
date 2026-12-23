@@ -9,9 +9,9 @@ import type { QuestionFlow } from "../model/useQuestionFlow";
 export function QuestionDock({ flow, onPick }: { flow: QuestionFlow; onPick: (label: string) => void }) {
   const { question, step, total, picks, goBack } = flow;
   return (
-    <div data-testid="question-dock" className="max-h-90 overflow-y-auto border-b border-border p-2">
-      <div className="flex items-start gap-2 px-2 pt-1.5 pb-2">
-        <div className="flex-1 text-base font-medium select-text">
+    <div data-testid="question-dock" className="max-h-90 overflow-y-auto border-b border-border p-3">
+      <div className="flex items-start gap-2 px-1 pt-0.5 pb-3">
+        <div className="flex-1 text-base font-semibold select-text">
           <RichText text={question.text} />
         </div>
         {total > 1 && (
@@ -33,13 +33,13 @@ export function QuestionDock({ flow, onPick }: { flow: QuestionFlow; onPick: (la
             type="button"
             aria-pressed={isPicked}
             onClick={() => onPick(label)}
-            className="row w-full items-start gap-2.5 rounded-lg p-2"
+            className="row mb-1.5 w-full items-start gap-2 rounded-lg bg-state-hover p-2 last:mb-0 hover:bg-state-selected"
           >
             <OptionMark isPicked={isPicked} isMultiple={question.is_multiple}>
               {index + 1}
             </OptionMark>
             <span className="min-w-0 flex-1">
-              {label}
+              <span className="font-medium">{label}</span>
               {description && <span className="block text-xs text-muted-foreground">{description}</span>}
             </span>
           </button>
@@ -61,7 +61,7 @@ function OptionMark({
   return (
     <span
       className={cn(
-        "flex size-4.5 shrink-0 items-center justify-center rounded-sm text-2xs font-medium tabular-nums transition-colors",
+        "flex size-5 shrink-0 items-center justify-center rounded-sm text-xs font-medium tabular-nums transition-colors",
         isPicked ? "bg-primary text-primary-foreground" : "bg-state-selected text-muted-foreground",
       )}
     >

@@ -79,7 +79,7 @@ export function MainWindow() {
         <main className={cn("min-w-0 flex-1 pr-2 pb-2", !isSidebarShown && "pl-2")}>
           <div
             ref={contentRef}
-            className="relative flex h-full overflow-hidden rounded-lg border border-border bg-background"
+            className="relative flex h-full overflow-hidden rounded-lg bg-background"
           >
             {!isPanelMaximized && (
               <section className="flex h-full min-w-0 flex-1 flex-col">

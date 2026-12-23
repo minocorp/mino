@@ -87,7 +87,6 @@ export function Composer({ target }: { target: ComposerTarget }) {
   };
 
   const submit = async (delivery: Delivery) => {
-    if (canStop) stop();
     if (!canSend) return;
     const text = readText(editor).trim();
     if (flow) {
@@ -107,11 +106,21 @@ export function Composer({ target }: { target: ComposerTarget }) {
 
   const pickDigit = (digit: number): boolean => {
     const option = flow?.question.options[digit - 1];
-    if (option) pickOption(option.label);
-    return option !== undefined;
+    if (!flow || !option || isSending) return false;
+    if (flow.question.is_multiple) flow.togglePick(option.label);
+    else flow.setPicks([option.label]);
+    return true;
   };
 
-  useTypeAnywhere(editor, pickDigit);
+  useTypeAnywhere(editor, {
+    pickDigit,
+    unpickDigit: () => flow && !flow.question.is_multiple && flow.setPicks([]),
+    confirm: () => {
+      if (!flow?.picks.length || !canSend) return false;
+      void submit("queue");
+      return true;
+    },
+  });
 
   useEffect(() => {
     if (isAnswering) return;
@@ -140,8 +149,8 @@ export function Composer({ target }: { target: ComposerTarget }) {
       <div className="surface-raised" style={target.kind === "new" ? NEW_SESSION_STYLE : undefined}>
         {flow && <QuestionDock flow={flow} onPick={pickOption} />}
         <AttachmentStrip attachments={attachments} onRemove={(id) => removeAttachment(attachmentKey, id)} />
-        <EditorContent editor={editor} className="px-4 pt-3.5" />
-        <div className="@container flex items-center p-2.5">
+        <EditorContent editor={editor} className="px-4 pt-3" />
+        <div className="@container flex items-center p-2">
           {isAnswering ? (
             <AnswerHint optionCount={flow.question.options.length} />
           ) : (
@@ -182,7 +191,7 @@ function AnswerHint({ optionCount }: { optionCount: number }) {
   if (optionCount === 0) return null;
   return (
     <span className="pl-1.5 text-xs text-muted-foreground">
-      {optionCount === 1 ? "Press 1" : `Press 1–${optionCount}`} or type your own
+      {optionCount === 1 ? "Press 1" : `Press 1–${optionCount}`}, then Return, or type your own
     </span>
   );
 }

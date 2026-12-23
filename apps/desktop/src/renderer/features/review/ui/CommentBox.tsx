@@ -26,7 +26,7 @@ export function CommentBox({
 
   return (
     <div data-testid="inline-comment-box" className="sticky left-0 w-[100cqw] px-3 py-2">
-      <div className="surface flex items-center gap-1.5 p-1.5">
+      <div className="surface-raised flex items-center gap-1.5 p-1.5">
         <Input
           autoFocus
           value={text}

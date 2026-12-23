@@ -7,7 +7,7 @@
           "red": "0.0841",
           "green": "0.0950",
           "blue": "0.1205",
-          "alpha": "0.170"
+          "alpha": "0.200"
         }
       },
       "idiom": "universal"
@@ -25,7 +25,7 @@
           "red": "1.0000",
           "green": "1.0000",
           "blue": "1.0000",
-          "alpha": "0.140"
+          "alpha": "0.170"
         }
       },
       "idiom": "universal"
@@ -43,7 +43,7 @@
           "red": "0.0841",
           "green": "0.0950",
           "blue": "0.1205",
-          "alpha": "0.510"
+          "alpha": "0.600"
         }
       },
       "idiom": "universal"
@@ -65,7 +65,7 @@
           "red": "1.0000",
           "green": "1.0000",
           "blue": "1.0000",
-          "alpha": "0.420"
+          "alpha": "0.510"
         }
       },
       "idiom": "universal"

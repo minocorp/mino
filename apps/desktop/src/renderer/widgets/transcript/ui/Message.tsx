@@ -76,7 +76,7 @@ function Bubble({ text, className }: { text: string; className?: string }) {
   return (
     <div
       className={cn(
-        "rounded-xl bg-secondary px-3.5 py-2 text-base wrap-anywhere break-keep whitespace-pre-wrap select-text",
+        "rounded-xl bg-secondary px-4 py-2 text-base wrap-anywhere break-keep whitespace-pre-wrap select-text",
         className,
       )}
     >

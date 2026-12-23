@@ -20,7 +20,7 @@ export function Disclosure({
   return (
     <Collapsible open={isOpen} onOpenChange={onToggle} className="flex w-full flex-col items-start">
       <div className="group/disclosure flex max-w-full items-center gap-1">
-        <CollapsibleTrigger className="inline-flex min-w-0 items-center gap-1.5 rounded-sm text-left text-muted-foreground transition-colors hover:text-foreground">
+        <CollapsibleTrigger className="inline-flex min-h-6 min-w-0 items-center gap-1.5 rounded-sm text-left text-muted-foreground transition-colors hover:text-foreground">
           {label}
           <ChevronRight
             className={cn(

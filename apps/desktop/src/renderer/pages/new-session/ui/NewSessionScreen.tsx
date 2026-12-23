@@ -28,7 +28,10 @@ function PlaceComposer({ place }: { place: ChosenPlace }) {
   if (isHostOffline(host.state)) return <OfflineNotice host={host} />;
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
+      <h1 className="pb-3 text-center text-xl font-semibold">
+        {project ? `What should we build in ${project.name}?` : "What should we work on?"}
+      </h1>
       <Composer target={{ kind: "new", host: host.id, projectId: project?.id ?? null, checkout }} />
       <PlaceBar place={place} checkout={checkout} onChooseCheckout={setCheckout} />
     </div>

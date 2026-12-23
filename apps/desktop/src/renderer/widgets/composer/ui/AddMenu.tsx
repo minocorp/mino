@@ -48,7 +48,7 @@ export function AddMenu({
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <IconButton label="Add files or commands">
+            <IconButton label="Add Files or Commands">
               <Plus />
             </IconButton>
           }

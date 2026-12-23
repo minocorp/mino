@@ -42,7 +42,7 @@ export function ToastStack({ rightInset }: { rightInset: number }) {
     >
       {toasts.map((item) => (
         <Toast key={item.id} toast={item} swipeDirection={["up", "right"]} className={FROM_TOP}>
-          <ToastContent className="gap-2.5 p-2.5 pl-3.5">
+          <ToastContent className="gap-2 p-2 pl-3">
             {item.type === "error" && <CircleAlert className="size-4 shrink-0 text-destructive" />}
             <div className="min-w-0 flex-1 break-words">
               <ToastTitle />

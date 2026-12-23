@@ -5,6 +5,7 @@ import { bridgeSync } from "@/shared/api/bridge";
 import { runCommand } from "@/shared/model/commands";
 import { useOverlay } from "@/shared/model/overlay";
 import { useMino } from "@/shared/model/store";
+import { Kbd } from "@mino/ui/components/kbd";
 import { NavButton } from "@/shared/ui/NavButton";
 import { SessionList } from "./SessionList";
 
@@ -22,6 +23,7 @@ export function Sidebar({ width }: { width: number }) {
       <NavButton
         icon={<Plus />}
         label="New Session"
+        hint={<Kbd>⌘N</Kbd>}
         isCurrent={isNewSession}
         data-testid="btn-new-session"
         onClick={() => runCommand("new-session")}

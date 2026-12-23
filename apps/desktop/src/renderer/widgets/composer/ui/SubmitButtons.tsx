@@ -6,6 +6,8 @@ import { SHORTCUTS } from "@/shared/config/shortcuts";
 import { IconButton } from "@/shared/ui/IconButton";
 import type { Delivery } from "../api/sendMessage";
 
+const SECOND_CLICK = 2;
+
 export function SubmitButtons({
   canSend,
   canStop,
@@ -27,9 +29,9 @@ export function SubmitButtons({
         label="Stop"
         keys={SHORTCUTS["stop-session"]}
         variant="default"
-        className="rounded-full"
+        className="rounded-full bg-foreground text-background hover:bg-foreground/85"
         data-testid="btn-send"
-        onClick={onStop}
+        onClick={({ detail }) => detail < SECOND_CLICK && onStop()}
       >
         <Square className="size-2.5!" fill="currentColor" />
       </IconButton>
@@ -47,7 +49,7 @@ export function SubmitButtons({
         label="Send"
         keys="↩"
         variant="default"
-        className="rounded-full"
+        className="rounded-full disabled:bg-state-selected disabled:text-muted-foreground disabled:opacity-100"
         data-testid="btn-send"
         disabled={!canSend}
         onClick={() => onSubmit("steer")}
