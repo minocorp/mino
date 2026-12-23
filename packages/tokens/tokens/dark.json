@@ -27,6 +27,7 @@
   "warning-foreground": { "$value": { "colorSpace": "oklch", "components": [0.2, 0.04, 78] } },
   "info": { "$value": { "colorSpace": "oklch", "components": [0.77, 0.1, 215] } },
   "info-foreground": { "$value": { "colorSpace": "oklch", "components": [0.18, 0.03, 215] } },
+  "merged": { "$value": { "colorSpace": "oklch", "components": [0.72, 0.14, 300] } },
   "border": { "$value": { "colorSpace": "oklch", "components": [1, 0, 0], "alpha": 0.08 } },
   "input": { "$value": { "colorSpace": "oklch", "components": [1, 0, 0], "alpha": 0.14 } },
   "ring": { "$value": "{signal}" },
