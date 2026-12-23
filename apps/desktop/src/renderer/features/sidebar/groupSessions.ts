@@ -1,0 +1,90 @@
+import { type Attention, attentionOf, type InboxItem } from "@mino/client";
+import { type GroupBy, sessionKey, type SortBy } from "@mino/state";
+
+interface SessionGroup {
+  key: string;
+  label: string;
+  items: InboxItem[];
+  isCollapsible: boolean;
+}
+
+export interface HeldItem {
+  key: string;
+  attention: Attention;
+}
+
+const ATTENTION_LABELS: Record<Attention, string> = {
+  needs_you: "Needs you",
+  working: "Working",
+  idle: "Sessions",
+};
+
+const NO_PROJECT = "No project";
+
+export function attentionOfItem({ session, isOffline }: InboxItem): Attention {
+  return attentionOf(session, isOffline);
+}
+
+function compareItems(sortBy: SortBy) {
+  return (a: InboxItem, b: InboxItem) => {
+    const pinned = Number(Boolean(b.session.is_pinned)) - Number(Boolean(a.session.is_pinned));
+    if (pinned !== 0) return pinned;
+    if (sortBy === "name") return a.session.title.localeCompare(b.session.title);
+    return b.session.updated_at_ms - a.session.updated_at_ms;
+  };
+}
+
+function groupByAttention(items: InboxItem[], held: HeldItem | null): SessionGroup[] {
+  const archived = items.filter((item) => item.session.is_archived);
+  const active = Object.groupBy(
+    items.filter((item) => !item.session.is_archived),
+    (item): Attention => {
+      const attention = attentionOfItem(item);
+      const isHeld = attention === "idle" && held?.key === sessionKey(item.host, item.session.id);
+      return isHeld ? held.attention : attention;
+    },
+  );
+  const groups = (Object.keys(ATTENTION_LABELS) as Attention[]).map((attention) => ({
+    key: attention as string,
+    label: ATTENTION_LABELS[attention],
+    items: active[attention] ?? [],
+    isCollapsible: true,
+  }));
+  groups.push({ key: "archived", label: "Archived", items: archived, isCollapsible: true });
+  return groups.filter((group) => group.items.length > 0);
+}
+
+function groupByLabel(prefix: string, items: InboxItem[], sortBy: SortBy, labelOf: (item: InboxItem) => string) {
+  const groups = [...Map.groupBy(items, labelOf)].map(([label, members]) => ({
+    key: `${prefix}:${label}`,
+    label,
+    items: members.toSorted(compareItems(sortBy)),
+    isCollapsible: true,
+  }));
+  return sortBy === "name" ? groups.sort((a, b) => a.label.localeCompare(b.label)) : groups;
+}
+
+export function groupSessions(
+  items: InboxItem[],
+  {
+    groupBy,
+    sortBy,
+    held,
+  }: {
+    groupBy: GroupBy;
+    sortBy: SortBy;
+    held: HeldItem | null;
+  },
+): SessionGroup[] {
+  switch (groupBy) {
+    case "status":
+      return groupByAttention(items, held);
+    case "project":
+      return groupByLabel("proj", items, sortBy, (item) => item.project ?? NO_PROJECT);
+    case "host":
+      return groupByLabel("host", items, sortBy, (item) => item.hostName);
+    case "none":
+      if (items.length === 0) return [];
+      return [{ key: "flat", label: "Sessions", items: items.toSorted(compareItems(sortBy)), isCollapsible: false }];
+  }
+}

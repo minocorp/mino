@@ -1,28 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { _electron as electron, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-const MAIN_ENTRY = fileURLToPath(new URL("../out/main/index.js", import.meta.url));
-
-async function launchMockApp() {
-  const userDataDir = mkdtempSync(path.join(os.tmpdir(), "mino-e2e-ud-"));
-  const app = await electron.launch({
-    args: [`--user-data-dir=${userDataDir}`, MAIN_ENTRY],
-    env: {
-      ...process.env,
-      MINO_MOCK: "1",
-    },
-  });
-  const page = await app.firstWindow();
-  await page.waitForSelector('[data-testid="top-bar"]');
-  const close = async () => {
-    await app.close();
-    rmSync(userDataDir, { recursive: true, force: true });
-  };
-  return { app, page, close };
-}
+import { launchMockApp } from "./support/app";
 
 test.describe("mino Desktop E2E (Chrome, IME, Review, Preview Leak, Memory Stress)", () => {
   test("renders 40px chrome, navigates sessions, switches modes, and tears down Preview WebContents cleanly", async () => {

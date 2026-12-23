@@ -53,6 +53,7 @@ run = [
   "bun run --filter @mino/state typecheck",
   "bun run --filter @mino/state test",
   "bun run --filter @mino/desktop typecheck",
+  "bun run --filter @mino/desktop test",
   "bun run --filter @mino/desktop build",
 ]
 

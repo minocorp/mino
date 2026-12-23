@@ -1,0 +1,52 @@
+import { expect, test } from "bun:test";
+import { createMinoStore } from "@mino/state";
+
+import { persistStore } from "./persistence";
+
+function memoryStorage(initial: Record<string, string> = {}): Storage {
+  const items = new Map(Object.entries(initial));
+  return {
+    get length() {
+      return items.size;
+    },
+    clear: () => items.clear(),
+    getItem: (key) => items.get(key) ?? null,
+    key: (index) => [...items.keys()][index] ?? null,
+    removeItem: (key) => void items.delete(key),
+    setItem: (key, value) => void items.set(key, value),
+  };
+}
+
+test("restores saved preferences and keeps defaults for missing ones", () => {
+  const store = createMinoStore();
+  const { sidebarWidth } = store.getState();
+  persistStore(store, memoryStorage({ "mino-desktop-prefs-v1": JSON.stringify({ theme: "light", density: null }) }));
+  expect(store.getState().theme).toBe("light");
+  expect(store.getState().density).toBe("summary");
+  expect(store.getState().sidebarWidth).toBe(sidebarWidth);
+});
+
+test("ignores corrupt storage", () => {
+  const store = createMinoStore();
+  persistStore(store, memoryStorage({ "mino-desktop-prefs-v1": "{" }));
+  expect(store.getState().theme).toBe("system");
+});
+
+test("saves preferences without session data", () => {
+  const store = createMinoStore();
+  const storage = memoryStorage();
+  persistStore(store, storage);
+  store.getState().setTheme("dark");
+  const saved = JSON.parse(storage.getItem("mino-desktop-prefs-v1") ?? "{}");
+  expect(saved.theme).toBe("dark");
+  expect(saved).not.toHaveProperty("hosts");
+});
+
+test("saves a draft at once when asked", () => {
+  const store = createMinoStore();
+  const storage = memoryStorage();
+  const saveDrafts = persistStore(store, storage);
+  store.getState().setDraft("s1", { text: "half written" });
+  saveDrafts();
+  expect(JSON.parse(storage.getItem("mino-desktop-drafts-v1") ?? "{}").s1.text).toBe("half written");
+});

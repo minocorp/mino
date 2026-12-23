@@ -1,46 +1,199 @@
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { _electron as electron, expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
-const MAIN_ENTRY = fileURLToPath(new URL("../out/main/index.js", import.meta.url));
-const DAEMON_BIN = fileURLToPath(new URL("../../../target/debug/mino-daemon", import.meta.url));
+import { type LaunchedApp, launchApp, scratchFolder } from "./support/app";
+import { createRepository, type Daemon, exposeDaemon, startDaemon } from "./support/daemon";
 
-test("connects Electron Main directly to a real isolated mino-daemon over Unix socket", async () => {
-  const minoHome = mkdtempSync(path.join(os.tmpdir(), "mino-e2e-"));
-  const daemon = spawn(DAEMON_BIN, [], {
-    env: { ...process.env, MINO_HOME: minoHome },
-    stdio: "ignore",
+const TAILNET_PORT = 6466;
+
+let daemon: Daemon;
+let launched: LaunchedApp;
+let page: Page;
+let repository: string;
+
+test.beforeEach(async () => {
+  daemon = await startDaemon();
+  repository = createRepository("shop");
+  launched = await launchApp(daemon.env);
+  page = launched.page;
+  await expect
+    .poll(() => page.evaluate(async () => (await window.mino?.snapshotHosts())?.[0]?.state))
+    .toBe("connected");
+  await page.evaluate((folder) => window.mino?.rpc("local", "projects/add", { path: folder }), repository);
+});
+
+test.afterEach(async () => {
+  await launched?.close();
+  daemon?.stop();
+});
+
+const composer = () => page.getByTestId("composer-editor");
+const conversation = () => page.getByTestId("conversation-scroll");
+
+async function write(text: string): Promise<void> {
+  await composer().click();
+  await page.keyboard.insertText(text);
+}
+
+async function startSession(text: string): Promise<void> {
+  await page.getByTestId("btn-new-session").click();
+  await page.getByRole("button", { name: "No project" }).click();
+  await page.getByRole("menuitem", { name: "shop" }).click();
+  await expect(page.getByTestId("btn-model-selector")).toContainText("Opus");
+  await write(text);
+  await page.keyboard.press("Enter");
+}
+
+test("shows the running daemon in Settings", async () => {
+  await page.getByTestId("btn-settings").click();
+  await expect(page.getByTestId("settings-modal")).toContainText(/Running · PID \d+/);
+});
+
+test("reviews real changes from a session", async () => {
+  await startSession("write 3 files");
+  await expect(conversation()).toContainText("Done: write 3 files");
+  await expect(conversation()).toContainText("3 files changed");
+  await conversation().getByRole("button", { name: "Review" }).click();
+  await expect(page.getByTestId("review-panel")).toContainText("file-1.ts");
+  await expect(page.getByTestId("review-panel")).toContainText("value_1_0");
+});
+
+test("answers a question and continues", async () => {
+  await startSession("ask");
+  await page.getByTestId("question-dock").getByText("SQLite").click();
+  await expect(conversation()).toContainText("Using SQLite.");
+  await expect(page.getByTestId("question-dock")).toBeHidden();
+});
+
+test("gives back an unread message with its attachment when stopped", async () => {
+  await startSession("wait");
+  await expect(page.getByTestId("btn-send")).toHaveAccessibleName("Stop");
+  const file = path.join(scratchFolder("files"), "notes.txt");
+  writeFileSync(file, "hello");
+  await write("read this next");
+  await page.locator("input[type=file]").setInputFiles(file);
+  await expect(page.getByTestId("btn-queue-send")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(composer()).toHaveText("");
+  await page.getByTestId("btn-send").click();
+  await expect(composer()).toHaveText("read this next");
+  await expect(page.getByTitle("notes.txt")).toBeVisible();
+});
+
+test("follows a long reply to its end and keeps it virtualized", async () => {
+  await startSession("long 150");
+  const end = conversation().getByText("Section 150");
+  await expect(end).toBeInViewport();
+  expect(await page.getByTestId("virtual-row").count()).toBeLessThan(80);
+
+  await write("one");
+  for (let line = 0; line < 6; line++) await page.keyboard.press("Shift+Enter");
+  await expect(end).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Scroll to end" })).toBeHidden();
+
+  await conversation().hover();
+  await page.mouse.wheel(0, -1200);
+  await expect(page.getByRole("button", { name: "Scroll to end" })).toBeVisible();
+});
+
+test("marks a session read when it finishes on screen, unless marked unread by hand", async () => {
+  await startSession("run");
+  await expect(conversation()).toContainText("Done: run");
+  const unread = page.getByTestId("sidebar").getByRole("img", { name: "Unread" });
+  await expect(unread).toBeHidden();
+  await page.getByRole("button", { name: "Session menu" }).click();
+  await page.getByRole("menuitem", { name: "Mark as Unread" }).click();
+  await expect(unread).toBeVisible();
+});
+
+test("runs what is typed in a terminal", async () => {
+  await startSession("run");
+  await expect(conversation()).toContainText("Done: run");
+  await page.getByTestId("btn-open-panel").click();
+  await page.getByTestId("btn-add-panel-tab").click();
+  await page.getByTestId("menu-add-terminal").click();
+  await page.getByRole("textbox", { name: "Terminal input" }).focus();
+  await page.keyboard.type("touch 한글.txt");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => existsSync(path.join(repository, "한글.txt"))).toBe(true);
+});
+
+test("leaves a session when it is deleted", async () => {
+  await startSession("run");
+  await expect(conversation()).toContainText("Done: run");
+  await page.getByRole("button", { name: "Session menu" }).click();
+  await page.getByRole("menuitem", { name: "Delete…" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByTestId("btn-new-session")).toHaveAttribute("aria-current", "true");
+});
+
+test("opens a link from a reply outside the app", async () => {
+  await launched.app.evaluate(({ shell }) => {
+    shell.openExternal = async (url) => void Object.assign(globalThis, { openedUrl: url });
   });
+  const address = page.url();
+  await startSession("see [the docs](https://example.com/docs)");
+  await conversation().getByRole("link", { name: "the docs" }).last().click({ noWaitAfter: true });
+  await expect
+    .poll(() => launched.app.evaluate(() => (globalThis as { openedUrl?: string }).openedUrl))
+    .toBe("https://example.com/docs");
+  expect(page.url()).toBe(address);
+});
 
-  // Give daemon a moment to bind mino.sock
-  await new Promise((r) => setTimeout(r, 400));
-
-  const userDataDir = mkdtempSync(path.join(os.tmpdir(), "mino-e2e-real-ud-"));
-  const app = await electron.launch({
-    args: [`--user-data-dir=${userDataDir}`, MAIN_ENTRY],
-    env: {
-      ...process.env,
-      MINO_HOME: minoHome,
-      MINO_DAEMON_BIN: DAEMON_BIN,
-    },
+test("keeps streaming a session after another subscription to it closes", async () => {
+  await startSession("run");
+  await expect(conversation()).toContainText("Done: run");
+  await page.evaluate(async () => {
+    const [host] = (await window.mino?.snapshotHosts()) ?? [];
+    const closeOther = await window.mino?.subscribeSession(host.id, host.sessions[0].id, () => {});
+    await closeOther?.();
   });
+  await write("again");
+  await page.keyboard.press("Enter");
+  await expect(conversation()).toContainText("Done: again");
+});
 
+test("keeps streaming the open session after the daemon restarts", async () => {
+  await startSession("run");
+  await expect(conversation()).toContainText("Done: run");
   try {
-    const page = await app.firstWindow();
-    await page.waitForSelector('[data-testid="top-bar"]');
-
-    // Wait for local daemon connection status to appear in Settings
-    await page.locator('[data-testid="btn-settings"]').click();
-    await expect(page.locator('[data-testid="settings-modal"]')).toContainText(/Running · PID \d+/, {
-      timeout: 10_000,
-    });
+    await page.evaluate(() => window.mino?.restartLocalDaemon());
+    await expect(composer()).toBeVisible();
+    await write("again");
+    await page.keyboard.press("Enter");
+    await expect(conversation()).toContainText("Done: again");
   } finally {
-    await app.close();
-    daemon.kill("SIGTERM");
-    rmSync(minoHome, { recursive: true, force: true });
-    rmSync(userDataDir, { recursive: true, force: true });
+    await page.evaluate(() => window.mino?.rpc("local", "daemon/stop", null));
+  }
+});
+
+test("adds a project from a folder on another computer", async () => {
+  const remote = await startDaemon();
+  const close = await exposeDaemon(remote, TAILNET_PORT);
+  const settings = page.getByTestId("settings-modal");
+  try {
+    await page.getByTestId("btn-settings").click();
+    await settings.getByLabel("Tailscale IP").fill("127.0.0.1");
+    await settings.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(settings).toContainText("127.0.0.1Connected");
+    await settings.getByRole("button", { name: "Close" }).click();
+
+    await page.getByTestId("sidebar").getByRole("button", { name: "Add Project" }).click();
+    const dialog = page.getByTestId("add-project-modal");
+    await dialog.getByRole("button", { name: "127.0.0.1" }).click();
+    await dialog.getByLabel("Filter or enter a path").fill(path.dirname(repository));
+    await page.keyboard.press("Enter");
+    await dialog.getByRole("button", { name: "shop" }).first().click();
+    await dialog.getByRole("button", { name: "Add shop" }).click();
+    await expect(dialog).toBeHidden();
+
+    close();
+    remote.stop();
+    await page.getByTestId("btn-settings").click();
+    await expect(settings).toContainText("127.0.0.1Offline");
+  } finally {
+    close();
+    remote.stop();
   }
 });

@@ -1,61 +1,84 @@
-import type { ReactNode } from "react";
-import { useEffect } from "react";
+import { Dialog as BaseDialog } from "@base-ui/react/dialog";
+import { X } from "lucide-react";
+import { useRef, type ReactNode, type RefObject } from "react";
 
-import { cn } from "../../lib/utils";
-import { Button } from "./button";
+import { cn } from "@/lib/cn";
+import { Button, IconButton } from "./button";
 
-export function ModalOverlay({
+export function Dialog({
   open,
   onClose,
   children,
   align = "center",
-  scrimClass = "bg-black/45",
+  className,
+  ariaLabel,
+  initialFocus,
   testId,
 }: {
   open: boolean;
   onClose: () => void;
   children: ReactNode;
   align?: "center" | "top";
-  scrimClass?: string;
-  testId?: string;
+  className?: string;
+  ariaLabel?: string;
+  initialFocus?: RefObject<HTMLElement | null>;
+  testId: string;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
+  const popupRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div
-      data-testid={testId}
-      onClick={onClose}
-      className={cn(
-        "fixed inset-0 z-50 flex justify-center px-6",
-        align === "center" ? "items-center py-6" : "items-start pt-[88px]",
-        scrimClass,
-      )}
-    >
-      <div onClick={(e) => e.stopPropagation()} className="w-full flex justify-center">
-        {children}
-      </div>
+    <BaseDialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
+      <BaseDialog.Portal>
+        <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-scrim transition-opacity duration-150 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0" />
+        <BaseDialog.Viewport
+          data-testid={testId}
+          className={cn(
+            "fixed inset-0 z-50 flex justify-center px-6",
+            align === "center" ? "items-center py-6" : "items-start pt-22",
+          )}
+        >
+          <BaseDialog.Popup
+            ref={popupRef}
+            aria-label={ariaLabel}
+            initialFocus={initialFocus ?? popupRef}
+            className={cn(
+              "popup w-full overflow-hidden rounded-xl shadow-dialog text-ui outline-none focus-visible:outline-none",
+              align === "top" ? "origin-top" : "origin-center",
+              className,
+            )}
+          >
+            {children}
+          </BaseDialog.Popup>
+        </BaseDialog.Viewport>
+      </BaseDialog.Portal>
+    </BaseDialog.Root>
+  );
+}
+
+export function DialogHeader({
+  title,
+  onClose,
+  className,
+}: {
+  title: string;
+  onClose: () => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex shrink-0 items-center justify-between pl-5 pr-3 pt-3 pb-2", className)}>
+      <BaseDialog.Title className="text-title font-semibold">{title}</BaseDialog.Title>
+      <IconButton label="Close" onClick={onClose}>
+        <X />
+      </IconButton>
     </div>
   );
 }
 
-export function AlertConfirmDialog({
+export function ConfirmDialog({
   open,
   title,
   message,
   confirmLabel,
-  destructive = true,
   onConfirm,
   onCancel,
 }: {
@@ -63,26 +86,25 @@ export function AlertConfirmDialog({
   title: string;
   message: string;
   confirmLabel: string;
-  destructive?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
   return (
-    <ModalOverlay open={open} onClose={onCancel} testId="confirm-dialog">
-      <div className="w-full max-w-[380px] rounded-[12px] bg-popover border border-border shadow-[0_12px_28px_rgba(0,0,0,0.34)] p-5 space-y-4">
-        <div className="space-y-1.5">
-          <h2 className="text-[16px] leading-[22px] font-semibold text-foreground">{title}</h2>
-          <p className="text-[13px] leading-[20px] text-muted-foreground">{message}</p>
-        </div>
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="outline" size="compact" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button variant={destructive ? "destructive" : "inverted"} size="compact" onClick={onConfirm}>
-            {confirmLabel}
-          </Button>
-        </div>
+    <Dialog open={open} onClose={onCancel} initialFocus={cancelRef} testId="confirm-dialog" className="max-w-95 p-5">
+      <BaseDialog.Title className="text-title font-semibold">{title}</BaseDialog.Title>
+      <BaseDialog.Description className="mt-1 text-ui leading-5 text-muted-foreground">
+        {message}
+      </BaseDialog.Description>
+      <div className="mt-5 flex items-center justify-end gap-2">
+        <Button ref={cancelRef} variant="secondary" size="md" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant="destructive" size="md" onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
       </div>
-    </ModalOverlay>
+    </Dialog>
   );
 }

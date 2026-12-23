@@ -1,6 +1,8 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { KnownHost } from "@mino/client";
 import type { MethodMap, MethodName, Status, MachineSettings } from "@mino/proto";
+
+import type { NotificationPreferences } from "../main/notifications";
 
 export interface PreviewBounds {
   x: number;
@@ -27,10 +29,27 @@ ipcRenderer.on("mino:port", (event, payload: { key: string }) => {
   }
 });
 
-function awaitPort(key: string): Promise<MessagePort> {
-  return new Promise((resolve) => {
-    portWaiters.set(key, resolve);
-  });
+async function openStream<Event>(
+  channel: "mino:stream:session" | "mino:stream:terminal",
+  hostId: string,
+  id: string,
+  onEvent: (event: Event) => void,
+): Promise<() => Promise<void>> {
+  const key = crypto.randomUUID();
+  const received = new Promise<MessagePort>((resolve) => portWaiters.set(key, resolve));
+  try {
+    await ipcRenderer.invoke(channel, key, hostId, id);
+  } catch (error) {
+    portWaiters.delete(key);
+    throw error;
+  }
+  const port = await received;
+  port.onmessage = ({ data }) => onEvent(data);
+  port.start();
+  return async () => {
+    port.close();
+    await ipcRenderer.invoke("mino:stream:close", key);
+  };
 }
 
 const minoApi = {
@@ -45,8 +64,7 @@ const minoApi = {
 
   addRemoteHost: (address: string, name?: string): Promise<string> =>
     ipcRenderer.invoke("mino:hosts:add", address, name),
-  removeRemoteHost: (hostId: string): Promise<void> =>
-    ipcRenderer.invoke("mino:hosts:remove", hostId),
+  removeRemoteHost: (hostId: string): Promise<void> => ipcRenderer.invoke("mino:hosts:remove", hostId),
   machineStatus: (
     hostId: string,
   ): Promise<{ status: Status | null; settings: MachineSettings | null; logFile: string }> =>
@@ -60,49 +78,29 @@ const minoApi = {
     params: MethodMap[M]["params"],
   ): Promise<MethodMap[M]["output"]> => ipcRenderer.invoke("mino:rpc", hostId, method, params),
 
-  subscribeSession: async (
+  subscribeSession: (
     hostId: string,
     sessionId: string,
     onEvent: (event: unknown) => void,
-  ): Promise<() => Promise<void>> => {
-    const key = `session::${hostId}::${sessionId}`;
-    const portPromise = awaitPort(key);
-    await ipcRenderer.invoke("mino:session:subscribe", hostId, sessionId);
-    const port = await portPromise;
-    port.onmessage = (msg) => onEvent(msg.data);
-    port.start();
-    return async () => {
-      port.close();
-      await ipcRenderer.invoke("mino:session:unsubscribe", key);
-    };
-  },
-
-  subscribeTerminal: async (
+  ): Promise<() => Promise<void>> => openStream("mino:stream:session", hostId, sessionId, onEvent),
+  subscribeTerminal: (
     hostId: string,
     terminalId: string,
     onEvent: (event: { kind: "snapshot" | "output"; bytes: Uint8Array } | { kind: "exited" }) => void,
-  ): Promise<() => Promise<void>> => {
-    const key = `terminal::${hostId}::${terminalId}`;
-    const portPromise = awaitPort(key);
-    await ipcRenderer.invoke("mino:terminal:subscribe", hostId, terminalId);
-    const port = await portPromise;
-    port.onmessage = (msg) => onEvent(msg.data);
-    port.start();
-    return async () => {
-      port.close();
-      await ipcRenderer.invoke("mino:session:unsubscribe", key);
-    };
-  },
+  ): Promise<() => Promise<void>> => openStream("mino:stream:terminal", hostId, terminalId, onEvent),
 
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke("mino:dialog:pick-folder"),
+  pathForFile: (file: File): string => webUtils.getPathForFile(file),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke("mino:shell:open-external", url),
-  openPath: (target: string): Promise<string> => ipcRenderer.invoke("mino:shell:open-path", target),
+  openLogFile: (): Promise<string> => ipcRenderer.invoke("mino:shell:open-log"),
   openInEditor: (editor: string, targetPath: string): Promise<void> =>
     ipcRenderer.invoke("mino:shell:open-editor", editor, targetPath),
 
+  setNotificationPreferences: (preferences: NotificationPreferences): Promise<void> =>
+    ipcRenderer.invoke("mino:notifications:set", preferences),
+
   newWindow: (): Promise<void> => ipcRenderer.invoke("mino:window:new"),
-  setThemeBg: (mode: "dark" | "light"): Promise<void> =>
-    ipcRenderer.invoke("mino:window:set-theme-bg", mode),
+  setThemeBg: (mode: "dark" | "light"): Promise<void> => ipcRenderer.invoke("mino:window:set-theme-bg", mode),
 
   onFullscreen: (listener: (isFullscreen: boolean) => void): (() => void) => {
     const handler = (_e: Electron.IpcRendererEvent, full: boolean) => listener(full);
@@ -117,26 +115,23 @@ const minoApi = {
   },
 
   onFocusSession: (listener: (target: { host: string; sessionId: string }) => void): (() => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, target: { host: string; sessionId: string }) =>
-      listener(target);
+    const handler = (_e: Electron.IpcRendererEvent, target: { host: string; sessionId: string }) => listener(target);
     ipcRenderer.on("mino:focus-session", handler);
+    ipcRenderer.send("mino:focus-session:ready");
     return () => ipcRenderer.removeListener("mino:focus-session", handler);
   },
 
   preview: {
     open: (tabId: string, url: string, bounds: PreviewBounds): Promise<void> =>
       ipcRenderer.invoke("mino:preview:open", tabId, url, bounds),
-    navigate: (tabId: string, url: string): Promise<void> =>
-      ipcRenderer.invoke("mino:preview:navigate", tabId, url),
+    navigate: (tabId: string, url: string): Promise<void> => ipcRenderer.invoke("mino:preview:navigate", tabId, url),
     reload: (tabId: string): Promise<void> => ipcRenderer.invoke("mino:preview:reload", tabId),
     setBounds: (tabId: string, bounds: PreviewBounds): Promise<void> =>
       ipcRenderer.invoke("mino:preview:bounds", tabId, bounds),
     hide: (): Promise<void> => ipcRenderer.invoke("mino:preview:hide"),
     close: (tabId: string): Promise<void> => ipcRenderer.invoke("mino:preview:close", tabId),
-    screenshot: (tabId: string): Promise<string | null> =>
-      ipcRenderer.invoke("mino:preview:screenshot", tabId),
-    toggleDevTools: (tabId: string): Promise<void> =>
-      ipcRenderer.invoke("mino:preview:devtools", tabId),
+    screenshot: (tabId: string): Promise<string | null> => ipcRenderer.invoke("mino:preview:screenshot", tabId),
+    toggleDevTools: (tabId: string): Promise<void> => ipcRenderer.invoke("mino:preview:devtools", tabId),
   },
 
   diagnostics: (): Promise<DiagnosticsInfo> => ipcRenderer.invoke("mino:diagnostics"),

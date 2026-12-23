@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2023",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
@@ -9,7 +10,8 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
-    "types": ["node", "vite/client"]
+    "paths": { "@/*": ["./src/renderer/*"] },
+    "types": ["bun", "node", "vite/client"]
   },
   "include": ["src", "e2e", "electron.vite.config.ts", "vite.mock.config.ts", "playwright.config.ts"]
 }
