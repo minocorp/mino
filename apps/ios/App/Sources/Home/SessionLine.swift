@@ -18,13 +18,15 @@ struct SessionLine: View {
                 .foregroundStyle(.mino.mutedForeground)
                 .fixedSize()
         }
-        .padding(.horizontal, Self.inset)
+        .padding(.leading, Self.inset)
+        .padding(.trailing, item.isArchiveSuggested ? Self.archiveInset : Self.inset)
         .frame(minHeight: TouchTarget.minimum)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 
     static let inset = Space.extraLarge + Space.extraSmall
+    private static let archiveInset = TouchTarget.minimum + Space.medium
 }
 
 private struct SessionLineMark: View {

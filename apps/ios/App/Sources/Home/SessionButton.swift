@@ -25,6 +25,13 @@ struct SessionButton: View {
             }
         }
         .buttonStyle(.minoCard)
+        .accessibilityIdentifier(AccessibilityID.homeSession)
+        .overlay(alignment: .bottomTrailing) {
+            if item.isArchiveSuggested {
+                SuggestedArchiveButton(item: item)
+                    .padding(.trailing, shape == .line ? Space.medium : 0)
+            }
+        }
         .matchedTransitionSource(id: item.id, in: space) { source in
             source.clipShape(.rect(cornerRadius: Radius.extraLarge))
         }
@@ -33,7 +40,6 @@ struct SessionButton: View {
             SessionSwipeActions(item: item)
         }
         .sessionMenu(item)
-        .accessibilityIdentifier(AccessibilityID.homeSession)
     }
 
     private var insets: EdgeInsets {
@@ -48,6 +54,26 @@ struct SessionButton: View {
         case .line:
             EdgeInsets()
         }
+    }
+}
+
+private struct SuggestedArchiveButton: View {
+    let item: InboxItem
+    @Environment(HomeModel.self) private var home
+
+    var body: some View {
+        Button {
+            home.setArchived(true, item.id)
+        } label: {
+            Label(.sessionArchive, systemImage: "archivebox")
+                .labelStyle(.iconOnly)
+                .font(.mino.callout)
+                .foregroundStyle(.mino.mutedForeground)
+                .frame(width: TouchTarget.minimum, height: TouchTarget.minimum)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(AccessibilityID.sessionSuggestedArchive)
     }
 }
 

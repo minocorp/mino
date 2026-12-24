@@ -23,6 +23,10 @@ extension InboxItem {
         tone == .failed && !session.isUnread
     }
 
+    var isArchiveSuggested: Bool {
+        session.isArchiveSuggested && !isOffline
+    }
+
     var place: String {
         [project, hostName].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
     }

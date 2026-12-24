@@ -15,13 +15,8 @@ struct SessionCard: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let changes = item.changes {
-                HStack(spacing: Space.small) {
-                    Text(.changesFiles(Int(changes.files)))
-                        .foregroundStyle(.mino.mutedForeground)
-                    LineCounts(added: changes.added, removed: changes.removed)
-                }
-                .font(.mino.footnote)
+            if item.changes != nil || item.isArchiveSuggested {
+                CardFooter(changes: item.changes)
             }
         }
         .foregroundStyle(.mino.foreground)
@@ -65,6 +60,22 @@ private struct CardCaption: View {
         }
         .font(.mino.footnote)
         .foregroundStyle(.mino.mutedForeground)
+    }
+}
+
+private struct CardFooter: View {
+    let changes: ChangeTotals?
+
+    var body: some View {
+        HStack(spacing: Space.small) {
+            if let changes {
+                Text(.changesFiles(Int(changes.files)))
+                    .foregroundStyle(.mino.mutedForeground)
+                LineCounts(added: changes.added, removed: changes.removed)
+            }
+        }
+        .font(.mino.footnote)
+        .frame(minHeight: Space.large)
     }
 }
 
