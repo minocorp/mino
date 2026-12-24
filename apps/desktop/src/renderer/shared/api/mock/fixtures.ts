@@ -1,5 +1,5 @@
 import type { KnownHost } from "@mino/client";
-import type { AgentCatalog, FileDiff, TranscriptEvent } from "@mino/proto";
+import type { AgentCatalog, FileDiff, TailscaleStatus, TranscriptEvent } from "@mino/proto";
 
 export const MOCK_AGENTS: AgentCatalog[] = [
   {
@@ -97,6 +97,12 @@ export const MOCK_DIFFS: FileDiff[] = [
   },
 ];
 
+export const MOCK_SERVING: TailscaleStatus = {
+  state: "serving",
+  owners: ["mino@minocorp.ai"],
+  addresses: ["100.64.0.2"],
+};
+
 export function createMockHosts(): KnownHost[] {
   return [
     {
@@ -106,6 +112,16 @@ export function createMockHosts(): KnownHost[] {
       isLocal: true,
       state: "connected",
       seenAtMs: Date.now(),
+      status: {
+        version: "0.1.0-mock",
+        pid: 4242,
+        started_at_secs: Math.floor(Date.now() / 1000) - 3600,
+        clients: 1,
+        tailscale: MOCK_SERVING,
+        is_isolated: true,
+      },
+      settings: { keep_awake: true, start_at_login: false },
+      isUpdateWaiting: false,
       projects: [
         { id: "p1", name: "mino", path: "/Users/mino/workspace/minocorp/mino", branch: "feat/electron-desktop" },
       ],
@@ -176,6 +192,9 @@ export function createMockHosts(): KnownHost[] {
       address: "100.64.0.9",
       state: "offline",
       seenAtMs: Date.now() - 7_200_000,
+      status: null,
+      settings: null,
+      isUpdateWaiting: false,
       projects: [],
       agents: [],
       sessions: [

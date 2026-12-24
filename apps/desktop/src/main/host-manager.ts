@@ -44,10 +44,10 @@ interface SavedHost {
   address: string;
 }
 
+type HostIdentity = Pick<KnownHost, "id" | "name" | "isLocal" | "address">;
+
 interface LiveHost {
   meta: KnownHost;
-  status: Status | null;
-  settings: MachineSettings | null;
   connection: Connection | null;
   reconnectTimer: NodeJS.Timeout | null;
   failures: number;
@@ -58,13 +58,6 @@ interface LiveHost {
 export interface AppBuild {
   version: string;
   isPackaged: boolean;
-}
-
-export interface MachineStatus {
-  status: Status | null;
-  settings: MachineSettings | null;
-  logFile: string;
-  isUpdateWaiting: boolean;
 }
 
 export interface HostNotificationEvent {
@@ -101,29 +94,11 @@ export class HostManager {
     this.registerHost({
       id: LOCAL_HOST_ID,
       name: os.hostname().replace(/\.local$/, ""),
-      os: process.platform,
       isLocal: true,
-      state: "connecting",
-      seenAtMs: Date.now(),
-      projects: [],
-      sessions: [],
-      agents: [],
     });
 
-    const saved = await this.loadSavedHosts();
-    for (const remote of saved) {
-      this.registerHost({
-        id: remote.id,
-        name: remote.name,
-        os: null,
-        isLocal: false,
-        address: remote.address,
-        state: "connecting",
-        seenAtMs: 0,
-        projects: [],
-        sessions: [],
-        agents: [],
-      });
+    for (const { id, name, address } of await this.loadSavedHosts()) {
+      this.registerHost({ id, name, address, isLocal: false });
     }
 
     for (const host of this.hosts.values()) {
@@ -149,16 +124,6 @@ export class HostManager {
     return [...this.hosts.values()].map((h) => ({ ...h.meta }));
   }
 
-  machineStatus(hostId: string): MachineStatus {
-    const host = this.hosts.get(hostId);
-    return {
-      status: host?.status ?? null,
-      settings: host?.settings ?? null,
-      logFile: this.paths.logFile,
-      isUpdateWaiting: Boolean(host?.meta.isLocal && this.hasOlderDaemon(host)),
-    };
-  }
-
   onHosts(listener: (hosts: KnownHost[]) => void): () => void {
     this.listeners.add(listener);
     listener(this.snapshot());
@@ -174,18 +139,7 @@ export class HostManager {
     const trimmed = address.trim();
     const id = `remote-${trimmed}`;
     if (!this.hosts.has(id)) {
-      this.registerHost({
-        id,
-        name: name || trimmed,
-        os: null,
-        isLocal: false,
-        address: trimmed,
-        state: "connecting",
-        seenAtMs: 0,
-        projects: [],
-        sessions: [],
-        agents: [],
-      });
+      this.registerHost({ id, name: name || trimmed, address: trimmed, isLocal: false });
       await this.persistSavedHosts();
       const entry = this.hosts.get(id);
       if (entry) void this.connectHost(entry);
@@ -225,7 +179,7 @@ export class HostManager {
     this.isRestarting = true;
     try {
       const local = this.hosts.get(LOCAL_HOST_ID);
-      const pid = local?.status?.pid;
+      const pid = local?.meta.status?.pid;
       await this.call(LOCAL_HOST_ID, "daemon/stop", null).catch(() => {});
       for (let attempt = 0; attempt < DAEMON_STOP_ATTEMPTS && (local?.connection || isRunning(pid)); attempt++) {
         await sleep(DAEMON_WAIT_MS);
@@ -301,11 +255,20 @@ export class HostManager {
     this.hosts.clear();
   }
 
-  private registerHost(meta: KnownHost): void {
-    this.hosts.set(meta.id, {
-      meta,
-      status: null,
-      settings: null,
+  private registerHost(identity: HostIdentity): void {
+    this.hosts.set(identity.id, {
+      meta: {
+        ...identity,
+        os: identity.isLocal ? process.platform : null,
+        state: "connecting",
+        seenAtMs: identity.isLocal ? Date.now() : 0,
+        status: null,
+        settings: null,
+        isUpdateWaiting: false,
+        projects: [],
+        sessions: [],
+        agents: [],
+      },
       connection: null,
       reconnectTimer: null,
       failures: 0,
@@ -315,14 +278,14 @@ export class HostManager {
     this.scheduleEmit();
   }
 
-  private hasOlderDaemon({ status }: LiveHost): boolean {
-    return this.build.isPackaged && status !== null && isOlderDaemon(status.version, this.build.version);
+  private isUpdateWaiting(isLocal: boolean, daemonVersion: string): boolean {
+    return isLocal && this.build.isPackaged && isOlderDaemon(daemonVersion, this.build.version);
   }
 
   private async replaceOlderDaemon(): Promise<void> {
     const local = this.hosts.get(LOCAL_HOST_ID);
     if (!local?.connection || this.isCheckingDaemon || this.isRestarting || this.hasReplacedDaemon) return;
-    if (!this.hasOlderDaemon(local)) return;
+    if (!local.meta.isUpdateWaiting) return;
     this.isCheckingDaemon = true;
     try {
       if (await isDaemonIdle(local.connection, () => local.meta.sessions)) {
@@ -350,7 +313,7 @@ export class HostManager {
   private keepStartingAtLogin(entry: LiveHost, connection: Connection): void {
     if (!entry.meta.isLocal || !this.hasSpawnedDaemon || !this.build.isPackaged) return;
     this.hasSpawnedDaemon = false;
-    if (!entry.settings?.start_at_login) return;
+    if (!entry.meta.settings?.start_at_login) return;
     void connection.call("settings/update", { start_at_login: true }).catch(() => {});
   }
 
@@ -383,17 +346,13 @@ export class HostManager {
       entry.meta.seenAtMs = Date.now();
 
       connection.onClose(() => {
-        if (entry.connection === connection) {
-          entry.connection = null;
-          entry.meta.state = "offline";
-          this.scheduleEmit();
-          this.scheduleReconnect(entry);
-        }
+        if (entry.connection === connection) this.loseConnection(entry);
       });
 
       await Promise.all([
         connection.subscribe<Status>("daemon", (status) => {
-          entry.status = status;
+          entry.meta.status = status;
+          entry.meta.isUpdateWaiting = this.isUpdateWaiting(entry.meta.isLocal, status.version);
           entry.meta.seenAtMs = Date.now();
           this.scheduleEmit();
         }),
@@ -408,7 +367,7 @@ export class HostManager {
           if (entry.meta.isLocal) void this.replaceOlderDaemon();
         }),
         connection.subscribe<MachineSettings>("settings", (settings) => {
-          entry.settings = settings;
+          entry.meta.settings = settings;
           this.scheduleEmit();
         }),
       ]);
@@ -426,12 +385,19 @@ export class HostManager {
         })
         .catch(() => {});
     } catch {
-      entry.connection = null;
       transport?.close();
-      entry.meta.state = "offline";
-      this.scheduleEmit();
-      this.scheduleReconnect(entry);
+      this.loseConnection(entry);
     }
+  }
+
+  private loseConnection(entry: LiveHost): void {
+    entry.connection = null;
+    entry.meta.state = "offline";
+    entry.meta.status = null;
+    entry.meta.settings = null;
+    entry.meta.isUpdateWaiting = false;
+    this.scheduleEmit();
+    this.scheduleReconnect(entry);
   }
 
   private async connectLocal(): Promise<NodeSocketTransport> {

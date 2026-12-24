@@ -37,6 +37,9 @@ describe("@mino/client inbox & outline", () => {
         isLocal: true,
         state: "connected",
         seenAtMs: 1000,
+        status: null,
+        settings: null,
+        isUpdateWaiting: false,
         projects: [{ id: "p1", name: "mino", path: "/tmp/mino" }],
         agents: [],
         sessions: [

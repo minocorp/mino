@@ -3,9 +3,19 @@ import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 
 import { type LaunchedApp, launchApp, scratchFolder } from "./support/app";
-import { BARE_SHELL, createRepository, type Daemon, daemonPid, exposeDaemon, startDaemon } from "./support/daemon";
+import {
+  BARE_SHELL,
+  createRepository,
+  type Daemon,
+  daemonPid,
+  exposeDaemon,
+  fakeTailscale,
+  SHELL,
+  startDaemon,
+} from "./support/daemon";
 
 const TAILNET_PORT = 6466;
+const UNASSIGNED_ADDRESS = "192.0.2.1";
 const RED_PIXEL =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
 
@@ -339,4 +349,25 @@ test("says what to install when no agent is found", async () => {
   await expect(notice).toContainText("claude is not installed on this host");
   await notice.getByRole("button", { name: "Check Again" }).click();
   await expect(launched.page.locator('[data-slot="toast"]')).toContainText("Still not found");
+});
+
+test("remote access that cannot serve stays on, says why, and can be turned off", async () => {
+  await launched.close();
+  daemon.stop();
+  const PATH = `${fakeTailscale(UNASSIGNED_ADDRESS)}${path.delimiter}${process.env.PATH}`;
+  daemon = await startDaemon(SHELL, { PATH });
+  launched = await launchApp(daemon.env);
+  await launched.page.getByTestId("btn-settings").click();
+  const settings = launched.page.getByTestId("settings-modal");
+  const remoteAccess = settings.getByRole("switch", { name: "Remote access" });
+  await expect(remoteAccess).toBeEnabled();
+  await expect(remoteAccess).not.toBeChecked();
+
+  await remoteAccess.click();
+  await expect(remoteAccess).toBeChecked();
+  await expect(settings.getByRole("alert")).toContainText(`failed to listen on ${UNASSIGNED_ADDRESS}`);
+
+  await remoteAccess.click();
+  await expect(remoteAccess).not.toBeChecked();
+  await expect(settings.getByRole("alert")).toBeHidden();
 });

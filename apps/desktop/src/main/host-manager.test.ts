@@ -14,6 +14,7 @@ let home: string;
 let previousHome: string | undefined;
 let manager: HostManager | undefined;
 let server: net.Server | undefined;
+let sockets: net.Socket[] = [];
 
 beforeEach(async () => {
   home = await mkdtemp(path.join(os.tmpdir(), "mino-"));
@@ -54,10 +55,12 @@ function answer(method: string, topic: unknown): unknown {
   return { subscription: topic === "projects" ? 2 : 3, value: [] };
 }
 
-const localStatus = () => manager?.machineStatus(LOCAL_HOST_ID).status;
+const localStatus = () => manager?.snapshot().find(({ id }) => id === LOCAL_HOST_ID)?.status;
 
 async function connectTo(respond: (topic: unknown, reply: string, send: (text: string) => void) => void) {
+  sockets = [];
   server = net.createServer((socket) => {
+    sockets.push(socket);
     let buffer = "";
     socket.on("data", (chunk) => {
       buffer += chunk.toString();
@@ -96,4 +99,12 @@ test("a status change that arrives together with the first status is kept", asyn
     send(topic === "daemon" ? `${reply}${JSON.stringify(serving)}\n` : reply),
   );
   expect(state).toBe("serving");
+});
+
+test("a lost connection leaves no status behind", async () => {
+  await connectTo((_topic, reply, send) => send(reply));
+  expect(localStatus()?.tailscale.state).toBe("off");
+  for (const socket of sockets) socket.destroy();
+  await Bun.sleep(SETTLE_MS);
+  expect(localStatus()).toBeNull();
 });

@@ -1,4 +1,4 @@
-import type { AgentCatalog, Project, Session } from "@mino/proto";
+import type { AgentCatalog, MachineSettings, Project, Session, Status } from "@mino/proto";
 
 export type LinkState = "connected" | "connecting" | "offline";
 
@@ -10,6 +10,9 @@ export interface KnownHost {
   address?: string;
   state: LinkState;
   seenAtMs: number;
+  status: Status | null;
+  settings: MachineSettings | null;
+  isUpdateWaiting: boolean;
   projects: Project[];
   sessions: Session[];
   agents: AgentCatalog[];
