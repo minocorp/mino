@@ -47,6 +47,14 @@ export type TailscaleState = "off" | "serving" | "unavailable" | "unknown";
 
 export type TailscaleEnableParams = { owners?: Array<string> | null, };
 
+export type Phone = { key: string, device: string, environment: PushEnvironment, kinds: Array<AlertKind>, };
+
+export type PushEnvironment = "development" | "production";
+
+export type AlertKind = "needed" | "finished";
+
+export type AlertsDisableParams = { key: string, };
+
 export type Host = { node: string, name: string, os: string, self: boolean, endpoints: Array<Endpoint>, };
 
 export type Endpoint = { "kind": "tailnet", address: string, } | { "kind": "unknown" };
@@ -228,6 +236,8 @@ export interface MethodMap {
   "tailscale/enable": { params: TailscaleEnableParams; output: TailscaleStatus };
   "tailscale/disable": { params: null; output: TailscaleStatus };
   "settings/update": { params: SettingsChange; output: MachineSettings };
+  "alerts/enable": { params: Phone; output: null };
+  "alerts/disable": { params: AlertsDisableParams; output: null };
   "agents/list": { params: AgentsListParams; output: Array<AgentCatalog> };
   "projects/add": { params: ProjectsAddParams; output: Project };
   "projects/remove": { params: ProjectParams; output: null };

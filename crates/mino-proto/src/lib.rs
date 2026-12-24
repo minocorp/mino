@@ -1,4 +1,5 @@
 mod agent;
+mod alert;
 mod connection;
 mod host;
 mod project;
@@ -8,6 +9,9 @@ mod session;
 mod terminal;
 
 pub use agent::{Agent, AgentCatalog, AgentsList, AgentsListParams, Model, SlashCommand};
+pub use alert::{
+    AlertKind, AlertsDisable, AlertsDisableParams, AlertsEnable, Phone, PushEnvironment,
+};
 pub use connection::{
     Event, Initialize, InitializeParams, InitializeResult, Peer, Ping, RevisionRange, Subscribe,
     SubscribeParams, SubscribeResult, Topic, Unsubscribe, UnsubscribeParams,

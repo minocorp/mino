@@ -12,6 +12,7 @@ mino-client.workspace = true
 mino-proto.workspace = true
 
 anyhow.workspace = true
+aws-lc-rs.workspace = true
 base64.workspace = true
 clap.workspace = true
 dirs.workspace = true
@@ -20,11 +21,13 @@ futures-util.workspace = true
 imagesize.workspace = true
 interprocess.workspace = true
 portable-pty.workspace = true
+pulldown-cmark.workspace = true
 ratatui.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
+ureq.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

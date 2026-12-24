@@ -5,14 +5,15 @@ use anyhow::Result;
 use serde_json::Value;
 
 use mino_proto::{
-    AgentsList, DaemonStatus, FilesList, FilesRead, FilesRoot, FilesSearch, FoldersCreate,
-    FoldersList, HostsList, Method, Ping, ProjectsAdd, ProjectsBranches, ProjectsRemove,
-    PullRequestsCheck, RpcError, SessionsAnswer, SessionsArchive, SessionsBackgroundStop,
-    SessionsChanges, SessionsDelete, SessionsHistory, SessionsPin, SessionsQueueCancel,
-    SessionsQueueEdit, SessionsRead, SessionsRename, SessionsRevert, SessionsSend, SessionsStart,
-    SessionsStep, SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUndoPreview,
-    SessionsUnread, SettingsUpdate, TailscaleDisable, TailscaleEnable, TerminalsClose,
-    TerminalsList, TerminalsOpen, TerminalsResize, TerminalsWrite, UploadsAdd, UploadsRead,
+    AgentsList, AlertsDisable, AlertsEnable, DaemonStatus, FilesList, FilesRead, FilesRoot,
+    FilesSearch, FoldersCreate, FoldersList, HostsList, Method, Ping, ProjectsAdd,
+    ProjectsBranches, ProjectsRemove, PullRequestsCheck, RpcError, SessionsAnswer, SessionsArchive,
+    SessionsBackgroundStop, SessionsChanges, SessionsDelete, SessionsHistory, SessionsPin,
+    SessionsQueueCancel, SessionsQueueEdit, SessionsRead, SessionsRename, SessionsRevert,
+    SessionsSend, SessionsStart, SessionsStep, SessionsStop, SessionsUncommitted, SessionsUndo,
+    SessionsUndoPreview, SessionsUnread, SettingsUpdate, TailscaleDisable, TailscaleEnable,
+    TerminalsClose, TerminalsList, TerminalsOpen, TerminalsResize, TerminalsWrite, UploadsAdd,
+    UploadsRead,
 };
 
 use crate::daemon::{Daemon, files, git, projects, settings, tailnet};
@@ -30,6 +31,14 @@ pub async fn call(daemon: &Arc<Daemon>, method: &str, params: Value) -> Result<V
         SettingsUpdate::NAME => {
             let params = params_of::<SettingsUpdate>(params)?;
             reply::<SettingsUpdate>(settings::update(daemon, params).await)
+        }
+        AlertsEnable::NAME => {
+            let phone = params_of::<AlertsEnable>(params)?;
+            reply::<AlertsEnable>(daemon.phones.enable(phone).await)
+        }
+        AlertsDisable::NAME => {
+            let params = params_of::<AlertsDisable>(params)?;
+            reply::<AlertsDisable>(daemon.phones.disable(&params.key).await)
         }
         AgentsList::NAME => {
             let params = params_of::<AgentsList>(params)?;

@@ -249,6 +249,7 @@ impl LiveSession {
             .conversation
             .answer(entry, answers)
             .context("the question is no longer open")?;
+        state.summary.session.is_unread = false;
         self.deliver(&mut state, Input::Answer(answer)).await;
         self.publish(&mut state).await;
         Ok(())
@@ -650,6 +651,7 @@ impl LiveSession {
                     self.begin_turn(&mut state).await;
                 }
                 if matches!(output, Output::Asked { .. }) {
+                    state.summary.session.is_unread = true;
                     state.summary.session.updated_at_ms = unix_now_ms();
                 }
                 if let Output::Delegated { delegation, .. } = &output {

@@ -7,24 +7,25 @@ use std::process::ExitCode;
 use ts_rs::{Config, TS};
 
 use mino_proto::{
-    Action, Activity, Agent, AgentCatalog, AgentLimits, AgentsListParams, Attachment,
-    BackgroundTask, ChangeTotals, Checkout, ContextUsage, Delay, Deleted, Draft, EndedTask,
-    Endpoint, Entry, EntryBody, Event, FileChange, FileContent, FileDiff, FileList, FileMatch,
-    FilesListParams, FilesReadParams, FilesRoot, FilesSearchParams, Folder, FoldersCreateParams,
-    FoldersListParams, History, Host, InitializeParams, InitializeResult, JsonRpc, Latest,
-    MIN_REVISION, MachineSettings, Model, ModelChoice, Notification, Outcome, Peer, Project,
-    ProjectParams, ProjectsAddParams, PullRequest, PullRequestState, Question, QuestionOption,
-    QueuedMessage, REVISION, Request, Response, RevisionRange, RpcError, SendDelivery, Session,
-    SessionParams, SessionStatus, SessionsAnswerParams, SessionsArchiveParams,
-    SessionsBackgroundStopParams, SessionsChangesParams, SessionsHistoryParams, SessionsPinParams,
-    SessionsQueueCancelParams, SessionsQueueEditParams, SessionsRenameParams, SessionsRevertParams,
-    SessionsSendParams, SessionsStartParams, SessionsStepParams, SessionsUndoParams,
-    SessionsUndoPreviewParams, SessionsUnreadParams, SettingsChange, ShownImage, SlashCommand,
-    Status, Step, StepStatus, Subagent, Subfolder, SubscribeParams, SubscribeResult, TAILNET_PORT,
-    TailscaleEnableParams, TailscaleState, TailscaleStatus, Terminal, TerminalEvent,
-    TerminalParams, TerminalSize, TerminalsListParams, TerminalsOpenParams, TerminalsResizeParams,
-    TerminalsWriteParams, Topic, TranscriptEvent, Turn, TurnEnd, UnavailableReason, UndoPreview,
-    UndoScope, UnsubscribeParams, UploadsAddParams, UploadsReadParams, UsageLimit,
+    Action, Activity, Agent, AgentCatalog, AgentLimits, AgentsListParams, AlertKind,
+    AlertsDisableParams, Attachment, BackgroundTask, ChangeTotals, Checkout, ContextUsage, Delay,
+    Deleted, Draft, EndedTask, Endpoint, Entry, EntryBody, Event, FileChange, FileContent,
+    FileDiff, FileList, FileMatch, FilesListParams, FilesReadParams, FilesRoot, FilesSearchParams,
+    Folder, FoldersCreateParams, FoldersListParams, History, Host, InitializeParams,
+    InitializeResult, JsonRpc, Latest, MIN_REVISION, MachineSettings, Model, ModelChoice,
+    Notification, Outcome, Peer, Phone, Project, ProjectParams, ProjectsAddParams, PullRequest,
+    PullRequestState, PushEnvironment, Question, QuestionOption, QueuedMessage, REVISION, Request,
+    Response, RevisionRange, RpcError, SendDelivery, Session, SessionParams, SessionStatus,
+    SessionsAnswerParams, SessionsArchiveParams, SessionsBackgroundStopParams,
+    SessionsChangesParams, SessionsHistoryParams, SessionsPinParams, SessionsQueueCancelParams,
+    SessionsQueueEditParams, SessionsRenameParams, SessionsRevertParams, SessionsSendParams,
+    SessionsStartParams, SessionsStepParams, SessionsUndoParams, SessionsUndoPreviewParams,
+    SessionsUnreadParams, SettingsChange, ShownImage, SlashCommand, Status, Step, StepStatus,
+    Subagent, Subfolder, SubscribeParams, SubscribeResult, TAILNET_PORT, TailscaleEnableParams,
+    TailscaleState, TailscaleStatus, Terminal, TerminalEvent, TerminalParams, TerminalSize,
+    TerminalsListParams, TerminalsOpenParams, TerminalsResizeParams, TerminalsWriteParams, Topic,
+    TranscriptEvent, Turn, TurnEnd, UnavailableReason, UndoPreview, UndoScope, UnsubscribeParams,
+    UploadsAddParams, UploadsReadParams, UsageLimit,
 };
 
 fn main() -> ExitCode {
@@ -105,6 +106,10 @@ fn core_decls(cfg: &Config) -> Vec<String> {
         TailscaleStatus::decl(cfg),
         TailscaleState::decl(cfg),
         TailscaleEnableParams::decl(cfg),
+        Phone::decl(cfg),
+        PushEnvironment::decl(cfg),
+        AlertKind::decl(cfg),
+        AlertsDisableParams::decl(cfg),
         Host::decl(cfg),
         Endpoint::decl(cfg),
         Project::decl(cfg),
@@ -209,6 +214,8 @@ const METHOD_MAP: &str = r#"export interface MethodMap {
   "tailscale/enable": { params: TailscaleEnableParams; output: TailscaleStatus };
   "tailscale/disable": { params: null; output: TailscaleStatus };
   "settings/update": { params: SettingsChange; output: MachineSettings };
+  "alerts/enable": { params: Phone; output: null };
+  "alerts/disable": { params: AlertsDisableParams; output: null };
   "agents/list": { params: AgentsListParams; output: Array<AgentCatalog> };
   "projects/add": { params: ProjectsAddParams; output: Project };
   "projects/remove": { params: ProjectParams; output: null };

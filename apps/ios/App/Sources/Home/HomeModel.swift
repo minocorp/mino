@@ -63,7 +63,7 @@ final class HomeModel {
         suspension?.cancel()
         let activity = UIApplication.shared.beginBackgroundTask()
         suspension = Task {
-            try? await Task.sleep(for: BackgroundCheck.grace)
+            try? await Task.sleep(for: Self.timeToFinish)
             if !Task.isCancelled {
                 await store.suspend()
             }
@@ -71,11 +71,10 @@ final class HomeModel {
         }
     }
 
-    func check(for duration: Duration) async {
-        guard let store else { return }
-        store.resume()
-        try? await Task.sleep(for: duration)
-        await store.suspend()
+    var seen: Set<SessionRef> {
+        let connected = Set(computers.filter { $0.state == .connected }.map(\.id))
+        let shown = (items + archived).filter { connected.contains($0.host) }
+        return Set(shown.filter { !$0.session.isUnread }.map(\.id))
     }
 
     func computer(_ id: ComputerID) -> Computer? {
@@ -112,4 +111,5 @@ final class HomeModel {
     }
 
     private static let clientName = "mino-ios"
+    private static let timeToFinish = Duration.seconds(20)
 }

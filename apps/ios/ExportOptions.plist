@@ -16,6 +16,8 @@
 	<dict>
 		<key>ai.minocorp.mino</key>
 		<string>ai.minocorp.mino App Store</string>
+		<key>ai.minocorp.mino.notifications</key>
+		<string>ai.minocorp.mino.notifications App Store</string>
 	</dict>
 	<key>manageAppVersionAndBuildNumber</key>
 	<false/>

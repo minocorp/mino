@@ -24,7 +24,7 @@ use crate::daemon::pull_requests::Tracked;
 use crate::daemon::sessions::store::Store;
 use crate::daemon::terminals::Terminals;
 use crate::daemon::uploads::Uploads;
-use crate::daemon::{Log, git, unix_now_ms};
+use crate::daemon::{Log, git, shortened, unix_now_ms};
 
 pub use live::LiveSession;
 pub use store::{Summary, load_all};
@@ -185,7 +185,7 @@ impl Sessions {
             .find(|line| !line.is_empty())
             .context("type a name first")?;
         let session = self.get(id).await?;
-        session.rename(shortened(title)).await;
+        session.rename(shortened(title, TITLE_MAX_CHARS)).await;
         Ok(())
     }
 
@@ -464,17 +464,10 @@ fn title_of(draft: &Draft) -> String {
         .attachments
         .first()
         .map(|attachment| attachment.name.as_str());
-    shortened(first_line.or(name).unwrap_or("New session"))
-}
-
-fn shortened(title: &str) -> String {
-    if title.chars().count() <= TITLE_MAX_CHARS {
-        return title.to_owned();
-    }
-    let cut: String = title.chars().take(TITLE_MAX_CHARS).collect();
-    cut.rsplit_once(char::is_whitespace)
-        .map_or(cut.as_str(), |(words, _)| words)
-        .to_owned()
+    shortened(
+        first_line.or(name).unwrap_or("New session"),
+        TITLE_MAX_CHARS,
+    )
 }
 
 #[cfg(test)]
@@ -998,9 +991,10 @@ mod tests {
         let (started, mut agent) = harness.start("Start").await;
         agent.ask("Which size?").await;
         let asked = |session: &Session| session.status == SessionStatus::Question;
-        harness.until(&started.id, asked).await;
+        assert!(harness.until(&started.id, asked).await.is_unread);
         let session = harness.sessions.get(&started.id).await.unwrap();
         session.answer(2, vec!["Large".into()]).await.unwrap();
+        assert!(!session.session().await.is_unread);
         let Input::Answer(answer) = agent.receive().await else {
             panic!("expected an answer");
         };

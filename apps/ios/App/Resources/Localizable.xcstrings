@@ -296,13 +296,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS decides when mino can check in the background, so these can arrive late."
+            "value": "Sent through mino's server, encrypted so that only this iPhone can read them."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "백그라운드에서 언제 확인할지는 iOS가 정해서 늦게 올 수 있어요."
+            "value": "mino 서버를 거치지만 암호화되어 있어 이 iPhone에서만 읽을 수 있어요."
           }
         }
       }
@@ -337,6 +337,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "알림"
+          }
+        }
+      }
+    },
+    "alertsUnreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An agent needs you"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에이전트가 기다리고 있어요"
           }
         }
       }

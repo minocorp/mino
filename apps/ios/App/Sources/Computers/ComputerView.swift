@@ -7,6 +7,7 @@ struct ComputerView: View {
     @State private var isAddingProject = false
     @State private var isRemoving = false
     @Environment(HomeModel.self) private var home
+    @Environment(AlertsModel.self) private var alerts
     @Environment(\.dismiss) private var dismiss
 
     init(id: ComputerID) {
@@ -56,8 +57,7 @@ struct ComputerView: View {
             titleVisibility: .visible,
         ) {
             Button(.computerRemove, role: .destructive) {
-                home.store?.removeComputer(model.id)
-                dismiss()
+                remove()
             }
             .accessibilityIdentifier(AccessibilityID.computerRemoveConfirm)
         } message: {
@@ -66,6 +66,15 @@ struct ComputerView: View {
         .task {
             await model.follow(home.store)
         }
+    }
+
+    private func remove() {
+        guard let store = home.store else { return }
+        Task {
+            await alerts.leave(model.id, store: store)
+            store.removeComputer(model.id)
+        }
+        dismiss()
     }
 }
 
@@ -143,4 +152,5 @@ private struct ProjectsSection: View {
         ComputerView(id: Sample.ref.computer)
     }
     .environment(HomeModel(computers: [Sample.computer]))
+    .environment(AlertsModel())
 }

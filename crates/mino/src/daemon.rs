@@ -1,4 +1,5 @@
 mod agent;
+mod alerts;
 mod awake;
 mod catalogs;
 mod connection;
@@ -6,9 +7,11 @@ mod feed;
 mod files;
 mod git;
 mod methods;
+mod phones;
 mod ports;
 mod projects;
 mod pull_requests;
+mod push;
 mod sessions;
 mod settings;
 mod shell;
@@ -34,12 +37,14 @@ use interprocess::local_socket::tokio::{Listener, Stream as LocalStream, prelude
 use tokio::sync::{Notify, watch};
 
 use mino_client::{Paths, VERSION};
-use mino_proto::{MAX_LINE_BYTES, MachineSettings, Status, TAILNET_PORT, TailscaleStatus};
+use mino_proto::{MAX_LINE_BYTES, MachineSettings, Phone, Status, TAILNET_PORT, TailscaleStatus};
 
 use crate::daemon::agent::{Agents, InstalledAgents};
 use crate::daemon::catalogs::Catalogs;
 use crate::daemon::connection::Principal;
+use crate::daemon::phones::Phones;
 use crate::daemon::projects::{Projects, SavedProject};
+use crate::daemon::push::{Courier, PushServer};
 use crate::daemon::sessions::{Sessions, Shared, Summary};
 use crate::daemon::settings::Settings;
 use crate::daemon::tailnet::{Listeners, WhoisGate};
@@ -95,6 +100,7 @@ pub async fn run(paths: &Paths, log: Log) -> Result<()> {
         tailscale: Box::new(TailscaleCli),
         agents: Arc::new(InstalledAgents),
         shell: Shell::Login,
+        courier: Box::new(PushServer::default()),
     };
     let daemon = Arc::new(Daemon::new(
         paths.clone(),
@@ -111,11 +117,13 @@ pub async fn run(paths: &Paths, log: Log) -> Result<()> {
 
     let supervisor = tokio::spawn(tailnet::supervise(Arc::clone(&daemon)));
     let awake = tokio::spawn(awake::keep_awake_while_working(Arc::clone(&daemon)));
+    let alerts = tokio::spawn(alerts::follow(Arc::clone(&daemon)));
     let pull_requests = tokio::spawn(pull_requests::follow(Arc::clone(&daemon)));
     let tidying = tokio::spawn(tidy(Arc::clone(&daemon)));
     accept_until_shutdown(&listener, &daemon).await;
     supervisor.abort();
     awake.abort();
+    alerts.abort();
     pull_requests.abort();
     tidying.abort();
     tailnet::stop(&daemon).await;
@@ -133,6 +141,8 @@ struct Daemon {
     tailscale: Box<dyn Tailscale>,
     projects: Arc<Projects>,
     uploads: Arc<Uploads>,
+    phones: Phones,
+    courier: Box<dyn Courier>,
     sessions: Sessions,
     terminals: Terminals,
     catalogs: Catalogs,
@@ -150,12 +160,14 @@ struct Programs {
     tailscale: Box<dyn Tailscale>,
     agents: Arc<dyn Agents>,
     shell: Shell,
+    courier: Box<dyn Courier>,
 }
 
 #[derive(Debug, Default)]
 struct Saved {
     settings: Settings,
     projects: Vec<SavedProject>,
+    phones: Vec<Phone>,
     sessions: Vec<Summary>,
 }
 
@@ -164,6 +176,7 @@ impl Saved {
         Self {
             settings: kept(stored::load(&paths.settings_file()).await, log),
             projects: kept(stored::load(&projects_file(paths)).await, log),
+            phones: kept(stored::load(&phones_file(paths)).await, log),
             sessions: kept(sessions::load_all(&sessions_dir(paths)).await, log),
         }
     }
@@ -209,6 +222,7 @@ impl Daemon {
             list: watch::Sender::default(),
             status: status.clone(),
         };
+        let phones = Phones::new(phones_file(&paths), saved.phones);
         let worktrees = paths.data.join("worktrees");
         let machine = saved.settings.machine(&paths);
         Self {
@@ -218,6 +232,8 @@ impl Daemon {
             tailscale: programs.tailscale,
             projects,
             uploads,
+            phones,
+            courier: programs.courier,
             sessions: Sessions::new(shared, worktrees, saved.sessions),
             terminals: Terminals::new(programs.shell),
             catalogs: Catalogs::new(programs.agents),
@@ -246,6 +262,10 @@ async fn tidy(daemon: Arc<Daemon>) {
 
 fn projects_file(paths: &Paths) -> PathBuf {
     paths.data.join("projects.json")
+}
+
+fn phones_file(paths: &Paths) -> PathBuf {
+    paths.data.join("phones.json")
 }
 
 fn sessions_dir(paths: &Paths) -> PathBuf {
@@ -417,6 +437,16 @@ fn powershell(script: &str) -> tokio::process::Command {
     cmd
 }
 
+fn shortened(text: &str, max_chars: usize) -> String {
+    if text.chars().count() <= max_chars {
+        return text.to_owned();
+    }
+    let cut: String = text.chars().take(max_chars).collect();
+    cut.rsplit_once(char::is_whitespace)
+        .map_or(cut.as_str(), |(words, _)| words)
+        .to_owned()
+}
+
 fn unix_now_secs() -> u64 {
     unix_now_ms() / 1000
 }
@@ -430,6 +460,7 @@ fn unix_now_ms() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
     use std::net::SocketAddr;
     use std::sync::atomic::Ordering;
 
@@ -437,10 +468,12 @@ mod tests {
     use tokio::io::{
         AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf,
     };
+    use tokio::sync::mpsc;
 
     use mino_proto::REVISION;
 
     use super::*;
+    use crate::daemon::push::{Delivery, Push};
     use crate::daemon::tailscale::{BoxFuture, Node, Snapshot, Whois};
 
     const RECEIVE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -515,11 +548,43 @@ mod tests {
         dunce::canonicalize(&dir).unwrap()
     }
 
+    #[derive(Debug, Clone)]
+    pub(super) struct FakeCourier {
+        pub(super) pushes: mpsc::UnboundedSender<Push>,
+        pub(super) answers: Arc<Mutex<VecDeque<Delivery>>>,
+    }
+
+    impl Default for FakeCourier {
+        fn default() -> Self {
+            Self {
+                pushes: mpsc::unbounded_channel().0,
+                answers: Arc::default(),
+            }
+        }
+    }
+
+    impl Courier for FakeCourier {
+        fn deliver(&self, push: Push) -> BoxFuture<'_, Result<Delivery>> {
+            let _ = self.pushes.send(push);
+            let answer = self.answers.lock().unwrap().pop_front();
+            Box::pin(async move { Ok(answer.unwrap_or(Delivery::Accepted)) })
+        }
+    }
+
     pub(super) fn test_daemon(tailscale: FakeTailscale, options: Options) -> Arc<Daemon> {
+        test_daemon_with(tailscale, FakeCourier::default(), options)
+    }
+
+    pub(super) fn test_daemon_with(
+        tailscale: FakeTailscale,
+        courier: FakeCourier,
+        options: Options,
+    ) -> Arc<Daemon> {
         let programs = Programs {
             tailscale: Box::new(tailscale),
             agents: Arc::new(InstalledAgents),
             shell: test_shell(),
+            courier: Box::new(courier),
         };
         Arc::new(Daemon::new(
             Paths::at(scratch_dir()),

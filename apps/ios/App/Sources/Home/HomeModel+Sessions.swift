@@ -2,7 +2,7 @@ import MinoCore
 
 extension HomeModel {
     func leave(_ ref: SessionRef) {
-        guard let item = item(ref), item.tone == .unread else { return }
+        guard let item = item(ref), item.session.isUnread, item.tone != .failed else { return }
         confirm(ref)
     }
 
