@@ -22,6 +22,7 @@ use std::ffi::OsStr;
 use std::fs::{File, TryLockError};
 use std::io::Write;
 use std::path::PathBuf;
+use std::pin::pin;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -324,6 +325,7 @@ fn parse_sid(output: &str) -> Option<&str> {
 }
 
 async fn accept_until_shutdown(listener: &Listener, daemon: &Arc<Daemon>) {
+    let mut terminated = pin!(terminated());
     loop {
         tokio::select! {
             accepted = listener.accept() => match accepted {
@@ -332,8 +334,26 @@ async fn accept_until_shutdown(listener: &Listener, daemon: &Arc<Daemon>) {
             },
             () = daemon.shutdown.notified() => return,
             _ = tokio::signal::ctrl_c() => return,
+            () = &mut terminated => return,
         }
     }
+}
+
+#[cfg(unix)]
+async fn terminated() {
+    use tokio::signal::unix::{SignalKind, signal};
+
+    match signal(SignalKind::terminate()) {
+        Ok(mut signals) => {
+            signals.recv().await;
+        }
+        Err(_) => std::future::pending().await,
+    }
+}
+
+#[cfg(windows)]
+async fn terminated() {
+    std::future::pending().await
 }
 
 fn spawn_local(stream: LocalStream, daemon: Arc<Daemon>) {

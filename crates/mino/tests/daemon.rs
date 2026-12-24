@@ -128,6 +128,16 @@ async fn stop_ends_the_daemon_process() {
     assert!(daemon.wait_for_exit().await.success());
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_termination_signal_stops_the_daemon_cleanly() {
+    let mut daemon = Daemon::start("terminated");
+    let _connection = daemon.connect().await;
+    let pid = rustix::process::Pid::from_child(&daemon.process);
+    rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
+    assert!(daemon.wait_for_exit().await.success());
+}
+
 #[tokio::test]
 async fn second_daemon_exits_quietly() {
     let daemon = Daemon::start("second");
