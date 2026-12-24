@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/wrangler@4.80.0/config-schema.json",
+  "name": "mino-push",
+  "account_id": "37c0affa02e97de0074b266bf7f5a890",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-04-01",
+  "workers_dev": false,
+  "ratelimits": [
+    { "name": "ADDRESS_LIMIT", "namespace_id": "1", "simple": { "limit": 120, "period": 60 } },
+    { "name": "DEVICE_LIMIT", "namespace_id": "2", "simple": { "limit": 30, "period": 60 } }
+  ]
+}

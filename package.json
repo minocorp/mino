@@ -8,6 +8,7 @@
     "packages": [
       "packages/*",
       "apps/desktop",
+      "apps/push",
       "apps/site"
     ],
     "catalog": {

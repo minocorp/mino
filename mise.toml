@@ -5,7 +5,7 @@ tuist = { version = "4.218.5", os = ["macos"] }
 swiftlint = { version = "0.65.1", os = ["macos"] }
 
 [tasks.check]
-depends = ["check:rust", "check:proto", "check:tokens", "check:ui", "check:desktop", "check:site"]
+depends = ["check:rust", "check:proto", "check:tokens", "check:ui", "check:desktop", "check:push", "check:site"]
 
 [tasks.proto]
 run = "cargo run --package mino-proto --bin proto-export"
@@ -72,6 +72,13 @@ run = [
   "bun run --filter @mino/desktop typecheck",
   "bun run --filter @mino/desktop test",
   "bun run --filter @mino/desktop build",
+]
+
+[tasks."check:push"]
+run = [
+  "bun run --filter @mino/push typecheck",
+  "bun run --filter @mino/push test",
+  "bunx wrangler@4.80.0 deploy --config apps/push/wrangler.jsonc --dry-run",
 ]
 
 [tasks."check:site"]
