@@ -14,7 +14,7 @@ use mino_proto::{Phone, PushEnvironment};
 
 use crate::daemon::tailscale::BoxFuture;
 
-const SERVER: &str = "https://mino-push.minocorp.io";
+const SERVER: &str = "https://mino-push.mino-37c.workers.dev";
 const TIMEOUT: Duration = Duration::from_secs(20);
 
 pub trait Courier: Send + Sync + fmt::Debug {
@@ -171,12 +171,15 @@ pub(super) mod tests {
 
     #[test]
     fn only_the_phone_can_read_a_push() {
-        let push = Push::seal(&message("s1"), &phone(1)).unwrap();
+        let push = Push::seal(&message("session-1"), &phone(1)).unwrap();
         let sent = serde_json::to_string(&push).unwrap();
-        assert!(!sent.contains("s1") && !sent.contains("Fix"));
+        let sealed = STANDARD.decode(&push.message).unwrap();
+        let sealed = String::from_utf8_lossy(&sealed);
+        assert!(!sent.contains("session-1") && !sealed.contains("session-1"));
+        assert!(!sealed.contains("Fix the total"));
         assert_eq!(
             open(&push.message, &key(1)),
-            serde_json::json!({"session": "s1", "title": "Fix the total", "body": "Fixed"})
+            serde_json::json!({"session": "session-1", "title": "Fix the total", "body": "Fixed"})
         );
     }
 
