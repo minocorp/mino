@@ -1,5 +1,5 @@
-export const REVISION = 1 as const;
-export const MIN_REVISION = 1 as const;
+export const REVISION = 2 as const;
+export const MIN_REVISION = 2 as const;
 export const TAILNET_PORT = 6466 as const;
 export const EVENT = "event" as const;
 
@@ -195,9 +195,11 @@ export type EndedTask = { title: string, status: StepStatus, };
 
 export type Outcome = { "kind": "done" } | { "kind": "stopped" } | { "kind": "failed", message: string, };
 
-export type Entry = { id: number, turn: number, } & ({ "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, });
+export type Entry = { id: number, turn: number, } & ({ "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "images", images: Array<ShownImage>, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, });
 
-export type EntryBody = { "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, };
+export type EntryBody = { "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "images", images: Array<ShownImage>, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, };
+
+export type ShownImage = { id: string, media_type: string, caption: string, width: number, height: number, };
 
 export type Step = { action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, };
 

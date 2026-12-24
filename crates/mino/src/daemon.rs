@@ -438,6 +438,8 @@ mod tests {
         AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf,
     };
 
+    use mino_proto::REVISION;
+
     use super::*;
     use crate::daemon::tailscale::{BoxFuture, Node, Snapshot, Whois};
 
@@ -565,7 +567,7 @@ mod tests {
         }
 
         pub(super) async fn initialize(&mut self) -> Value {
-            let params = json!({"client": {"name": "test", "version": "0"}, "revision": 1});
+            let params = json!({"client": {"name": "test", "version": "0"}, "revision": REVISION});
             self.call(1, "initialize", params).await
         }
     }

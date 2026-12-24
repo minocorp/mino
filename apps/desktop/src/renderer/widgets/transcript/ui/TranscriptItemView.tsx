@@ -13,6 +13,7 @@ import { ChangesCard } from "./ChangesCard";
 import { LiveStatus } from "./LiveStatus";
 import { Message, WaitingMessage } from "./Message";
 import { Reply } from "./Reply";
+import { ShownImages } from "./ShownImages";
 import { Steps } from "./Steps";
 import { WorkFold } from "./WorkFold";
 
@@ -57,6 +58,8 @@ function Row({
       return <Steps id={row.id} groups={row.groups} />;
     case "agents":
       return <Agents steps={row.steps} />;
+    case "images":
+      return <ShownImages images={row.images} />;
     case "asked":
       return <Answers answered={row.answered} />;
     case "work":

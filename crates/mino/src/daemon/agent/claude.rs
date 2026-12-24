@@ -18,7 +18,7 @@ use mino_proto::{
 use crate::daemon::agent::claude::background::{Background, Launched};
 use crate::daemon::agent::claude::meter::Meter;
 use crate::daemon::agent::process::{Effects, Pipes, Protocol};
-use crate::daemon::agent::tools::{NAMESPACE, TOOLS, ToolCall, reply_to};
+use crate::daemon::agent::tools::{NAMESPACE, TOOLS, ToolCall, UNAVAILABLE};
 use crate::daemon::agent::{
     Answer, Catalog, Delegation, Input, Launch, Message, Output, Peek, answer_text, command_detail,
     count_lines, first_line, items, relative, signed_lines, text, text_with_files,
@@ -29,6 +29,7 @@ const DEFAULT_MODEL: &str = "default";
 const PINNED_PREFIX: &str = "claude-";
 const QUESTION_TOOL: &str = "AskUserQuestion";
 const SUBAGENT_TASK: &str = "local_agent";
+const TOOL_USE_ID: &str = "claudecode/toolUseId";
 
 pub async fn launch_command(launch: &Launch) -> Result<Command> {
     let mut cmd = base_command(&launch.folder).await?;
@@ -79,6 +80,7 @@ pub struct Claude {
     interrupt: Option<String>,
     subagents: HashSet<String>,
     delegated: HashMap<String, String>,
+    subagent_calls: HashSet<String>,
     unread: HashMap<String, u64>,
     questions: HashMap<String, Value>,
     running: HashMap<String, Running>,
@@ -113,6 +115,7 @@ impl Claude {
             interrupt: None,
             subagents: HashSet::new(),
             delegated: HashMap::new(),
+            subagent_calls: HashSet::new(),
             unread: HashMap::new(),
             questions: HashMap::new(),
             running: HashMap::new(),
@@ -341,6 +344,7 @@ impl Claude {
         let Some(subagent) = self.delegated.get(tool).cloned() else {
             return Effects::default();
         };
+        self.subagent_calls.extend(calls_to_mino(message));
         let outputs = match message["type"].as_str() {
             Some("assistant") if message["error"].is_null() => self.blocks(message, &mut None),
             Some("user") => self.tool_results(message, Some(&subagent)).emit,
@@ -421,12 +425,8 @@ impl Claude {
     fn tool_use(&mut self, block: &Value) -> Option<Output> {
         let item = block["id"].as_str()?;
         let name = block["name"].as_str()?;
-        if name == QUESTION_TOOL {
+        if name == QUESTION_TOOL || is_tool_of_mino(name) {
             return None;
-        }
-        if let Some(tool) = mino_tool(name) {
-            let call = ToolCall::parse(tool, &block["input"])?;
-            return Some(Output::Called { call });
         }
         let step = step_of(name, &block["input"], &self.folder);
         let command = block["input"]["command"].as_str().unwrap_or_default();
@@ -492,7 +492,7 @@ impl Claude {
             return Effects::default();
         };
         if request["subtype"] == "mcp_message" {
-            return mcp_message(id, &request["message"]);
+            return self.mcp_message(id, &request["message"]);
         }
         if request["subtype"] != "can_use_tool" {
             return Effects::send(json!({
@@ -511,6 +511,27 @@ impl Claude {
                 .map(parse_question)
                 .collect(),
         })
+    }
+
+    fn mcp_message(&mut self, request: &str, message: &Value) -> Effects {
+        let id = json!({"request": request, "message": message["id"]});
+        let params = &message["params"];
+        match message["method"].as_str() {
+            Some("initialize") => mcp_answer(&id, &mcp_server(params)),
+            Some("tools/list") => mcp_answer(&id, &json!({"tools": mcp_tools()})),
+            Some("tools/call") => self.called(id, params),
+            _ => mcp_answer(&id, &json!({})),
+        }
+    }
+
+    fn called(&mut self, id: Value, params: &Value) -> Effects {
+        let item = params["_meta"][TOOL_USE_ID].as_str().unwrap_or_default();
+        let is_from_subagent = self.subagent_calls.remove(item);
+        let name = params["name"].as_str().unwrap_or_default();
+        match ToolCall::parse(name, &params["arguments"]) {
+            Some(call) if !is_from_subagent => Effects::emit(Output::Called { id, call }),
+            _ => returned(&id, Err(UNAVAILABLE.to_owned())),
+        }
     }
 
     fn result(&mut self, message: &Value) -> Effects {
@@ -564,6 +585,7 @@ impl Protocol for Claude {
             Input::Stop => self.stop(),
             Input::Peek(peek) => self.peek(peek),
             Input::StopTask { task } => self.stop_task(&task),
+            Input::Return { id, result } => returned(&id, result),
         }
     }
 
@@ -640,16 +662,10 @@ fn allow(id: &str, input: &Value) -> Value {
     respond(id, &json!({"behavior": "allow", "updatedInput": input}))
 }
 
-fn mcp_message(id: &str, message: &Value) -> Effects {
-    let params = &message["params"];
-    let result = match message["method"].as_str() {
-        Some("initialize") => mcp_server(params),
-        Some("tools/list") => json!({"tools": mcp_tools()}),
-        Some("tools/call") => mcp_reply(params),
-        _ => json!({}),
-    };
-    let answer = json!({"jsonrpc": "2.0", "id": message["id"], "result": result});
-    Effects::send(respond(id, &json!({"mcp_response": answer})))
+fn mcp_answer(id: &Value, result: &Value) -> Effects {
+    let request = id["request"].as_str().unwrap_or_default();
+    let answer = json!({"jsonrpc": "2.0", "id": id["message"], "result": result});
+    Effects::send(respond(request, &json!({"mcp_response": answer})))
 }
 
 fn mcp_server(params: &Value) -> Value {
@@ -674,18 +690,23 @@ fn mcp_tools() -> Vec<Value> {
         .collect()
 }
 
-fn mcp_reply(params: &Value) -> Value {
-    let name = params["name"].as_str().unwrap_or_default();
-    let call = ToolCall::parse(name, &params["arguments"]);
-    json!({
-        "content": [{"type": "text", "text": reply_to(call.as_ref())}],
-        "isError": call.is_none(),
-    })
+fn returned(id: &Value, result: Result<String, String>) -> Effects {
+    let is_error = result.is_err();
+    let text = result.unwrap_or_else(|reason| reason);
+    let content = json!([{"type": "text", "text": text}]);
+    mcp_answer(id, &json!({"content": content, "isError": is_error}))
 }
 
-fn mino_tool(name: &str) -> Option<&str> {
-    let (server, tool) = name.strip_prefix("mcp__")?.split_once("__")?;
-    (server == NAMESPACE).then_some(tool)
+fn calls_to_mino(message: &Value) -> impl Iterator<Item = String> {
+    items(&message["message"]["content"])
+        .filter(|block| block["name"].as_str().is_some_and(is_tool_of_mino))
+        .map(|block| text(&block["id"]))
+}
+
+fn is_tool_of_mino(name: &str) -> bool {
+    name.strip_prefix("mcp__")
+        .and_then(|name| name.split_once("__"))
+        .is_some_and(|(server, _)| server == NAMESPACE)
 }
 
 fn user_message(uuid: &str, content: &Value) -> Value {
@@ -985,7 +1006,16 @@ mod tests {
         let opened = claude.open();
         assert_eq!(opened.send[0]["request"]["sdkMcpServers"], json!(["mino"]));
         let listed = claude.receive(&mcp("tools/list", &json!({})));
-        assert_eq!(mcp_result(&listed)["tools"][0]["name"], "suggest_archive");
+        assert_eq!(mcp_result(&listed)["tools"][0]["name"], "show_images");
+    }
+
+    fn call_to_mino(item: &str) -> Value {
+        let params = json!({
+            "name": "suggest_archive",
+            "arguments": {},
+            "_meta": {"claudecode/toolUseId": item},
+        });
+        mcp("tools/call", &params)
     }
 
     #[test]
@@ -995,17 +1025,33 @@ mod tests {
             "m1",
             &json!({"type": "tool_use", "id": "t1", "name": "mcp__mino__suggest_archive", "input": {}}),
         ));
-        let call = ToolCall::SuggestArchive {};
-        assert_eq!(
-            used.emit,
-            [
-                Output::Called { call },
-                Output::Anchored { at: "m1".into() }
-            ]
+        assert_eq!(used.emit, [Output::Anchored { at: "m1".into() }]);
+        let mut called = claude.receive(&call_to_mino("t1"));
+        assert_eq!(called.send, Vec::<Value>::new());
+        let Some(Output::Called { id, call }) = called.emit.pop() else {
+            panic!("expected a call");
+        };
+        assert_eq!(call, ToolCall::SuggestArchive {});
+        let result = Err("no such file".into());
+        let answered = claude.accept(Input::Return { id, result });
+        let result = mcp_result(&answered);
+        assert_eq!(result["isError"], true);
+        assert_eq!(result["content"][0]["text"], "no such file");
+    }
+
+    #[test]
+    fn subagents_cannot_call_the_tools_of_mino() {
+        let mut claude = claude(None);
+        claude.delegated.insert("agent".into(), "a1".into());
+        let mut used = assistant(
+            "m1",
+            &json!({"type": "tool_use", "id": "t1", "name": "mcp__mino__suggest_archive", "input": {}}),
         );
-        let params = json!({"name": "suggest_archive", "arguments": {}});
-        let answered = claude.receive(&mcp("tools/call", &params));
-        assert_eq!(mcp_result(&answered)["isError"], false);
+        used["parent_tool_use_id"] = "agent".into();
+        assert_eq!(claude.receive(&used).emit, []);
+        let called = claude.receive(&call_to_mino("t1"));
+        assert_eq!(mcp_result(&called)["isError"], true);
+        assert_eq!(called.emit, []);
     }
 
     #[test]

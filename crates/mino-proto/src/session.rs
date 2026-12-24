@@ -603,6 +603,9 @@ pub enum EntryBody {
     Text {
         text: String,
     },
+    Images {
+        images: Vec<ShownImage>,
+    },
     Step {
         #[serde(flatten)]
         step: Step,
@@ -613,6 +616,15 @@ pub enum EntryBody {
         answers: Vec<String>,
         is_open: bool,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ShownImage {
+    pub id: String,
+    pub media_type: String,
+    pub caption: String,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

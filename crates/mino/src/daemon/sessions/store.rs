@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 
-use mino_proto::{Attachment, Latest, PullRequestState, Session, SessionStatus};
+use mino_proto::{Latest, PullRequestState, Session, SessionStatus};
 
 use crate::daemon::agent::Resume;
 use crate::daemon::sessions::conversation::{Conversation, Record};
@@ -70,13 +70,9 @@ impl Store {
             .context("failed to delete the session folder")
     }
 
-    pub async fn attachments(&self) -> Result<Vec<Attachment>> {
+    pub async fn uploads(&self) -> Result<Vec<String>> {
         let records = self.records().await?;
-        Ok(records
-            .iter()
-            .flat_map(Record::attachments)
-            .cloned()
-            .collect())
+        Ok(records.iter().flat_map(Record::uploads).collect())
     }
 
     pub async fn save(&self, summary: &Summary) -> Result<()> {

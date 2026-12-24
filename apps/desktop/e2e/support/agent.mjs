@@ -125,12 +125,25 @@ async function ask() {
   answers.set(id, resolve);
   const request = { subtype: "can_use_tool", tool_name: "AskUserQuestion", input: { questions: [QUESTION] } };
   send({ type: "control_request", request_id: id, request });
-  const input = await promise;
+  const { updatedInput: input } = await promise;
   await say(`Using ${Object.values(input.answers).join(", ")}.`);
+}
+
+async function show(paths) {
+  const id = randomUUID();
+  const { promise, resolve } = Promise.withResolvers();
+  answers.set(id, resolve);
+  const images = paths.map((file) => ({ path: file, caption: path.parse(file).name }));
+  const params = { name: "show_images", arguments: { images } };
+  const message = { jsonrpc: "2.0", id: 1, method: "tools/call", params };
+  send({ type: "control_request", request_id: id, request: { subtype: "mcp_message", server_name: "mino", message } });
+  const { mcp_response } = await promise;
+  await say(mcp_response.result.content[0].text);
 }
 
 async function perform(text) {
   const [, command, count] = /^(write|long|ask|wait|run|delegate)\s*(\d*)/.exec(text) ?? [];
+  if (text.startsWith("show ")) return show(text.split(" ").slice(1));
   if (command === "write") writeFiles(Number(count));
   if (command === "run") useTool("Bash", { command: "ls" }, "README.md\nsrc", {});
   if (command === "long") return say(longReply(Number(count)));
@@ -185,7 +198,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   if (message.type === "control_request") control(message);
   if (message.type === "control_response") {
     const { request_id, response } = message.response;
-    answers.get(request_id)?.(response.updatedInput);
+    answers.get(request_id)?.(response);
   }
   if (message.type === "user") {
     const text = message.message.content.find((block) => block.type === "text")?.text ?? "";

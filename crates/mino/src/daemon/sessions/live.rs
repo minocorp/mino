@@ -284,6 +284,9 @@ impl LiveSession {
             agent::rewind(agent, resume.id, undone.last_kept, undone.first_removed)
         });
         self.publish(&mut state).await;
+        for image in &undone.images {
+            let _ = self.shared.uploads.remove(image).await;
+        }
         Ok(undone.draft)
     }
 
@@ -569,6 +572,16 @@ impl LiveSession {
                     state.summary.session.updated_at_ms = now;
                 }
             }
+            Output::Called { id, call } => {
+                if !is_working {
+                    self.begin_turn(&mut state).await;
+                }
+                let result = self.perform(&mut state, call).await;
+                let result = result.map_err(|err| format!("{err:#}"));
+                if let Some(process) = &state.process {
+                    let _ = process.input.send(Input::Return { id, result });
+                }
+            }
             Output::Finished { outcome } if is_working => {
                 let can_flush = outcome == Outcome::Done;
                 self.finish(&mut state, outcome).await;
@@ -590,9 +603,6 @@ impl LiveSession {
                 if matches!(output, Output::Asked { .. }) {
                     state.summary.session.updated_at_ms = unix_now_ms();
                 }
-                if let Output::Called { call } = &output {
-                    perform(&mut state.summary, call);
-                }
                 if let Output::Delegated { delegation, .. } = &output {
                     self.recall_subagent(&mut state, &delegation.subagent).await;
                 }
@@ -606,6 +616,21 @@ impl LiveSession {
         }
         self.publish(&mut state).await;
         next_queued
+    }
+
+    async fn perform(&self, state: &mut State, call: ToolCall) -> Result<String> {
+        match call {
+            ToolCall::ShowImages { images } => {
+                let uploads = &self.shared.uploads;
+                let shown = uploads.show(&state.summary.folder, images).await?;
+                state.conversation.show(shown);
+                Ok("Shown above your reply.".to_owned())
+            }
+            ToolCall::SuggestArchive {} => {
+                state.summary.has_archive_suggestion = true;
+                Ok("Suggested. Now write your final reply.".to_owned())
+            }
+        }
     }
 
     async fn recall_subagent(&self, state: &mut State, id: &str) {
@@ -811,12 +836,6 @@ fn receive(
             }
         }
     })
-}
-
-fn perform(summary: &mut Summary, call: &ToolCall) {
-    match call {
-        ToolCall::SuggestArchive {} => summary.has_archive_suggestion = true,
-    }
 }
 
 fn message_of(state: &State, id: u64, text: String, files: Vec<AttachedFile>) -> Message {

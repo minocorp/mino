@@ -37,8 +37,8 @@ pub use session::{
     SessionsRevertParams, SessionsSend, SessionsSendParams, SessionsStart, SessionsStartParams,
     SessionsStep, SessionsStepParams, SessionsStop, SessionsUncommitted, SessionsUndo,
     SessionsUndoParams, SessionsUndoPreview, SessionsUndoPreviewParams, SessionsUnread,
-    SessionsUnreadParams, Step, StepStatus, Subagent, TranscriptEvent, Turn, TurnEnd, UndoPreview,
-    UndoScope, UploadsAdd, UploadsAddParams, UploadsRead, UploadsReadParams,
+    SessionsUnreadParams, ShownImage, Step, StepStatus, Subagent, TranscriptEvent, Turn, TurnEnd,
+    UndoPreview, UndoScope, UploadsAdd, UploadsAddParams, UploadsRead, UploadsReadParams,
 };
 pub use terminal::{
     Terminal, TerminalEvent, TerminalParams, TerminalSize, TerminalsClose, TerminalsList,
@@ -46,7 +46,7 @@ pub use terminal::{
     TerminalsResizeParams, TerminalsWrite, TerminalsWriteParams,
 };
 
-pub const REVISION: u32 = 1;
-pub const MIN_REVISION: u32 = 1;
+pub const REVISION: u32 = 2;
+pub const MIN_REVISION: u32 = 2;
 pub const TAILNET_PORT: u16 = 6466;
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;

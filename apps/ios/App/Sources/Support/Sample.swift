@@ -179,6 +179,23 @@ enum Sample {
         ),
     )
 
+    static let images = [
+        ShownImage(
+            id: "light",
+            mediaType: "image/png",
+            caption: "Light",
+            width: 1_206,
+            height: 2_622,
+        ),
+        ShownImage(
+            id: "dark",
+            mediaType: "image/png",
+            caption: "Dark",
+            width: 1_206,
+            height: 2_622,
+        ),
+    ]
+
     static let turn = TurnOutline(
         id: 1,
         startedAtMs: 0,

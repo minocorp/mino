@@ -21,7 +21,7 @@ use crate::daemon::tailscale::BoxFuture;
 
 pub use installed::InstalledAgents;
 pub use process::AgentProcess;
-pub use tools::ToolCall;
+pub use tools::{ImageFile, SHOWN_IMAGES_MAX, ToolCall};
 
 const OUTPUT_MAX_BYTES: usize = 20_000;
 
@@ -56,7 +56,13 @@ pub enum Input {
     Answer(Answer),
     Stop,
     Peek(Peek),
-    StopTask { task: String },
+    StopTask {
+        task: String,
+    },
+    Return {
+        id: Value,
+        result: Result<String, String>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -126,6 +132,7 @@ pub enum Output {
         questions: Vec<Question>,
     },
     Called {
+        id: Value,
         call: ToolCall,
     },
     Delegated {

@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use mino_proto::{
     Attachment, ChangeTotals, Draft, EndedTask, Entry, EntryBody, FileChange, History, Latest,
-    Outcome, Question, SessionStatus, Step, StepStatus, Subagent, TranscriptEvent, Turn, TurnEnd,
+    Outcome, Question, SessionStatus, ShownImage, Step, StepStatus, Subagent, TranscriptEvent,
+    Turn, TurnEnd,
 };
 
 use crate::daemon::agent::{Answer, Output};
@@ -36,17 +37,10 @@ pub enum Record {
 }
 
 impl Record {
-    pub fn attachments(&self) -> &[Attachment] {
+    pub fn uploads(&self) -> Vec<String> {
         match self {
-            Self::Entry(EntryRecord {
-                entry:
-                    Entry {
-                        body: EntryBody::Message { draft, .. },
-                        ..
-                    },
-                ..
-            }) => &draft.attachments,
-            _ => &[],
+            Self::Entry(record) => record.uploads(),
+            Self::Removed(_) | Self::Turn(_) => Vec::new(),
         }
     }
 }
@@ -59,6 +53,28 @@ pub struct EntryRecord {
     detail: String,
     #[serde(skip)]
     item: String,
+}
+
+impl EntryRecord {
+    fn uploads(&self) -> Vec<String> {
+        match &self.entry.body {
+            EntryBody::Message { draft, .. } => {
+                let attachments = draft.attachments.iter();
+                attachments.map(|file| file.id.clone()).collect()
+            }
+            EntryBody::Images { .. } => self.shown(),
+            EntryBody::Text { .. } | EntryBody::Step { .. } | EntryBody::Question { .. } => {
+                Vec::new()
+            }
+        }
+    }
+
+    fn shown(&self) -> Vec<String> {
+        match &self.entry.body {
+            EntryBody::Images { images } => images.iter().map(|image| image.id.clone()).collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -97,6 +113,7 @@ pub struct Gap {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Undone {
     pub draft: Draft,
+    pub images: Vec<String>,
     pub last_kept: Option<String>,
     pub first_removed: Option<String>,
 }
@@ -315,6 +332,10 @@ impl Conversation {
         self.push_message(draft, reading)
     }
 
+    pub fn show(&mut self, images: Vec<ShownImage>) {
+        self.push(EntryBody::Images { images }, String::new(), String::new());
+    }
+
     pub fn has_unread(&self) -> bool {
         self.entries.iter().any(is_unread)
     }
@@ -522,10 +543,14 @@ impl Conversation {
             }
         })?;
         let removed = self.turns.split_off(position);
-        self.entries.retain(|record| record.entry.turn < turn);
+        let undone = self
+            .entries
+            .extract_if(.., |record| record.entry.turn >= turn);
+        let images = undone.flat_map(|record| record.shown()).collect();
         self.events.push(self.snapshot());
         Some(Undone {
             draft,
+            images,
             last_kept: self
                 .turns
                 .iter()
@@ -851,6 +876,7 @@ mod tests {
             .map(|record| match &record.entry.body {
                 EntryBody::Message { draft, is_read } => format!("me:{}:{is_read}", draft.text),
                 EntryBody::Text { text } => text.clone(),
+                EntryBody::Images { images } => format!("images:{}", images.len()),
                 EntryBody::Step { step } => format!("{:?}", step.status),
                 EntryBody::Question { is_open, .. } => format!("question:{is_open}"),
             })

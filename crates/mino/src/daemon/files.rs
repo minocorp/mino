@@ -4,9 +4,10 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use imagesize::ImageType;
 
 use mino_proto::{FileContent, FileList, FileMatch, UnavailableReason};
 
@@ -41,6 +42,22 @@ pub async fn read(folder: PathBuf, path: String) -> Result<FileContent> {
     tokio::task::spawn_blocking(move || content_of(&folder, &path))
         .await
         .context("failed to read the file")?
+}
+
+#[derive(Debug)]
+pub struct Picture {
+    pub media_type: &'static str,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: Vec<u8>,
+}
+
+pub async fn read_picture(path: PathBuf) -> Result<Picture> {
+    tokio::task::spawn_blocking(move || {
+        picture_at(&path).with_context(|| format!("cannot show {}", path.display()))
+    })
+    .await
+    .context("failed to read the image")?
 }
 
 async fn files_in(folder: PathBuf, plain_max: usize) -> Result<Vec<String>> {
@@ -78,6 +95,27 @@ fn content_of(folder: &Path, path: &str) -> Result<FileContent> {
             base64: STANDARD.encode(bytes),
         },
         None => text_of(bytes),
+    })
+}
+
+fn picture_at(path: &Path) -> Result<Picture> {
+    if !std::fs::metadata(path)?.is_file() {
+        bail!("it is not a file");
+    }
+    let bytes = read_up_to(path, IMAGE_MAX_BYTES)?.context("it is larger than 5 MB")?;
+    let media_type = match imagesize::image_type(&bytes) {
+        Ok(ImageType::Png) => "image/png",
+        Ok(ImageType::Jpeg) => "image/jpeg",
+        Ok(ImageType::Gif) => "image/gif",
+        Ok(ImageType::Webp) => "image/webp",
+        Ok(_) | Err(_) => bail!("it is not a PNG, JPEG, GIF, or WebP image"),
+    };
+    let size = imagesize::blob_size(&bytes).context("its size cannot be read")?;
+    Ok(Picture {
+        media_type,
+        width: u32::try_from(size.width)?,
+        height: u32::try_from(size.height)?,
+        bytes,
     })
 }
 

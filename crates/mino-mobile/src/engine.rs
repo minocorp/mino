@@ -21,8 +21,7 @@ use mino_proto::{
     SessionsArchive, SessionsArchiveParams, SessionsDelete, SessionsPin, SessionsPinParams,
     SessionsRead, SessionsRename, SessionsRenameParams, SessionsStart, SessionsStartParams,
     SessionsUnread, SessionsUnreadParams, SettingsChange, SettingsUpdate, TailscaleDisable,
-    TailscaleEnable, TailscaleEnableParams, UploadsAdd, UploadsAddParams, UploadsRead,
-    UploadsReadParams,
+    TailscaleEnable, TailscaleEnableParams, UploadsAdd, UploadsAddParams,
 };
 
 use crate::error::CoreError;
@@ -291,15 +290,6 @@ impl Core {
     ) -> Result<Vec<FileMatch>, CoreError> {
         let params = FilesSearchParams { root, query };
         self.request::<FilesSearch>(&host, params).await
-    }
-
-    pub async fn read_upload(&self, host: String, id: String) -> Result<Vec<u8>, CoreError> {
-        let encoded = self
-            .request::<UploadsRead>(&host, UploadsReadParams { id })
-            .await?;
-        STANDARD.decode(encoded).map_err(|err| CoreError::Rejected {
-            message: err.to_string(),
-        })
     }
 
     pub async fn rename_session(

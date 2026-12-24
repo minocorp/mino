@@ -106,6 +106,22 @@ test("says why a file outside the project is not shown", async () => {
   await expect(page.getByTestId("file-viewer")).toContainText("This file is outside the project");
 });
 
+test("shows the agent's images and says why one cannot be shown", async () => {
+  const file = path.join(repository, "home.png");
+  writeFileSync(file, Buffer.from(RED_PIXEL, "base64"));
+  await startSession(`show ${file}`);
+  const image = conversation().getByTestId("shown-image");
+  await expect(image.locator("img")).toHaveAttribute("src", /^data:image\/png/);
+  await expect(image).toContainText("home");
+  await image.getByRole("button", { name: "View home" }).click();
+  await expect(page.getByTestId("image-viewer")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await write("show missing.png");
+  await page.keyboard.press("Enter");
+  await expect(conversation()).toContainText("missing.png: No such file");
+});
+
 test("answers a question and continues", async () => {
   await startSession("ask");
   await page.getByTestId("question-dock").getByText("SQLite").click();

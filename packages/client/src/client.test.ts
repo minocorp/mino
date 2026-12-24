@@ -101,6 +101,32 @@ describe("@mino/client inbox & outline", () => {
     }
   });
 
+  test("shows images above the reply, out of the folded work", () => {
+    const transcript = createTranscript();
+    const builder = new OutlineBuilder();
+    const image = { id: "i1", media_type: "image/png", caption: "Home", width: 1280, height: 800 };
+    const ran = { turn: 1, kind: "step", action: "run", target: "bun dev", status: "done" } as const;
+    const changed = applyTranscriptEvent(transcript, {
+      kind: "snapshot",
+      entries: [
+        { id: 1, turn: 1, kind: "message", text: "Go", is_read: true },
+        { id: 2, ...ran },
+        { id: 3, turn: 1, kind: "images", images: [image] },
+        { id: 4, ...ran },
+        { id: 5, turn: 1, kind: "text", text: "Done" },
+      ],
+      turns: [{ id: 1, started_at_ms: 1000 }],
+    });
+
+    const [running] = builder.update(transcript, changed).turns;
+    expect(running.rows.map((row) => row.kind)).toEqual(["message", "steps", "images", "steps", "text"]);
+
+    const end = { at_ms: 2000, outcome: { kind: "done" } } as const;
+    const ended = applyTranscriptEvent(transcript, { kind: "turn", turn: { id: 1, started_at_ms: 1000, end } });
+    const [finished] = builder.update(transcript, ended).turns;
+    expect(finished.rows.map((row) => row.kind)).toEqual(["message", "work", "images", "text"]);
+  });
+
   test("keeps every running agent visible", () => {
     const transcript = createTranscript();
     const builder = new OutlineBuilder();

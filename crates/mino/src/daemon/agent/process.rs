@@ -199,7 +199,7 @@ async fn run(
                 phase = match input {
                     Input::Stop => Phase::Stopping(Instant::now() + STOP_TIMEOUT),
                     Input::Message(_) | Input::Answer(_) => Phase::Working,
-                    Input::Peek(_) | Input::StopTask { .. } => phase,
+                    Input::Peek(_) | Input::StopTask { .. } | Input::Return { .. } => phase,
                 };
                 protocol.accept(input)
             }

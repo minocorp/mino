@@ -440,6 +440,8 @@ fn internal(err: &anyhow::Error) -> RpcError {
 mod tests {
     use serde_json::Value;
 
+    use mino_proto::REVISION;
+
     use super::*;
     use crate::daemon::Options;
     use crate::daemon::settings::Settings;
@@ -508,7 +510,7 @@ mod tests {
     async fn owner_on_another_device_can_initialize() {
         let mut peer = serve_owned(FakeTailscale::default()).await;
         let reply = peer.initialize().await;
-        assert_eq!(reply["result"]["revision"], 1);
+        assert_eq!(reply["result"]["revision"], REVISION);
     }
 
     #[tokio::test]

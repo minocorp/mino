@@ -16,7 +16,7 @@ use mino_proto::{
 use crate::daemon::agent::codex::meter::{Meter, limits_of};
 use crate::daemon::agent::codex::terminals::{Ended, Terminal, Terminals, started_at_ms};
 use crate::daemon::agent::process::{Effects, Pipes, Protocol};
-use crate::daemon::agent::tools::{NAMESPACE, TOOLS, ToolCall, reply_to};
+use crate::daemon::agent::tools::{NAMESPACE, TOOLS, ToolCall, UNAVAILABLE};
 use crate::daemon::agent::{
     Answer, Catalog, Delegation, Input, Launch, Message, Output, Peek, Resume, answer_text,
     command_detail, count_lines, first_line, items, relative, signed_lines, text, text_with_files,
@@ -621,16 +621,13 @@ impl Codex {
 
     fn tool_call(&self, id: &Value, params: &Value) -> Effects {
         let name = params["tool"].as_str().unwrap_or_default();
-        let call =
-            ToolCall::parse(name, &params["arguments"]).filter(|_| self.is_for_this_thread(params));
-        let result = json!({
-            "contentItems": [{"type": "inputText", "text": reply_to(call.as_ref())}],
-            "success": call.is_some(),
-        });
-        let called = call.map_or_else(Effects::default, |call| {
-            Effects::emit(Output::Called { call })
-        });
-        Effects::send(json!({"id": id, "result": result})).and(called)
+        match ToolCall::parse(name, &params["arguments"]) {
+            Some(call) if self.is_for_this_thread(params) => Effects::emit(Output::Called {
+                id: id.clone(),
+                call,
+            }),
+            _ => returned(id, Err(UNAVAILABLE.to_owned())),
+        }
     }
 
     fn is_for_this_thread(&self, params: &Value) -> bool {
@@ -664,6 +661,7 @@ impl Protocol for Codex {
             Input::Stop => self.stop(),
             Input::Peek(peek) => self.peek(&peek),
             Input::StopTask { task } => self.stop_terminal(&task),
+            Input::Return { id, result } => returned(&id, result),
         }
     }
 
@@ -722,6 +720,14 @@ async fn call(pipes: &mut Pipes, method: &str, params: &Value) -> Result<Value> 
 
 fn request(id: u64, method: &str, params: &Value) -> Value {
     json!({"id": id, "method": method, "params": params})
+}
+
+fn returned(id: &Value, result: Result<String, String>) -> Effects {
+    let is_success = result.is_ok();
+    let text = result.unwrap_or_else(|reason| reason);
+    let content = json!([{"type": "inputText", "text": text}]);
+    let result = json!({"contentItems": content, "success": is_success});
+    Effects::send(json!({"id": id, "result": result}))
 }
 
 fn dynamic_tools() -> Value {
@@ -1077,7 +1083,7 @@ mod tests {
         let start = reply(&mut codex, &initialize, &json!({}));
         let offered = &start.send[1]["params"]["dynamicTools"][0];
         assert_eq!(offered["name"], "mino");
-        assert_eq!(offered["tools"][0]["name"], "suggest_archive");
+        assert_eq!(offered["tools"][0]["name"], "show_images");
     }
 
     #[test]
@@ -1089,10 +1095,16 @@ mod tests {
         );
         request["id"] = 9.into();
         let called = codex.receive(&request);
-        assert_eq!(called.send[0]["id"], 9);
-        assert_eq!(called.send[0]["result"]["success"], true);
-        let call = ToolCall::SuggestArchive {};
-        assert_eq!(called.emit, [Output::Called { call }]);
+        let (id, call) = (json!(9), ToolCall::SuggestArchive {});
+        let id_of_call = id.clone();
+        assert_eq!(called, Effects::emit(Output::Called { id, call }));
+        let result = Ok("Suggested.".into());
+        let answered = codex.accept(Input::Return {
+            id: id_of_call,
+            result,
+        });
+        assert_eq!(answered.send[0]["id"], 9);
+        assert_eq!(answered.send[0]["result"]["success"], true);
     }
 
     #[test]

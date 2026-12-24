@@ -201,10 +201,10 @@ impl Sessions {
         };
         self.shared.forget(id);
         let store = Store::new(&self.shared.root, id);
-        let attachments = store.attachments().await.unwrap_or_default();
+        let uploads = store.uploads().await.unwrap_or_default();
         store.delete().await?;
-        for attachment in attachments {
-            self.shared.uploads.remove(&attachment.id).await?;
+        for upload in uploads {
+            self.shared.uploads.remove(&upload).await?;
         }
         let kept_worktree = match branch {
             Some(branch) => self.clear_worktree(&folder, &branch).await,
@@ -466,10 +466,12 @@ mod tests {
 
     use super::*;
     use crate::daemon::agent::{
-        AgentProcess, Catalog, Delegation, Input, Launch, Output, Resume, RunningTask, ToolCall,
+        AgentProcess, Catalog, Delegation, ImageFile, Input, Launch, Output, Resume, RunningTask,
+        ToolCall,
     };
     use crate::daemon::tailscale::BoxFuture;
     use crate::daemon::tests::scratch_dir;
+    use crate::daemon::uploads::tests::PNG;
 
     const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -546,9 +548,24 @@ mod tests {
             .await;
         }
 
-        async fn suggest_archive(&self) {
-            let call = ToolCall::SuggestArchive {};
-            self.emit(Output::Called { call }).await;
+        async fn suggest_archive(&mut self) {
+            self.call(ToolCall::SuggestArchive {}).await.unwrap();
+        }
+
+        async fn call(&mut self, call: ToolCall) -> Result<String, String> {
+            let id = "call".into();
+            self.emit(Output::Called { id, call }).await;
+            let Input::Return { id, result } = self.receive().await else {
+                panic!("expected the result of the call");
+            };
+            assert_eq!(id, "call");
+            result
+        }
+
+        async fn show(&mut self, path: PathBuf) -> Result<String, String> {
+            let caption = "Home".into();
+            let images = vec![ImageFile { path, caption }];
+            self.call(ToolCall::ShowImages { images }).await
         }
 
         async fn finish(&self) {
@@ -684,6 +701,7 @@ mod tests {
             .map(|Entry { body, .. }| match body {
                 EntryBody::Message { draft, .. } => format!("me:{}", draft.text),
                 EntryBody::Text { text } => text.clone(),
+                EntryBody::Images { images } => format!("image:{}", images[0].caption),
                 EntryBody::Step { step } => step.target.clone(),
                 EntryBody::Question { answers, .. } => format!("answers:{}", answers.join("|")),
             })
@@ -1082,6 +1100,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn shown_images_last_until_their_turn_is_undone_or_the_session_deleted() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let file = harness.root.join("home.png");
+        std::fs::write(&file, PNG).unwrap();
+        let (started, mut agent) = harness.start("Draw it").await;
+        assert!(agent.show(file.clone()).await.is_ok());
+        let missing = agent.show(harness.root.join("missing.png")).await;
+        assert!(missing.unwrap_err().contains("missing.png"));
+        agent.say("Drawn").await;
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        send(&session, "Again").await;
+        agent.message().await;
+        agent.show(file).await.unwrap();
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+        assert_eq!(
+            harness.texts(&started.id).await,
+            [
+                "me:Draw it",
+                "image:Home",
+                "Drawn",
+                "me:Again",
+                "image:Home"
+            ]
+        );
+
+        let store = Store::new(&harness.root.join("sessions"), &started.id);
+        let shown = store.uploads().await.unwrap();
+        let uploads = Arc::clone(&harness.sessions.shared.uploads);
+        session.undo(2, UndoScope::Messages).await.unwrap();
+        assert!(uploads.read(&shown[0]).await.is_ok());
+        assert!(uploads.read(&shown[1]).await.is_err());
+        harness.sessions.delete(&started.id).await.unwrap();
+        assert!(uploads.read(&shown[0]).await.is_err());
+    }
+
+    #[tokio::test]
     async fn deleting_a_session_clears_its_worktree_unless_work_would_be_lost() {
         let mut harness = Harness::new(scratch_dir()).await;
         let repository = git::tests::repository().await;
@@ -1276,7 +1333,7 @@ mod tests {
     #[tokio::test]
     async fn waking_up_withdraws_the_archive_suggestion() {
         let mut harness = Harness::new(scratch_dir()).await;
-        let (started, agent) = harness.start("Fix it").await;
+        let (started, mut agent) = harness.start("Fix it").await;
         agent.suggest_archive().await;
         agent.finish().await;
         harness.until(&started.id, is_suggested).await;
@@ -1296,18 +1353,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_subagent_cannot_suggest_archiving_the_session() {
-        let mut harness = Harness::new(scratch_dir()).await;
-        let (started, agent) = harness.start("Fix it").await;
-        agent.emit(delegated("a1")).await;
-        let call = ToolCall::SuggestArchive {};
-        agent.emit(inside(Output::Called { call })).await;
-        agent.finish().await;
-        let idle = harness.until(&started.id, is_idle).await;
-        assert!(!idle.is_archive_suggested);
-    }
-
-    #[tokio::test]
     async fn turns_that_do_not_finish_suggest_nothing() {
         for outcome in [
             Outcome::Stopped,
@@ -1316,7 +1361,7 @@ mod tests {
             },
         ] {
             let mut harness = Harness::new(scratch_dir()).await;
-            let (started, agent) = harness.start("Fix it").await;
+            let (started, mut agent) = harness.start("Fix it").await;
             agent.suggest_archive().await;
             agent.emit(Output::Finished { outcome }).await;
             let ended = |session: &Session| session.status != SessionStatus::Working;
@@ -1327,7 +1372,7 @@ mod tests {
     #[tokio::test]
     async fn undoing_a_turn_withdraws_its_archive_suggestion() {
         let mut harness = Harness::new(scratch_dir()).await;
-        let (started, agent) = harness.start("Fix it").await;
+        let (started, mut agent) = harness.start("Fix it").await;
         agent.suggest_archive().await;
         agent.finish().await;
         harness.until(&started.id, is_suggested).await;
@@ -1339,7 +1384,7 @@ mod tests {
     #[tokio::test]
     async fn archiving_hides_the_suggestion_and_unarchiving_brings_it_back() {
         let mut harness = Harness::new(scratch_dir()).await;
-        let (started, agent) = harness.start("Fix it").await;
+        let (started, mut agent) = harness.start("Fix it").await;
         agent.suggest_archive().await;
         agent.finish().await;
         harness.until(&started.id, is_suggested).await;

@@ -1,3 +1,5 @@
+import Foundation
+
 public enum SessionFeed: Sendable {
     case update(TranscriptUpdate)
     case failure(CoreError)
@@ -86,6 +88,10 @@ public struct SessionStore: Sendable {
         try await CoreCall.run {
             try await link.stepOutput(subagent: subagent?.rawValue, entry: entry)
         }
+    }
+
+    public func image(_ image: ShownImage) async throws(CoreError) -> Data {
+        try await CoreCall.run { try await link.image(id: image.id) }
     }
 
     public func close() {
