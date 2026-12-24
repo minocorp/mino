@@ -70,6 +70,27 @@ export class Connection {
     method: M,
     params: MethodMap[M]["params"],
   ): Promise<MethodMap[M]["output"]> {
+    return this.request(method, params, (output) => output);
+  }
+
+  subscribe<T>(topic: Topic, onValue: (value: T) => void): Promise<() => Promise<void>> {
+    return this.request("subscribe", { topic }, ({ subscription, value }) => {
+      this.subscriptions.set(subscription, onValue as (value: unknown) => void);
+      onValue(value as T);
+      return async () => {
+        this.subscriptions.delete(subscription);
+        if (!this.closed) {
+          await this.call("unsubscribe", { subscription }).catch(() => {});
+        }
+      };
+    });
+  }
+
+  private request<M extends MethodName, R>(
+    method: M,
+    params: MethodMap[M]["params"],
+    receive: (output: MethodMap[M]["output"]) => R,
+  ): Promise<R> {
     if (this.closed) {
       return Promise.reject(new Error("connection is closed"));
     }
@@ -82,29 +103,11 @@ export class Connection {
     };
     return new Promise((resolve, reject) => {
       this.pending.set(id, {
-        resolve: resolve as (value: unknown) => void,
+        resolve: (value) => resolve(receive(value as MethodMap[M]["output"])),
         reject,
       });
       this.transport.send(JSON.stringify(request));
     });
-  }
-
-  async subscribe<T>(
-    topic: Topic,
-    onEvent: (value: T) => void,
-  ): Promise<{ initial: T; unsubscribe: () => Promise<void> }> {
-    const result = await this.call("subscribe", { topic });
-    const subId = result.subscription;
-    this.subscriptions.set(subId, onEvent as (value: unknown) => void);
-    return {
-      initial: result.value as T,
-      unsubscribe: async () => {
-        this.subscriptions.delete(subId);
-        if (!this.closed) {
-          await this.call("unsubscribe", { subscription: subId }).catch(() => {});
-        }
-      },
-    };
   }
 
   onClose(listener: (reason?: string) => void): () => void {

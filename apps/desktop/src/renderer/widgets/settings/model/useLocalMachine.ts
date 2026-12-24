@@ -1,31 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import type { MachineSettings } from "@mino/proto";
 
 import { bridgeSync, rpc } from "@/shared/api/bridge";
 import { errorMessage } from "@/shared/lib/errors";
 import { showError } from "@/shared/lib/toast";
 import { useMino } from "@/shared/model/store";
-import { describeServingError, type ServingError } from "../lib/servingError";
-
-type Machine = Awaited<ReturnType<ReturnType<typeof bridgeSync>["machineStatus"]>>;
+import { remoteAccessOf } from "../lib/remoteAccess";
 
 export function useLocalMachine() {
-  const hosts = useMino((s) => s.hosts);
-  const [machine, setMachine] = useState<Machine | null>(null);
+  const host = useMino((s) => s.hosts.find(({ isLocal }) => isLocal));
   const [isBusy, setIsBusy] = useState(false);
-  const [servingError, setServingError] = useState<ServingError | null>(null);
-
-  const refresh = useCallback(async () => setMachine(await bridgeSync().machineStatus("local")), []);
-
-  useEffect(() => {
-    refresh().catch(() => {});
-  }, [refresh, hosts]);
+  const [enableError, setEnableError] = useState<string | null>(null);
+  const status = host?.status ?? null;
 
   const run = async (work: () => Promise<unknown>) => {
     setIsBusy(true);
     try {
       await work();
-      await refresh();
     } catch (error) {
       showError(error);
     } finally {
@@ -33,29 +24,25 @@ export function useLocalMachine() {
     }
   };
 
-  const isServing = machine?.status?.tailscale.state === "serving";
+  const enableRemoteAccess = async () => {
+    setEnableError(null);
+    try {
+      await rpc("local", "tailscale/enable", { owners: null });
+    } catch (error) {
+      setEnableError(errorMessage(error));
+    }
+  };
 
   return {
-    status: machine?.status ?? null,
-    settings: machine?.settings ?? null,
-    logFile: machine?.logFile || null,
-    isUpdateWaiting: machine?.isUpdateWaiting ?? false,
+    status,
+    settings: host?.settings ?? null,
+    remoteAccess: remoteAccessOf(status?.tailscale ?? null, enableError),
+    isUpdateWaiting: host?.isUpdateWaiting ?? false,
     isBusy,
-    isServing,
     startDaemon: () => run(() => bridgeSync().startLocalDaemon()),
     restartDaemon: () => run(() => bridgeSync().restartLocalDaemon()),
-    servingError,
-    toggleServing: () =>
-      run(async () => {
-        setServingError(null);
-        try {
-          await (isServing
-            ? rpc("local", "tailscale/disable", null)
-            : rpc("local", "tailscale/enable", { owners: null }));
-        } catch (error) {
-          setServingError(describeServingError(errorMessage(error)));
-        }
-      }),
+    setRemoteAccess: (isWanted: boolean) =>
+      run(isWanted ? enableRemoteAccess : () => rpc("local", "tailscale/disable", null)),
     updateSettings: (patch: Partial<MachineSettings>) => run(() => rpc("local", "settings/update", patch)),
   };
 }

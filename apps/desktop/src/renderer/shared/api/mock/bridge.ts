@@ -4,11 +4,10 @@ import type {
   FileList,
   Folder,
   Host,
-  MachineSettings,
   MethodMap,
   MethodName,
   Session,
-  Status,
+  TailscaleStatus,
   Terminal,
   TranscriptEvent,
 } from "@mino/proto";
@@ -21,6 +20,7 @@ import {
   MOCK_AGENTS,
   MOCK_DIFFS,
   MOCK_FILES,
+  MOCK_SERVING,
 } from "./fixtures";
 
 const MOCK_IMAGE =
@@ -33,11 +33,17 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
   const sessionListeners = new Map<string, Set<(ev: TranscriptEvent) => void>>();
   const transcripts = createMockTranscripts();
   const terminals = new Map<string, Terminal[]>();
-  const mockSettings: MachineSettings = { keep_awake: true, start_at_login: false };
 
   const emitHosts = () => {
     const snap = hosts.map((h) => ({ ...h, sessions: [...h.sessions], projects: [...h.projects] }));
     for (const l of hostListeners) l(snap);
+  };
+
+  const setTailscale = (tailscale: TailscaleStatus): TailscaleStatus => {
+    const [local] = hosts;
+    if (local.status) local.status = { ...local.status, tailscale };
+    emitHosts();
+    return tailscale;
   };
 
   const findSession = (id: string): Session | undefined => {
@@ -118,6 +124,9 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
           address,
           state: "connected",
           seenAtMs: Date.now(),
+          status: null,
+          settings: null,
+          isUpdateWaiting: false,
           projects: [],
           sessions: [],
           agents: MOCK_AGENTS,
@@ -130,19 +139,6 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
       hosts = hosts.filter((h) => h.id !== hostId);
       emitHosts();
     },
-    machineStatus: async () => ({
-      status: {
-        version: "0.1.0-mock",
-        pid: 4242,
-        started_at_secs: Math.floor(Date.now() / 1000) - 3600,
-        clients: 1,
-        tailscale: { state: "serving", owners: ["mino@minocorp.ai"], addresses: ["100.64.0.2"] },
-        is_isolated: true,
-      } satisfies Status,
-      settings: mockSettings,
-      logFile: "/tmp/mino-mock/logs/daemon.log",
-      isUpdateWaiting: false,
-    }),
     startLocalDaemon: async () => {},
     restartLocalDaemon: async () => {},
     restartIdleDaemon: async () => {},
@@ -392,12 +388,20 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
         case "uploads/read":
           return MOCK_IMAGE as MethodMap[M]["output"];
         case "settings/update": {
-          const p = params as MethodMap["settings/update"]["params"];
-          if (p.keep_awake !== undefined && p.keep_awake !== null) mockSettings.keep_awake = p.keep_awake;
-          if (p.start_at_login !== undefined && p.start_at_login !== null)
-            mockSettings.start_at_login = p.start_at_login;
-          return { ...mockSettings } as MethodMap[M]["output"];
+          const { keep_awake, start_at_login } = params as MethodMap["settings/update"]["params"];
+          const [local] = hosts;
+          const current = local.settings ?? { keep_awake: true, start_at_login: false };
+          local.settings = {
+            keep_awake: keep_awake ?? current.keep_awake,
+            start_at_login: start_at_login ?? current.start_at_login,
+          };
+          emitHosts();
+          return local.settings as MethodMap[M]["output"];
         }
+        case "tailscale/enable":
+          return setTailscale(MOCK_SERVING) as MethodMap[M]["output"];
+        case "tailscale/disable":
+          return setTailscale({ state: "off", owners: [], addresses: [] }) as MethodMap[M]["output"];
         default:
           return null as MethodMap[M]["output"];
       }

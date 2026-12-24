@@ -191,7 +191,6 @@ function registerIpc(): void {
   ipcMain.handle("mino:hosts:snapshot", () => hostManager.snapshot());
   ipcMain.handle("mino:hosts:add", (_e, address: string, name?: string) => hostManager.addRemoteHost(address, name));
   ipcMain.handle("mino:hosts:remove", (_e, hostId: string) => hostManager.removeRemoteHost(hostId));
-  ipcMain.handle("mino:hosts:machine", (_e, hostId: string) => hostManager.machineStatus(hostId));
   ipcMain.handle("mino:daemon:start", () => hostManager.startLocalDaemon());
   ipcMain.handle("mino:daemon:restart", () => hostManager.restartLocalDaemon());
   ipcMain.handle("mino:daemon:restart-idle", () => hostManager.restartIdleDaemon());

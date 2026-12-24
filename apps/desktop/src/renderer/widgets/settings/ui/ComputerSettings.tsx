@@ -9,8 +9,7 @@ import { showError } from "@/shared/lib/toast";
 import { runCommand } from "@/shared/model/commands";
 import { useMino } from "@/shared/model/store";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
-import { phoneAddress } from "../lib/phoneLink";
-import type { ServingError } from "../lib/servingError";
+import type { RemoteAccessProblem } from "../lib/remoteAccess";
 import { useLocalMachine } from "../model/useLocalMachine";
 import { ConnectPhone } from "./ConnectPhone";
 import { RemoteHosts } from "./RemoteHosts";
@@ -27,8 +26,7 @@ function describeDaemon({ status, isUpdateWaiting }: ReturnType<typeof useLocalM
 
 export function ComputerSettings() {
   const machine = useLocalMachine();
-  const { status, settings, isBusy, isServing } = machine;
-  const address = isServing ? phoneAddress(status?.tailscale.addresses ?? []) : null;
+  const { status, settings, remoteAccess, isBusy } = machine;
   const activeCount = useMino(
     (s) =>
       s.hosts
@@ -62,17 +60,17 @@ export function ComputerSettings() {
       <SettingGroup title="Connections">
         <SettingField
           title="Remote access"
-          detail={isServing ? "Accepting connections on your tailnet" : "Reach this computer over Tailscale"}
-          error={machine.servingError && <ServingProblem error={machine.servingError} />}
+          detail={remoteAccess.detail}
+          error={remoteAccess.problem && <RemoteAccessNotice problem={remoteAccess.problem} />}
         >
           <Switch
             aria-label="Remote access"
-            checked={isServing}
+            checked={remoteAccess.isOn}
             disabled={!status || isBusy}
-            onCheckedChange={() => void machine.toggleServing()}
+            onCheckedChange={(isWanted) => void machine.setRemoteAccess(isWanted)}
           />
         </SettingField>
-        {address && <ConnectPhone address={address} />}
+        {remoteAccess.address && <ConnectPhone address={remoteAccess.address} />}
       </SettingGroup>
       <SettingGroup title="Behavior">
         <SettingField title="Keep awake" detail="Prevent sleep while an agent is working">
@@ -92,7 +90,7 @@ export function ComputerSettings() {
           />
         </SettingField>
         <SettingField title="Logs">
-          <Button variant="secondary" size="sm" disabled={!machine.logFile} onClick={() => runCommand("show-logs")}>
+          <Button variant="secondary" size="sm" onClick={() => runCommand("show-logs")}>
             Show Logs
           </Button>
         </SettingField>
@@ -110,7 +108,7 @@ export function ComputerSettings() {
   );
 }
 
-function ServingProblem({ error: { message, fix } }: { error: ServingError }) {
+function RemoteAccessNotice({ problem: { message, fix } }: { problem: RemoteAccessProblem }) {
   const canOpen = fix === "open" && bridgeSync().platform !== "linux";
   return (
     <>

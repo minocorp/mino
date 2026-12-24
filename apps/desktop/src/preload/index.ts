@@ -2,7 +2,6 @@ import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 import type { KnownHost } from "@mino/client";
 import type { MethodMap, MethodName } from "@mino/proto";
 
-import type { MachineStatus } from "../main/host-manager";
 import type { DownloadedImage } from "../main/images";
 import type { NotificationPreferences } from "../main/notifications";
 import type { UpdateState } from "../main/updates";
@@ -70,7 +69,6 @@ const minoApi = {
   addRemoteHost: (address: string, name?: string): Promise<string> =>
     ipcRenderer.invoke("mino:hosts:add", address, name),
   removeRemoteHost: (hostId: string): Promise<void> => ipcRenderer.invoke("mino:hosts:remove", hostId),
-  machineStatus: (hostId: string): Promise<MachineStatus> => ipcRenderer.invoke("mino:hosts:machine", hostId),
   startLocalDaemon: (): Promise<void> => ipcRenderer.invoke("mino:daemon:start"),
   restartLocalDaemon: (): Promise<void> => ipcRenderer.invoke("mino:daemon:restart"),
   restartIdleDaemon: (): Promise<void> => ipcRenderer.invoke("mino:daemon:restart-idle"),
