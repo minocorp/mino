@@ -43,7 +43,7 @@ export function TitleField({
       onChange={(event) => setText(event.target.value)}
       onBlur={() => finish(text, false)}
       onKeyDown={handleKeyDown}
-      className="h-6 w-full rounded-sm bg-background px-1.5 text-sm shadow-[inset_0_0_0_1px_var(--ring)] outline-none"
+      className="field-sizing-content h-6 min-w-0 flex-1 rounded-sm bg-transparent px-1.5 text-sm"
     />
   );
 }

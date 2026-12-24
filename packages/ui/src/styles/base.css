@@ -21,8 +21,12 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 1px;
+    outline: none;
+
+    @variant focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 1px;
+    }
   }
 
   ::selection {
@@ -39,6 +43,30 @@
 
   .lucide.size-3 {
     stroke-width: 2;
+  }
+}
+
+:root:not([data-theme$="-hc"])
+  [data-slot="input-group"]:has([data-slot="input-group-control"]:focus-visible):not(:has([aria-invalid="true"])) {
+  --tw-ring-shadow: 0 0 #0000;
+  border-color: var(--input);
+}
+
+:root:not([data-theme$="-hc"]) :focus-visible {
+  @variant focus-visible {
+    --ring: var(--muted-foreground);
+
+    &:not([role="switch"]) {
+      --ring: transparent;
+      --tw-ring-shadow: 0 0 #0000;
+      --focus-fill: color-mix(in oklch, currentColor 14%, transparent);
+      outline: none;
+      background-image: linear-gradient(var(--focus-fill), var(--focus-fill));
+    }
+
+    &[data-variant="outline"] {
+      --ring: var(--input);
+    }
   }
 }
 

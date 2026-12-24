@@ -37,6 +37,7 @@ export const SessionRow = memo(function SessionRow({
   const isRenaming = useMino((s) => s.renamingKey === keyOf(item));
   const place = usePlaceLabel(item);
   const { session } = item;
+  const isCalling = session.is_unread || session.status === "question";
 
   if (isRenaming) {
     const finish = (title: string, { byKey }: { byKey: boolean }) => {
@@ -45,14 +46,19 @@ export const SessionRow = memo(function SessionRow({
       void renameSession(item, title);
     };
     return (
-      <div className={cn("flex h-8 shrink-0 items-center pr-0.5", session.is_pinned ? "pl-2" : "pl-0.5")}>
+      <div
+        className={cn(
+          "flex h-8 shrink-0 items-center rounded-md bg-state-selected pr-0.5",
+          session.is_pinned ? "pl-2" : "pl-0.5",
+          (isCalling || isCurrent) && "font-medium",
+        )}
+      >
         {session.is_pinned && <PinMark />}
         <TitleField title={session.title} onDone={finish} />
       </div>
     );
   }
 
-  const isCalling = session.is_unread || session.status === "question";
   const isStopped = session.status === "question" || session.status === "failed";
   const waited = formatAge(session.updated_at_ms);
 
