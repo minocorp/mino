@@ -166,7 +166,7 @@ function SessionTitle({ item }: { item: InboxItem }) {
       void renameSession(item, title);
     };
     return (
-      <div className="w-70 max-w-full">
+      <div className="flex min-w-0 font-semibold">
         <TitleField title={item.session.title} onDone={finish} />
       </div>
     );
