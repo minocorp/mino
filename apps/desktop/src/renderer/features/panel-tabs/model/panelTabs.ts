@@ -1,4 +1,5 @@
 import type { InboxItem } from "@mino/client";
+import type { BackgroundTask } from "@mino/proto";
 import type { PanelTab } from "@mino/state";
 
 import { bridgeSync, rpc } from "@/shared/api/bridge";
@@ -35,11 +36,26 @@ export function openPreview(): void {
   });
 }
 
+function shortLabel(name: string): string {
+  return name.length > MAX_TAB_LABEL ? `${name.slice(0, MAX_TAB_LABEL).trimEnd()}…` : name;
+}
+
+export function openTaskOutput({ id, title, entry, subagent = null }: BackgroundTask): void {
+  if (entry == null) return;
+  minoStore.getState().openPanelTab({
+    id: `output-${id}`,
+    kind: "output",
+    label: shortLabel(title),
+    task: { id, entry, subagent },
+  });
+  showPane("panel");
+}
+
 export function openSubagent(subagentId: string, name: string): void {
   minoStore.getState().openPanelTab({
     id: `agent-${subagentId}`,
     kind: "subagent",
-    label: name.length > MAX_TAB_LABEL ? `${name.slice(0, MAX_TAB_LABEL).trimEnd()}…` : name,
+    label: shortLabel(name),
     subagentId,
   });
   showPane("panel");

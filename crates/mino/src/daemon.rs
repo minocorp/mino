@@ -22,6 +22,7 @@ use std::ffi::OsStr;
 use std::fs::{File, TryLockError};
 use std::io::Write;
 use std::path::PathBuf;
+use std::pin::pin;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -189,6 +190,15 @@ impl Daemon {
     fn new(paths: Paths, saved: Saved, programs: Programs, options: Options, log: Log) -> Self {
         let projects = Arc::new(Projects::new(projects_file(&paths), saved.projects));
         let uploads = Arc::new(Uploads::new(paths.data.join("uploads")));
+        let status = watch::Sender::new(Status {
+            version: VERSION.into(),
+            pid: std::process::id(),
+            started_at_secs: unix_now_secs(),
+            clients: 0,
+            tailscale: TailscaleStatus::default(),
+            is_isolated: paths.is_isolated,
+            limits: Vec::new(),
+        });
         let shared = Shared {
             root: sessions_dir(&paths),
             agents: Arc::clone(&programs.agents),
@@ -197,16 +207,9 @@ impl Daemon {
             log: log.clone(),
             pull_request_check: Notify::new(),
             list: watch::Sender::default(),
+            status: status.clone(),
         };
         let worktrees = paths.data.join("worktrees");
-        let status = Status {
-            version: VERSION.into(),
-            pid: std::process::id(),
-            started_at_secs: unix_now_secs(),
-            clients: 0,
-            tailscale: TailscaleStatus::default(),
-            is_isolated: paths.is_isolated,
-        };
         let machine = saved.settings.machine(&paths);
         Self {
             paths,
@@ -218,7 +221,7 @@ impl Daemon {
             sessions: Sessions::new(shared, worktrees, saved.sessions),
             terminals: Terminals::new(programs.shell),
             catalogs: Catalogs::new(programs.agents),
-            status: watch::Sender::new(status),
+            status,
             machine: watch::Sender::new(machine),
             settings: tokio::sync::Mutex::new(saved.settings),
             listeners: tokio::sync::Mutex::default(),
@@ -324,6 +327,7 @@ fn parse_sid(output: &str) -> Option<&str> {
 }
 
 async fn accept_until_shutdown(listener: &Listener, daemon: &Arc<Daemon>) {
+    let mut terminated = pin!(terminated());
     loop {
         tokio::select! {
             accepted = listener.accept() => match accepted {
@@ -332,8 +336,26 @@ async fn accept_until_shutdown(listener: &Listener, daemon: &Arc<Daemon>) {
             },
             () = daemon.shutdown.notified() => return,
             _ = tokio::signal::ctrl_c() => return,
+            () = &mut terminated => return,
         }
     }
+}
+
+#[cfg(unix)]
+async fn terminated() {
+    use tokio::signal::unix::{SignalKind, signal};
+
+    match signal(SignalKind::terminate()) {
+        Ok(mut signals) => {
+            signals.recv().await;
+        }
+        Err(_) => std::future::pending().await,
+    }
+}
+
+#[cfg(windows)]
+async fn terminated() {
+    std::future::pending::<()>().await;
 }
 
 fn spawn_local(stream: LocalStream, daemon: Arc<Daemon>) {

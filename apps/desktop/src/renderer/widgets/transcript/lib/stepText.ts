@@ -1,5 +1,5 @@
 import type { StepSummary, WorkLabel } from "@mino/client";
-import type { Action, Activity, Step } from "@mino/proto";
+import type { Action, Activity, Delay, EndedTask, Step, StepStatus } from "@mino/proto";
 
 import { formatCount, formatElapsed } from "@/shared/lib/format";
 import { fileName } from "@/shared/lib/path";
@@ -24,15 +24,33 @@ const PRESENT: Record<Action, string> = {
 
 const LIST_FORMAT = new Intl.ListFormat("en", { type: "conjunction" });
 
-export function stepVerb(action: Action): string {
-  return PAST[action];
+const ENDINGS: Record<StepStatus, string> = {
+  running: "is running",
+  done: "finished",
+  failed: "failed",
+  stopped: "was stopped",
+};
+
+export function stepVerb({ action, status }: Pick<Step, "action" | "status">): string {
+  return status === "running" ? PRESENT[action] : PAST[action];
 }
 
 export function stepTarget({ action, target }: Activity): string {
   return action === "read" || action === "edit" ? fileName(target) : target;
 }
 
-export function describeProgress(step: Step | null): string {
+export function describeEnding({ title, status }: EndedTask): string {
+  return `${title || "A background task"} ${ENDINGS[status]}`;
+}
+
+function describeDelay(delay: Delay): string {
+  if (delay.kind === "compacting") return "Compacting…";
+  const { attempt, limit } = delay;
+  return attempt && limit ? `Retrying (${attempt}/${limit})…` : "Retrying…";
+}
+
+export function describeProgress(step: Step | null, delay: Delay | null = null): string {
+  if (delay) return describeDelay(delay);
   if (!step) return "Thinking…";
   return step.subagent ? `Running agent: ${step.target}` : describeActivity(step);
 }

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Step } from "@mino/proto";
 
-import { describeProgress, describeSteps } from "./stepText";
+import { describeEnding, describeProgress, describeSteps, stepVerb } from "./stepText";
 
 const step = (action: Step["action"], target: string): Step => ({ action, target, status: "done" });
 
@@ -22,4 +22,21 @@ test("names the running step by file name", () => {
   expect(describeProgress(null)).toBe("Thinking…");
   const agent = { ...step("use", "Read the docs"), subagent: { id: "a1", started_at_ms: 1 } };
   expect(describeProgress(agent)).toBe("Running agent: Read the docs");
+});
+
+test("tells what holds the agent up", () => {
+  const running = step("run", "ls");
+  expect(describeProgress(running, { kind: "compacting" })).toBe("Compacting…");
+  expect(describeProgress(null, { kind: "retrying", attempt: 2, limit: 10 })).toBe("Retrying (2/10)…");
+  expect(describeProgress(null, { kind: "retrying" })).toBe("Retrying…");
+});
+
+test("tells how a background task ended", () => {
+  expect(describeEnding({ title: "Count ticks", status: "done" })).toBe("Count ticks finished");
+  expect(describeEnding({ title: "", status: "failed" })).toBe("A background task failed");
+});
+
+test("a step that still runs is not told in the past", () => {
+  expect(stepVerb({ action: "run", status: "running" })).toBe("Running");
+  expect(stepVerb({ action: "run", status: "failed" })).toBe("Ran");
 });

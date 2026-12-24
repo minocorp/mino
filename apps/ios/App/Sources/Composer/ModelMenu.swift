@@ -5,6 +5,8 @@ import SwiftUI
 struct ModelMenu: View {
     @Binding var choice: ModelChoice?
     let catalogs: [AgentCatalog]
+    var context: ContextUsage?
+    var limits: [UsageLimit] = []
 
     var body: some View {
         Menu {
@@ -30,6 +32,7 @@ struct ModelMenu: View {
                 }
                 .pickerStyle(.menu)
             }
+            UsageSection(context: context, limits: limits)
         } label: {
             ModelChip(choice: choice, model: current)
         }
@@ -86,5 +89,10 @@ private struct ModelChip: View {
 
 #Preview {
     @Previewable @State var choice: ModelChoice? = Sample.choice
-    ModelMenu(choice: $choice, catalogs: Sample.catalogs)
+    ModelMenu(
+        choice: $choice,
+        catalogs: Sample.catalogs,
+        context: Sample.context,
+        limits: Sample.limits,
+    )
 }

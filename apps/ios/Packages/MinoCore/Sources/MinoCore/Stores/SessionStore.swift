@@ -55,6 +55,10 @@ public struct SessionStore: Sendable {
         try await CoreCall.run { try await link.stop() }
     }
 
+    public func stopBackground(_ task: BackgroundTask) async throws(CoreError) {
+        try await CoreCall.run { try await link.stopBackground(task: task.id) }
+    }
+
     public func undo(_ turn: UInt64, scope: UndoScope) async throws(CoreError) -> Draft {
         try await CoreCall.run { try await link.undo(turn: turn, scope: scope) }
     }
@@ -75,8 +79,13 @@ public struct SessionStore: Sendable {
         try await CoreCall.run { try await link.uncommitted() }
     }
 
-    public func output(of entry: UInt64) async throws(CoreError) -> String {
-        try await CoreCall.run { try await link.stepOutput(entry: entry) }
+    public func output(
+        of entry: UInt64,
+        in subagent: SubagentID? = nil,
+    ) async throws(CoreError) -> String {
+        try await CoreCall.run {
+            try await link.stepOutput(subagent: subagent?.rawValue, entry: entry)
+        }
     }
 
     public func close() {

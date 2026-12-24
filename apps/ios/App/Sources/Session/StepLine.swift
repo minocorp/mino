@@ -12,7 +12,7 @@ struct StepLine: View {
             isShown = true
         } label: {
             HStack(spacing: Space.small) {
-                Text(StepText.verb(step.step.action))
+                Text(StepText.verb(step.step))
                     .foregroundStyle(.mino.mutedForeground)
                     .fixedSize()
                 Text(verbatim: StepText.shownTarget(step.step))
@@ -47,6 +47,10 @@ private struct StepResult: View {
                 .fixedSize()
         case .stopped:
             Text(.stepStopped)
+                .foregroundStyle(.mino.mutedForeground)
+                .fixedSize()
+        case .running where step.isBackground:
+            Text(.stepBackground)
                 .foregroundStyle(.mino.mutedForeground)
                 .fixedSize()
         case .running:

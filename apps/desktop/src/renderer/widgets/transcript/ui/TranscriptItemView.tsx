@@ -1,11 +1,12 @@
-import { Archive, CircleAlert } from "lucide-react";
+import { Archive, CircleAlert, SquareTerminal } from "lucide-react";
 import type { AnsweredQuestion, OutlineRow, TurnOutline } from "@mino/client";
-import type { Draft } from "@mino/proto";
+import type { Draft, EndedTask } from "@mino/proto";
 
 import { Button } from "@mino/ui/components/button";
 import { RichText, toggleArchived } from "@/entities/session";
 import { askToUndoEverything, undoTurn } from "@/features/undo-turn";
 import { useTranscript } from "../model/TranscriptContext";
+import { describeEnding } from "../lib/stepText";
 import { countChangedFiles, type TranscriptItem } from "../model/items";
 import { Agents } from "./Agents";
 import { ChangesCard } from "./ChangesCard";
@@ -21,8 +22,10 @@ export function TranscriptItemView({ item, turns }: { item: TranscriptItem; turn
       return <Row row={item.row} turnId={item.turnId} replyText={item.replyText} turns={turns} />;
     case "changes":
       return <ChangesCard changes={item.changes} turnId={item.turnId} />;
+    case "woken":
+      return <WokenBy task={item.by} />;
     case "live":
-      return <LiveStatus step={item.step} sinceMs={item.sinceMs} />;
+      return <LiveStatus step={item.step} delay={item.delay} sinceMs={item.sinceMs} />;
     case "waiting":
       return <WaitingMessage text={item.text} />;
     case "failed":
@@ -113,6 +116,15 @@ function ArchiveOffer() {
       <Archive />
       Archive
     </Button>
+  );
+}
+
+function WokenBy({ task }: { task: EndedTask }) {
+  return (
+    <div data-testid="woken-by" className="flex items-center gap-1.5 text-muted-foreground">
+      <SquareTerminal className="size-3.5 shrink-0" />
+      <span className="truncate">{describeEnding(task)}</span>
+    </div>
   );
 }
 

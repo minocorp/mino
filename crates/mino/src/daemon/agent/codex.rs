@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+mod meter;
+mod terminals;
+
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -10,10 +13,12 @@ use mino_proto::{
     Action, Model, Outcome, Question, QuestionOption, SlashCommand, Step, StepStatus,
 };
 
+use crate::daemon::agent::codex::meter::{Meter, limits_of};
+use crate::daemon::agent::codex::terminals::{Ended, Terminal, Terminals, started_at_ms};
 use crate::daemon::agent::process::{Effects, Pipes, Protocol};
 use crate::daemon::agent::tools::{NAMESPACE, TOOLS, ToolCall, reply_to};
 use crate::daemon::agent::{
-    Answer, Catalog, Delegation, Input, Launch, Message, Output, Resume, answer_text,
+    Answer, Catalog, Delegation, Input, Launch, Message, Output, Peek, Resume, answer_text,
     command_detail, count_lines, first_line, items, relative, signed_lines, text, text_with_files,
 };
 use crate::daemon::shell;
@@ -26,6 +31,9 @@ const TURN_START: &str = "turn/start";
 const TURN_STEER: &str = "turn/steer";
 const TURN_INTERRUPT: &str = "turn/interrupt";
 const TERMINALS_CLEAN: &str = "thread/backgroundTerminals/clean";
+const TERMINALS_LIST: &str = "thread/backgroundTerminals/list";
+const TERMINALS_TERMINATE: &str = "thread/backgroundTerminals/terminate";
+const RATE_LIMITS: &str = "account/rateLimits/updated";
 const MODEL_LIST: &str = "model/list";
 const SKILLS_LIST: &str = "skills/list";
 const REQUEST_INPUT: &str = "item/tool/requestUserInput";
@@ -66,6 +74,8 @@ pub struct Codex {
     waiting: Vec<Message>,
     unread: Vec<u64>,
     questions: HashMap<String, Asked>,
+    terminals: Terminals,
+    meter: Meter,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,6 +95,8 @@ enum Sent {
     Interrupt,
     InterruptSubagent { thread: String },
     CleanTerminals,
+    StopTerminal,
+    ListTerminals { thread: String },
 }
 
 #[derive(Debug)]
@@ -111,6 +123,8 @@ impl Codex {
             waiting: Vec::new(),
             unread: Vec::new(),
             questions: HashMap::new(),
+            terminals: Terminals::default(),
+            meter: Meter::default(),
         }
     }
 
@@ -249,7 +263,100 @@ impl Codex {
         self.request(Sent::InterruptSubagent { thread }, TURN_INTERRUPT, &params)
     }
 
+    fn stop_terminal(&mut self, item: &str) -> Effects {
+        let Some(terminal) = self.terminals.get(item) else {
+            return Effects::default();
+        };
+        let params = json!({"threadId": terminal.thread, "processId": terminal.process});
+        self.terminals.stop(item);
+        self.request(Sent::StopTerminal, TERMINALS_TERMINATE, &params)
+    }
+
+    fn list_terminals(&mut self, thread: &str) -> Effects {
+        let params = json!({"threadId": thread});
+        let thread = thread.to_owned();
+        self.request(Sent::ListTerminals { thread }, TERMINALS_LIST, &params)
+    }
+
+    fn peek(&self, peek: &Peek) -> Effects {
+        if let Some(terminal) = self.terminals.get(&peek.task) {
+            let _ = peek.reply.try_send(terminal.detail());
+        }
+        Effects::default()
+    }
+
+    fn placed(&self, thread: &str, output: Output) -> Output {
+        if self.thread.as_deref() == Some(thread) {
+            return output;
+        }
+        Output::Inside {
+            subagent: thread.to_owned(),
+            output: Box::new(output),
+        }
+    }
+
+    fn told_running(&self, thread: &str, stepped: Vec<Output>) -> Effects {
+        if stepped.is_empty() {
+            return Effects::default();
+        }
+        let stepped = stepped.into_iter();
+        let mut emit: Vec<Output> = stepped.map(|output| self.placed(thread, output)).collect();
+        emit.push(Output::Background {
+            tasks: self.terminals.running(),
+        });
+        Effects::emit_all(emit)
+    }
+
+    fn watch_terminals(&mut self, method: &str, params: &Value) -> Option<Effects> {
+        let thread = params["threadId"].as_str()?;
+        let item = &params["item"];
+        let is_command = item["type"] == "commandExecution";
+        match method {
+            "item/commandExecution/outputDelta" => {
+                self.terminals.write(params);
+                None
+            }
+            "item/started" if is_command => {
+                let terminal = Terminal {
+                    thread: thread.to_owned(),
+                    process: item["processId"].as_str().map(str::to_owned),
+                    command: command_line(item),
+                    step: command_step(item, &self.folder),
+                    started_at_ms: started_at_ms(params),
+                    output: String::new(),
+                };
+                self.terminals.start(text(&item["id"]), terminal);
+                None
+            }
+            "item/completed" if is_command => {
+                let id = text(&item["id"]);
+                let Ended { terminal, status } =
+                    self.terminals
+                        .end(&id, &item["aggregatedOutput"], step_status(item))?;
+                Some(self.told_running(thread, vec![terminal.stepped(&id, status)]))
+            }
+            "turn/completed" => {
+                let left = self.terminals.leave_running(thread);
+                let is_in_doubt = !left.is_empty() && params["turn"]["status"] == "interrupted";
+                let told = self.told_running(thread, left);
+                let checked = if is_in_doubt {
+                    self.list_terminals(thread)
+                } else {
+                    Effects::default()
+                };
+                Some(told.and(checked).and(self.route(method, params)))
+            }
+            "thread/closed" => {
+                let closed = self.terminals.close(thread, &HashSet::new());
+                let told = self.told_running(thread, closed);
+                Some(told.and(self.route(method, params)))
+            }
+            _ => None,
+        }
+    }
+
     fn clean_terminals(&mut self, thread: &str) -> Effects {
+        self.terminals.stop_all(thread);
         let params = json!({"threadId": thread});
         self.request(Sent::CleanTerminals, TERMINALS_CLEAN, &params)
     }
@@ -379,7 +486,14 @@ impl Codex {
                 Effects::default()
             }
             Sent::InterruptSubagent { thread } => self.clean_terminals(&thread),
-            Sent::Interrupt | Sent::CleanTerminals => Effects::default(),
+            Sent::ListTerminals { thread } => {
+                let alive: HashSet<&str> = items(&result["data"])
+                    .filter_map(|terminal| terminal["itemId"].as_str())
+                    .collect();
+                let closed = self.terminals.close(&thread, &alive);
+                self.told_running(&thread, closed)
+            }
+            Sent::Interrupt | Sent::CleanTerminals | Sent::StopTerminal => Effects::default(),
         }
     }
 
@@ -390,7 +504,10 @@ impl Codex {
                 self.send_waiting()
             }
             Sent::InterruptSubagent { thread } => self.clean_terminals(&thread),
-            Sent::Interrupt | Sent::CleanTerminals => Effects::default(),
+            Sent::Interrupt
+            | Sent::CleanTerminals
+            | Sent::StopTerminal
+            | Sent::ListTerminals { .. } => Effects::default(),
             Sent::Initialize | Sent::Open | Sent::Revert | Sent::Turn => {
                 self.turn = NativeTurn::None;
                 self.is_stopping = false;
@@ -519,6 +636,20 @@ impl Codex {
     fn is_for_this_thread(&self, params: &Value) -> bool {
         params["threadId"].as_str() == self.thread.as_deref()
     }
+
+    fn route(&mut self, method: &str, params: &Value) -> Effects {
+        if !self.is_for_this_thread(params) {
+            return self.subagent(method, params);
+        }
+        let metered = Effects::emit_all(self.meter.read(method, params));
+        metered.and(match method {
+            "turn/started" => self.turn_started(&params["turn"]),
+            "turn/completed" => self.turn_completed(&params["turn"]),
+            "item/started" | "item/completed" => self.item(method, &params["item"]),
+            "item/agentMessage/delta" => wrote(params),
+            _ => Effects::default(),
+        })
+    }
 }
 
 impl Protocol for Codex {
@@ -531,6 +662,8 @@ impl Protocol for Codex {
             Input::Message(message) => self.message(message),
             Input::Answer(answer) => self.answer(&answer),
             Input::Stop => self.stop(),
+            Input::Peek(peek) => self.peek(&peek),
+            Input::StopTask { task } => self.stop_terminal(&task),
         }
     }
 
@@ -544,16 +677,22 @@ impl Protocol for Codex {
         if !message["id"].is_null() {
             return self.server_request(&message["id"], method, params);
         }
-        if !self.is_for_this_thread(params) {
-            return self.subagent(method, params);
+        if method == RATE_LIMITS {
+            let limits = limits_of(params);
+            return Effects::emit(Output::Limited { limits });
         }
-        match method {
-            "turn/started" => self.turn_started(&params["turn"]),
-            "turn/completed" => self.turn_completed(&params["turn"]),
-            "item/started" | "item/completed" => self.item(method, &params["item"]),
-            "item/agentMessage/delta" => wrote(params),
-            _ => Effects::default(),
-        }
+        self.watch_terminals(method, params)
+            .unwrap_or_else(|| self.route(method, params))
+    }
+
+    fn close(&mut self) -> Effects {
+        Effects::default()
+    }
+
+    fn is_busy(&self) -> bool {
+        self.turn != NativeTurn::None
+            || !self.subagents.is_empty()
+            || !self.terminals.running().is_empty()
     }
 }
 
@@ -677,6 +816,7 @@ fn steps_of(item: &Value, folder: &Path) -> Effects {
                 added,
                 removed,
                 subagent: None,
+                is_background: false,
             },
             detail,
         }
@@ -775,6 +915,7 @@ fn command_step(item: &Value, folder: &Path) -> Step {
         added: 0,
         removed: 0,
         subagent: None,
+        is_background: false,
     }
 }
 
@@ -845,8 +986,10 @@ fn parse_skills(result: &Value) -> Vec<SlashCommand> {
 #[cfg(test)]
 mod tests {
     use mino_proto::{Agent, ModelChoice};
+    use tokio::sync::mpsc;
 
     use super::*;
+    use crate::daemon::agent::RunningTask;
 
     const THREAD: &str = "t1";
 
@@ -1049,6 +1192,79 @@ mod tests {
             answered.send[0]["params"]["input"][0]["text"],
             "Which size? Large"
         );
+    }
+
+    fn command_event(method: &str, status: &str) -> Value {
+        event(
+            method,
+            &json!({"startedAtMs": 5, "item": {"type": "commandExecution", "id": "c", "status": status,
+                "processId": "77", "command": "/bin/zsh -lc 'bun dev'", "commandActions": [{"type": "unknown", "command": "bun dev"}]}}),
+        )
+    }
+
+    fn with_terminal(status: &str) -> (Codex, Effects) {
+        let mut codex = running();
+        codex.receive(&command_event("item/started", "inProgress"));
+        let ended = codex.receive(&completed(status));
+        (codex, ended)
+    }
+
+    fn step_in(effects: &Effects) -> (StepStatus, bool, &str) {
+        let Output::Stepped { step, detail, .. } = &effects.emit[0] else {
+            panic!("expected a step");
+        };
+        (step.status, step.is_background, detail)
+    }
+
+    #[test]
+    fn commands_that_outlive_the_turn_run_in_the_background() {
+        let (mut codex, ended) = with_terminal("completed");
+        assert_eq!(step_in(&ended), (StepStatus::Running, true, "$ bun dev"));
+        assert_eq!(
+            ended.emit[1],
+            Output::Background {
+                tasks: vec![RunningTask {
+                    id: "c".into(),
+                    item: Some("c".into()),
+                    title: "bun dev".into(),
+                    started_at_ms: 5,
+                }]
+            }
+        );
+        assert!(codex.is_busy());
+        codex.receive(&event(
+            "item/commandExecution/outputDelta",
+            &json!({"itemId": "c", "delta": "ready\n"}),
+        ));
+        let (reply, mut replies) = mpsc::channel(1);
+        let task = "c".to_owned();
+        codex.accept(Input::Peek(Peek { task, reply }));
+        assert_eq!(replies.try_recv().unwrap(), "$ bun dev\nready");
+        let done = codex.receive(&command_event("item/completed", "completed"));
+        assert_eq!(step_in(&done), (StepStatus::Done, true, "$ bun dev\nready"));
+        assert!(!codex.is_busy());
+    }
+
+    #[test]
+    fn a_terminated_command_is_stopped_and_not_failed() {
+        let (mut codex, _) = with_terminal("completed");
+        let task = "c".to_owned();
+        let stop = codex.accept(Input::StopTask { task });
+        assert_eq!(stop.send[0]["method"], TERMINALS_TERMINATE);
+        assert_eq!(stop.send[0]["params"]["processId"], "77");
+        let ended = codex.receive(&command_event("item/completed", "failed"));
+        assert_eq!(step_in(&ended).0, StepStatus::Stopped);
+    }
+
+    #[test]
+    fn commands_lost_to_an_interruption_are_stopped() {
+        for (left, is_alive) in [(json!([]), false), (json!([{"itemId": "c"}]), true)] {
+            let (mut codex, ended) = with_terminal("interrupted");
+            assert_eq!(ended.send[0]["method"], TERMINALS_LIST);
+            let listed = reply(&mut codex, &ended, &json!({"data": left}));
+            assert_eq!(listed.emit.is_empty(), is_alive);
+            assert_eq!(codex.is_busy(), is_alive);
+        }
     }
 
     #[test]

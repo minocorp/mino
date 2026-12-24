@@ -53,6 +53,9 @@ private struct SessionLineTrailing: View {
                 Text(StepText.activity(item.runningStep))
                 ElapsedText(since: item.workingSince)
             }
+        } else if item.tone == nil, !item.isOffline, !item.session.background.isEmpty {
+            Image(systemName: "terminal")
+                .accessibilityLabel(Text(.backgroundTitle))
         } else {
             AgeText(date: item.updatedAt)
         }

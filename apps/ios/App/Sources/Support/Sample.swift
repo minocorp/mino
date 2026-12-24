@@ -40,6 +40,30 @@ enum Sample {
         working: 1,
         projects: [project],
         agents: catalogs,
+        limits: [AgentLimits(agent: .claude, limits: limits)],
+    )
+
+    static let limits = [
+        UsageLimit(windowMins: 300, usedPercent: 92, resetsAtMs: nil),
+        UsageLimit(windowMins: 10_080, usedPercent: 40, resetsAtMs: nil),
+    ]
+
+    static let context = ContextUsage(usedTokens: 82_400, windowTokens: 200_000)
+
+    static let task = BackgroundTask(
+        id: "dev",
+        title: "bun run dev",
+        startedAtMs: 0,
+        entry: 3,
+        subagent: nil,
+    )
+
+    static let otherTask = BackgroundTask(
+        id: "watch",
+        title: "cargo watch -x test",
+        startedAtMs: 0,
+        entry: 4,
+        subagent: nil,
     )
 
     static let session = Session(
@@ -58,6 +82,9 @@ enum Sample {
         updatedAtMs: 0,
         workingSinceMs: nil,
         latest: .step(step: step.step),
+        background: [task, otherTask],
+        delay: nil,
+        context: context,
     )
 
     static let item = InboxItem(
@@ -89,6 +116,9 @@ enum Sample {
             updatedAtMs: 0,
             workingSinceMs: nil,
             latest: .question(entry: 1, questions: questions),
+            background: [],
+            delay: nil,
+            context: nil,
         ),
     )
 
@@ -126,6 +156,7 @@ enum Sample {
             added: 12,
             removed: 3,
             subagent: nil,
+            isBackground: false,
         ),
     )
 
@@ -144,12 +175,14 @@ enum Sample {
                 endedAtMs: nil,
                 doing: Activity(action: .read, target: "tests/login.rs"),
             ),
+            isBackground: false,
         ),
     )
 
     static let turn = TurnOutline(
         id: 1,
         startedAtMs: 0,
+        wokenBy: nil,
         rows: [
             .message(
                 message: Message(id: 1, draft: Draft(text: session.title, attachments: [])),

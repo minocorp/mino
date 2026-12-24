@@ -20,6 +20,7 @@ struct SubagentView: View {
                     DockSurface {
                         WorkingLine(
                             step: model.runningStep,
+                            delay: nil,
                             since: since,
                             isWriting: false,
                             stop: nil,

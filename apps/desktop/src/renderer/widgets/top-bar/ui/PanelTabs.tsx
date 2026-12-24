@@ -10,6 +10,7 @@ import {
   Minimize2,
   PanelRight,
   Plus,
+  SquareTerminal,
   Terminal,
   X,
 } from "lucide-react";
@@ -39,6 +40,7 @@ const TAB_ICONS: Record<PanelTab["kind"], LucideIcon> = {
   terminal: Terminal,
   preview: Globe,
   subagent: Bot,
+  output: SquareTerminal,
 };
 
 const TOGGLE_LABELS: Record<Pane, string> = { chat: "Show Panel", panel: "Back to Chat" };

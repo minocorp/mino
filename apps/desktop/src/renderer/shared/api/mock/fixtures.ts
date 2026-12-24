@@ -119,6 +119,19 @@ export function createMockHosts(): KnownHost[] {
         clients: 1,
         tailscale: MOCK_SERVING,
         is_isolated: true,
+        limits: [
+          {
+            agent: "claude",
+            limits: [
+              { window_mins: 300, used_percent: 34, resets_at_ms: Date.now() + 2 * 3_600_000 },
+              { window_mins: 10_080, used_percent: 61, resets_at_ms: Date.now() + 3 * 86_400_000 },
+            ],
+          },
+          {
+            agent: "codex",
+            limits: [{ window_mins: 10_080, used_percent: 93, resets_at_ms: Date.now() + 2 * 86_400_000 }],
+          },
+        ],
       },
       settings: { keep_awake: true, start_at_login: false },
       isUpdateWaiting: false,
@@ -166,6 +179,11 @@ export function createMockHosts(): KnownHost[] {
           ],
           updated_at_ms: Date.now() - 5_000,
           working_since_ms: Date.now() - 24_000,
+          context: { used_tokens: 82_400, window_tokens: 200_000 },
+          background: [
+            { id: "b-dev", title: "bun run dev", started_at_ms: Date.now() - 95_000, entry: 9 },
+            { id: "b-watch", title: "cargo watch -x test", started_at_ms: Date.now() - 41_000, entry: 10 },
+          ],
         },
         {
           id: "s-idle",
@@ -181,6 +199,8 @@ export function createMockHosts(): KnownHost[] {
           is_pinned: false,
           queued: [],
           updated_at_ms: Date.now() - 360_000,
+          context: { used_tokens: 251_000, window_tokens: 272_000 },
+          background: [{ id: "b-bench", title: "bun run bench", started_at_ms: Date.now() - 370_000, entry: 22 }],
         },
         {
           id: "s-done",
@@ -348,6 +368,24 @@ export function createMockTranscripts(): Map<string, TranscriptEvent> {
               doing: { action: "run", target: "bun run bench:memory" },
             },
           },
+          {
+            id: 9,
+            turn: 2,
+            kind: "step",
+            action: "run",
+            target: "bun run dev",
+            status: "running",
+            is_background: true,
+          },
+          {
+            id: 10,
+            turn: 2,
+            kind: "step",
+            action: "run",
+            target: "cargo watch -x test",
+            status: "running",
+            is_background: true,
+          },
         ],
         turns: [
           {
@@ -406,6 +444,16 @@ export function createMockTranscripts(): Map<string, TranscriptEvent> {
             kind: "text",
             text: "All 200+ VS Code languages load lazily in the Web Worker:\n\n```sql\nSELECT id, title FROM sessions WHERE is_archived = FALSE ORDER BY updated_at_ms DESC;\n```",
           },
+          {
+            id: 22,
+            turn: 2,
+            kind: "step",
+            action: "run",
+            target: "bun run bench",
+            status: "running",
+            is_background: true,
+          },
+          { id: 23, turn: 2, kind: "text", text: "The grammar cache is warm, so the benchmark is running now." },
         ],
         turns: [
           {
@@ -413,6 +461,13 @@ export function createMockTranscripts(): Map<string, TranscriptEvent> {
             started_at_ms: Date.now() - 370_000,
             end: { at_ms: Date.now() - 360_000, outcome: { kind: "done" } },
             changes: [],
+          },
+          {
+            id: 2,
+            started_at_ms: Date.now() - 372_000,
+            end: { at_ms: Date.now() - 360_000, outcome: { kind: "done" } },
+            changes: [],
+            woken_by: { title: "Warm the grammar cache", status: "done" },
           },
         ],
         has_earlier: false,

@@ -31,7 +31,11 @@ export type UnsubscribeParams = { subscription: number, };
 
 export type Event = { subscription: number, value: unknown, };
 
-export type Status = { version: string, pid: number, started_at_secs: number, clients: number, tailscale: TailscaleStatus, is_isolated: boolean, };
+export type Status = { version: string, pid: number, started_at_secs: number, clients: number, tailscale: TailscaleStatus, is_isolated: boolean, limits?: Array<AgentLimits>, };
+
+export type AgentLimits = { agent: Agent, limits: Array<UsageLimit>, };
+
+export type UsageLimit = { window_mins: number, used_percent: number, resets_at_ms?: number | null, };
 
 export type MachineSettings = { keep_awake: boolean, start_at_login: boolean, };
 
@@ -103,7 +107,13 @@ export type TerminalsResizeParams = { id: string, size: TerminalSize, };
 
 export type TerminalEvent = { "kind": "snapshot", data: string, } | { "kind": "output", data: string, } | { "kind": "exited" };
 
-export type Session = { id: string, title: string, project?: string | null, worktree_branch?: string | null, pull_request?: PullRequest | null, status: SessionStatus, is_unread: boolean, is_archived?: boolean, is_archive_suggested?: boolean, is_pinned?: boolean, queued?: Array<QueuedMessage>, updated_at_ms: number, working_since_ms?: number | null, latest?: Latest | null, agent: Agent, model: string, effort?: string | null, };
+export type Session = { id: string, title: string, project?: string | null, worktree_branch?: string | null, pull_request?: PullRequest | null, status: SessionStatus, is_unread: boolean, is_archived?: boolean, is_archive_suggested?: boolean, is_pinned?: boolean, queued?: Array<QueuedMessage>, updated_at_ms: number, working_since_ms?: number | null, latest?: Latest | null, background?: Array<BackgroundTask>, delay?: Delay | null, context?: ContextUsage | null, agent: Agent, model: string, effort?: string | null, };
+
+export type BackgroundTask = { id: string, title: string, started_at_ms: number, entry?: number | null, subagent?: string | null, };
+
+export type Delay = { "kind": "compacting" } | { "kind": "retrying", attempt?: number | null, limit?: number | null, };
+
+export type ContextUsage = { used_tokens: number, window_tokens: number, };
 
 export type PullRequest = { number: number, url: string, state: PullRequestState, };
 
@@ -111,7 +121,7 @@ export type PullRequestState = "draft" | "open" | "merged" | "closed";
 
 export type QueuedMessage = { id: string, model: string, effort?: string | null, text: string, attachments?: Array<Attachment>, };
 
-export type Latest = { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, } | { "kind": "question", entry: number, questions: Array<Question>, } | { "kind": "reply", text: string, changes: ChangeTotals, } | { "kind": "failure", message: string, };
+export type Latest = { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, } | { "kind": "question", entry: number, questions: Array<Question>, } | { "kind": "reply", text: string, changes: ChangeTotals, } | { "kind": "failure", message: string, };
 
 export type ChangeTotals = { files: number, added: number, removed: number, };
 
@@ -159,6 +169,8 @@ export type UndoScope = "messages" | "everything";
 
 export type SessionsStepParams = { id: string, subagent?: string, entry: number, };
 
+export type SessionsBackgroundStopParams = { id: string, task: string, };
+
 export type SessionsChangesParams = { id: string, turn: number, };
 
 export type Deleted = { kept_worktree?: string | null, };
@@ -175,17 +187,19 @@ export type FileChange = { path: string, added: number, removed: number, };
 
 export type FileDiff = { diff: string, path: string, added: number, removed: number, };
 
-export type Turn = { id: number, started_at_ms: number, end?: TurnEnd | null, changes?: Array<FileChange>, };
+export type Turn = { id: number, started_at_ms: number, end?: TurnEnd | null, changes?: Array<FileChange>, woken_by?: EndedTask | null, };
 
 export type TurnEnd = { at_ms: number, outcome: Outcome, };
 
+export type EndedTask = { title: string, status: StepStatus, };
+
 export type Outcome = { "kind": "done" } | { "kind": "stopped" } | { "kind": "failed", message: string, };
 
-export type Entry = { id: number, turn: number, } & ({ "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, });
+export type Entry = { id: number, turn: number, } & ({ "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, });
 
-export type EntryBody = { "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, };
+export type EntryBody = { "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, };
 
-export type Step = { action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, };
+export type Step = { action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, };
 
 export type Subagent = { id: string, role?: string | null, started_at_ms: number, ended_at_ms?: number | null, doing?: Activity | null, };
 
@@ -240,6 +254,7 @@ export interface MethodMap {
   "sessions/rename": { params: SessionsRenameParams; output: null };
   "sessions/delete": { params: SessionParams; output: Deleted };
   "sessions/step": { params: SessionsStepParams; output: string };
+  "sessions/background/stop": { params: SessionsBackgroundStopParams; output: null };
   "sessions/history": { params: SessionsHistoryParams; output: History };
   "sessions/changes": { params: SessionsChangesParams; output: Array<FileDiff> };
   "sessions/uncommitted": { params: SessionParams; output: Array<FileDiff> };

@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { FileText } from "lucide-react";
 import type { ReactNode } from "react";
 import type { StepGroup, StepRow } from "@mino/client";
@@ -6,17 +5,13 @@ import type { Step } from "@mino/proto";
 
 import { Spinner } from "@mino/ui/components/spinner";
 import { FileLink, openFileReference, useCanViewFiles } from "@/entities/session";
+import { useRefresh } from "@/shared/lib/useRefresh";
 import { IconButton } from "@/shared/ui/IconButton";
 import { LineCounts } from "@/shared/ui/LineCounts";
+import { OutputLines } from "@/shared/ui/OutputLines";
 import { describeSteps, stepTarget, stepVerb } from "../lib/stepText";
 import { useTranscript } from "../model/TranscriptContext";
 import { Disclosure } from "./Disclosure";
-
-const LINE_TONES: Record<string, string> = {
-  "+": "text-success",
-  "-": "text-destructive",
-  $: "text-foreground",
-};
 
 export function Steps({ id, groups, isListed = false }: { id: number; groups: StepGroup[]; isListed?: boolean }) {
   const { openKeys, toggle } = useTranscript();
@@ -79,15 +74,16 @@ function LookedStep({ step: { action, target } }: { step: Step }) {
 function SingleStep({ id, step }: StepRow) {
   const { openKeys, stepDetails, toggle, loadStepDetail } = useTranscript();
   const canViewFiles = useCanViewFiles();
-  if (step.action === "browse" || step.action === "use") return <StepLabel step={step} />;
-
   const key = `step-${id}`;
   const isOpen = openKeys.has(key);
   const detail = stepDetails.get(id);
+  const isBackground = Boolean(step.is_background);
+  useRefresh(() => loadStepDetail(id), { isActive: isOpen && isBackground, isRunning: step.status === "running" });
+  if (!isBackground && (step.action === "browse" || step.action === "use")) return <StepLabel step={step} />;
 
   const handleToggle = () => {
     toggle(key);
-    if (!isOpen) void loadStepDetail(id);
+    if (!isOpen && !isBackground && detail === undefined) void loadStepDetail(id);
   };
 
   const viewButton = canViewFiles && (step.action === "read" || step.action === "edit") && (
@@ -101,7 +97,9 @@ function SingleStep({ id, step }: StepRow) {
       {detail === undefined ? (
         <Spinner className="mt-2 text-muted-foreground" />
       ) : (
-        <DetailLines lines={(detail || "(no output)").split("\n")} />
+        <Details>
+          <OutputLines text={detail} />
+        </Details>
       )}
     </Disclosure>
   );
@@ -110,11 +108,12 @@ function SingleStep({ id, step }: StepRow) {
 function StepLabel({ step }: { step: Step }) {
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-muted-foreground">
-      <span className="shrink-0">{stepVerb(step.action)}</span>
+      <span className="shrink-0">{stepVerb(step)}</span>
       <span title={step.target} className="truncate text-foreground">
         {stepTarget(step)}
       </span>
       <LineCounts added={step.added ?? 0} removed={step.removed ?? 0} />
+      {step.status === "running" && step.is_background && <span className="shrink-0">in background</span>}
       {step.status === "failed" && <span className="shrink-0 text-destructive">failed</span>}
       {step.status === "stopped" && <span className="shrink-0">stopped</span>}
     </span>
@@ -126,17 +125,5 @@ function Details({ children }: { children: ReactNode }) {
     <div className="surface mt-2 max-h-80 overflow-auto px-3 py-2 font-mono text-xs/[20px] whitespace-pre select-text">
       {children}
     </div>
-  );
-}
-
-function DetailLines({ lines }: { lines: string[] }) {
-  return (
-    <Details>
-      {lines.map((line, index) => (
-        <div key={index} className={cn("min-h-[20px] text-muted-foreground", LINE_TONES[line[0]])}>
-          {line}
-        </div>
-      ))}
-    </Details>
   );
 }

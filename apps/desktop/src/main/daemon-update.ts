@@ -7,7 +7,9 @@ export function isOlderDaemon(daemonVersion: string, appVersion: string): boolea
 }
 
 function hasActiveAgent(sessions: Session[]): boolean {
-  return sessions.some(({ status }) => status === "working" || status === "question");
+  return sessions.some(
+    ({ status, background }) => status === "working" || status === "question" || Boolean(background?.length),
+  );
 }
 
 export async function isDaemonIdle(connection: Connection, sessions: () => Session[]): Promise<boolean> {

@@ -239,6 +239,15 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
           }
           return { text: "" } as MethodMap[M]["output"];
         }
+        case "sessions/background/stop": {
+          const p = params as MethodMap["sessions/background/stop"]["params"];
+          const s = findSession(p.id);
+          if (s) {
+            s.background = (s.background ?? []).filter(({ id }) => id !== p.task);
+            emitHosts();
+          }
+          return null as MethodMap[M]["output"];
+        }
         case "sessions/archive": {
           const p = params as MethodMap["sessions/archive"]["params"];
           const s = findSession(p.id);

@@ -2,6 +2,7 @@ use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use tokio::sync::{Mutex, broadcast, mpsc};
@@ -9,12 +10,14 @@ use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use mino_proto::{
-    Draft, FileChange, FileDiff, History, Latest, Outcome, PullRequest, QueuedMessage,
-    SendDelivery, Session, SessionStatus, SessionsSendParams, TranscriptEvent, UndoPreview,
-    UndoScope,
+    BackgroundTask, Draft, FileChange, FileDiff, History, Latest, Outcome, PullRequest,
+    QueuedMessage, SendDelivery, Session, SessionStatus, SessionsSendParams, TranscriptEvent,
+    UndoPreview, UndoScope,
 };
 
-use crate::daemon::agent::{self, AttachedFile, Input, Launch, Message, Output, ToolCall};
+use crate::daemon::agent::{
+    self, AttachedFile, Input, Launch, Message, Output, Peek, RunningTask, ToolCall,
+};
 use crate::daemon::git::{self, Restore, Snapshots};
 use crate::daemon::sessions::Shared;
 use crate::daemon::sessions::conversation::{Conversation, Ended, Reading};
@@ -24,6 +27,7 @@ use crate::daemon::unix_now_ms;
 
 const EVENTS_CAPACITY: usize = 1024;
 const REMEMBERED_KEYS: usize = 64;
+const PEEK_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug)]
 pub struct LiveSession {
@@ -41,7 +45,44 @@ struct State {
     conversation: Conversation,
     subagents: Subagents,
     process: Option<Process>,
+    tasks: Vec<RunningTask>,
     is_deleted: bool,
+}
+
+impl State {
+    async fn end_process(&mut self) {
+        if let Some(process) = self.process.take() {
+            process.close().await;
+        }
+        self.stop_background();
+    }
+
+    fn stop_background(&mut self) {
+        self.tasks.clear();
+        self.conversation.stop_background();
+        self.subagents.stop_background();
+    }
+
+    fn background(&self) -> Vec<BackgroundTask> {
+        self.tasks.iter().map(|task| self.placed(task)).collect()
+    }
+
+    fn placed(&self, task: &RunningTask) -> BackgroundTask {
+        let item = task.item.as_deref();
+        let entry = item.and_then(|item| self.conversation.entry_of(item));
+        let inside = match entry {
+            Some(_) => None,
+            None => item.and_then(|item| self.subagents.place_of(item)),
+        };
+        let (subagent, inner_entry) = inside.unzip();
+        BackgroundTask {
+            id: task.id.clone(),
+            title: task.title.clone(),
+            started_at_ms: task.started_at_ms,
+            entry: entry.or(inner_entry),
+            subagent,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -75,10 +116,11 @@ impl LiveSession {
         let conversation = Conversation::load(store.records().await?);
         let session = Self::with(shared, summary, conversation);
         let mut state = session.state.lock().await;
+        state.stop_background();
         if state.conversation.status() == SessionStatus::Working {
             session.finish(&mut state, Outcome::Stopped).await;
-            session.publish(&mut state).await;
         }
+        session.publish(&mut state).await;
         drop(state);
         Ok(session)
     }
@@ -93,6 +135,7 @@ impl LiveSession {
                 conversation,
                 subagents: Subagents::default(),
                 process: None,
+                tasks: Vec::new(),
                 is_deleted: false,
             }),
             events: broadcast::Sender::new(EVENTS_CAPACITY),
@@ -225,9 +268,7 @@ impl LiveSession {
         if state.conversation.working_since_ms().is_some() {
             bail!("stop the agent first");
         }
-        if let Some(process) = state.process.take() {
-            process.close().await;
-        }
+        state.end_process().await;
         if scope == UndoScope::Everything {
             let plan = self.plan_undo(&state, turn).await?;
             self.restore(&state.summary.folder, &plan.restores).await?;
@@ -348,7 +389,23 @@ impl LiveSession {
         self.publish(&mut state).await;
     }
 
+    pub async fn stop_task(&self, task: &str) -> Result<()> {
+        let state = self.state.lock().await;
+        if !state.tasks.iter().any(|known| known.id == task) {
+            return Ok(());
+        }
+        let task = task.to_owned();
+        state
+            .process
+            .as_ref()
+            .and_then(|process| process.input.send(Input::StopTask { task }).ok())
+            .context("the agent is not running")
+    }
+
     pub async fn step(&self, subagent: Option<&str>, entry: u64) -> Result<String> {
+        if let Some(output) = self.peek(subagent, entry).await {
+            return Ok(output);
+        }
         let mut state = self.state.lock().await;
         let detail = match subagent {
             Some(id) => {
@@ -384,11 +441,29 @@ impl LiveSession {
         snapshots.uncommitted().await
     }
 
-    pub async fn close(&self) {
-        let process = self.state.lock().await.process.take();
-        if let Some(process) = process {
-            process.close().await;
+    async fn peek(&self, subagent: Option<&str>, entry: u64) -> Option<String> {
+        let (reply, mut replies) = mpsc::channel(1);
+        {
+            let state = self.state.lock().await;
+            let task = state
+                .background()
+                .into_iter()
+                .find(|task| task.entry == Some(entry) && task.subagent.as_deref() == subagent)?;
+            let peek = Input::Peek(Peek {
+                task: task.id,
+                reply,
+            });
+            state.process.as_ref()?.input.send(peek).ok()?;
         }
+        tokio::time::timeout(PEEK_TIMEOUT, replies.recv())
+            .await
+            .ok()?
+    }
+
+    pub async fn close(&self) {
+        let mut state = self.state.lock().await;
+        state.end_process().await;
+        self.publish(&mut state).await;
     }
 
     pub async fn delete(&self) {
@@ -425,9 +500,7 @@ impl LiveSession {
     }
 
     async fn launch(self: &Arc<Self>, state: &mut State, input: Input) -> Result<()> {
-        if let Some(process) = state.process.take() {
-            process.close().await;
-        }
+        state.end_process().await;
         let launch = Launch {
             choice: state.summary.session.choice.clone(),
             folder: state.summary.folder.clone(),
@@ -468,6 +541,7 @@ impl LiveSession {
         let is_working = state.conversation.working_since_ms().is_some();
         if output.is_last() {
             state.process = None;
+            state.stop_background();
         }
         let mut next_queued = None;
         match output {
@@ -477,6 +551,22 @@ impl LiveSession {
             Output::Titled { title } => {
                 if !state.summary.is_renamed {
                     state.summary.session.title = title;
+                }
+            }
+            Output::Background { tasks } => state.tasks = tasks,
+            Output::Delayed { delay } => state.summary.session.delay = delay,
+            Output::Used { context } => state.summary.session.context = Some(context),
+            Output::Limited { limits } => {
+                let agent = state.summary.session.choice.agent;
+                self.shared.limited(agent, limits);
+            }
+            Output::Woke { by } => {
+                if !is_working {
+                    let now = unix_now_ms();
+                    let before = self.snapshot(&state.summary).await;
+                    state.conversation.wake(now, before, by);
+                    state.summary.has_archive_suggestion = false;
+                    state.summary.session.updated_at_ms = now;
                 }
             }
             Output::Finished { outcome } if is_working => {
@@ -555,6 +645,7 @@ impl LiveSession {
     async fn finish(&self, state: &mut State, outcome: Outcome) {
         state.summary.session.is_unread = outcome != Outcome::Stopped;
         state.summary.has_archive_suggestion &= outcome == Outcome::Done;
+        state.summary.session.delay = None;
         let after = self.snapshot(&state.summary).await;
         let changes = self.changes_since(state, after.as_deref()).await;
         let now = unix_now_ms();
@@ -667,9 +758,11 @@ impl LiveSession {
         for event in events {
             let _ = self.events.send(event);
         }
+        let background = state.background();
         let session = &mut state.summary.session;
         session.status = state.conversation.status();
         session.working_since_ms = state.conversation.working_since_ms();
+        session.background = background;
         session.latest = state
             .conversation
             .latest()

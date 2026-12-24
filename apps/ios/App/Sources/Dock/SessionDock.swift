@@ -9,6 +9,7 @@ struct SessionDock: View {
     let room: CGFloat
     @State private var hasAnswered = false
     @State private var isAnswering = false
+    @State private var isShowingTasks = false
     @Environment(HomeModel.self) private var home
 
     var body: some View {
@@ -36,12 +37,21 @@ struct SessionDock: View {
                         await resume()
                     }
                 }
-                ReplyDock(model: model, item: item, composer: composer)
-                    .transition(.blurReplace)
+                ReplyDock(model: model, item: item, composer: composer) {
+                    isShowingTasks = true
+                }
+                .transition(.blurReplace)
             }
         }
         .animation(.snappy, value: item.session.status)
         .animation(.snappy, value: hasAnswered)
+        .animation(.snappy, value: item.session.background.count)
+        .sheet(isPresented: $isShowingTasks) {
+            BackgroundTasksView(
+                tasks: item.isOffline ? [] : item.session.background,
+                store: model.store,
+            )
+        }
     }
 
     private var next: InboxItem? {

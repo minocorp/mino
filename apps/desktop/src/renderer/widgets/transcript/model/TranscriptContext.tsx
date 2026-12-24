@@ -11,7 +11,7 @@ interface TranscriptContextValue {
   openKeys: ReadonlySet<string>;
   stepDetails: ReadonlyMap<number, string>;
   toggle: (key: string) => void;
-  loadStepDetail: (entry: number) => Promise<void>;
+  loadStepDetail: (entry: number) => Promise<boolean>;
 }
 
 const TranscriptContext = createContext<TranscriptContextValue | null>(null);
@@ -39,12 +39,13 @@ export function TranscriptProvider({
       stepDetails,
       toggle: (key) => setOpenKeys((keys) => keys.symmetricDifference(new Set([key]))),
       loadStepDetail: async (entry) => {
-        if (stepDetails.has(entry)) return;
         try {
           const detail = await rpc(host, "sessions/step", { id: session.id, subagent, entry });
-          setStepDetails((details) => new Map(details).set(entry, detail));
+          setStepDetails((details) => (details.get(entry) === detail ? details : new Map(details).set(entry, detail)));
+          return true;
         } catch (error) {
           showError(error);
+          return false;
         }
       },
     }),

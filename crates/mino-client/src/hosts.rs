@@ -10,7 +10,8 @@ use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 
 use mino_proto::{
-    AgentCatalog, AgentsList, AgentsListParams, Host, HostsList, Peer, Project, Session, Topic,
+    AgentCatalog, AgentLimits, AgentsList, AgentsListParams, Host, HostsList, Peer, Project,
+    Session, Status, Topic,
 };
 
 use crate::connection::Connection;
@@ -38,6 +39,7 @@ pub struct KnownHost {
     pub sessions: Vec<Session>,
     pub projects: Vec<Project>,
     pub agents: Vec<AgentCatalog>,
+    pub limits: Vec<AgentLimits>,
 }
 
 #[derive(Debug, Clone)]
@@ -219,6 +221,7 @@ impl Inner {
             sessions: Vec::new(),
             projects: Vec::new(),
             agents: Vec::new(),
+            limits: Vec::new(),
         });
         own.node.clone()
     }
@@ -378,6 +381,7 @@ impl SavedHost {
             sessions: self.sessions,
             projects: self.projects,
             agents: self.agents,
+            limits: Vec::new(),
         }
     }
 }
@@ -402,6 +406,7 @@ async fn follow(inner: Weak<Inner>, id: String, link: Arc<Link>) {
     let mut states = link.state();
     let mut sessions = link.subscribe(Topic::Sessions);
     let mut projects = link.subscribe(Topic::Projects);
+    let mut daemon = link.subscribe(Topic::Daemon);
     let mut state = *states.borrow_and_update();
     loop {
         let Some(owner) = inner.upgrade() else {
@@ -424,6 +429,11 @@ async fn follow(inner: Weak<Inner>, id: String, link: Arc<Link>) {
             Some(item) = projects.recv() => {
                 if let (Some(owner), Some(projects)) = (inner.upgrade(), parsed::<Vec<Project>>(item)) {
                     owner.change(&id, |known| known.projects = projects);
+                }
+            }
+            Some(item) = daemon.recv() => {
+                if let (Some(owner), Some(status)) = (inner.upgrade(), parsed::<Status>(item)) {
+                    owner.change(&id, |known| known.limits = status.limits);
                 }
             }
         }

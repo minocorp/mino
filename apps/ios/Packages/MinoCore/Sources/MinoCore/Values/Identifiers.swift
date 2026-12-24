@@ -72,6 +72,14 @@ extension TurnOutline: Identifiable {}
 
 extension StepRow: Identifiable {}
 
+extension BackgroundTask: Identifiable {}
+
+extension UsageLimit: Identifiable {
+    public var id: UInt32 {
+        windowMins
+    }
+}
+
 extension Message: Identifiable {}
 
 extension DiffFile: Identifiable {

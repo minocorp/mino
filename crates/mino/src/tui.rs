@@ -156,6 +156,7 @@ mod tests {
                 ..TailscaleStatus::default()
             },
             is_isolated: false,
+            limits: Vec::new(),
         }
     }
 

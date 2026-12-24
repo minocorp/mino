@@ -32,7 +32,7 @@ import { type NotificationReason, reasonToNotify } from "./notifications";
 export const LOCAL_HOST_ID = "local";
 const DAEMON_WAIT_ATTEMPTS = 25;
 const DAEMON_WAIT_MS = 120;
-const DAEMON_STOP_ATTEMPTS = 80;
+const DAEMON_STOP_ATTEMPTS = 100;
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 const REPLACE_CHECK_MS = 60_000;
 const RETRY_MIN_MS = 500;

@@ -3,8 +3,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use mino_proto::{
-    Attachment, ChangeTotals, Draft, Entry, EntryBody, FileChange, History, Latest, Outcome,
-    Question, SessionStatus, Step, StepStatus, Subagent, TranscriptEvent, Turn, TurnEnd,
+    Attachment, ChangeTotals, Draft, EndedTask, Entry, EntryBody, FileChange, History, Latest,
+    Outcome, Question, SessionStatus, Step, StepStatus, Subagent, TranscriptEvent, Turn, TurnEnd,
 };
 
 use crate::daemon::agent::{Answer, Output};
@@ -267,12 +267,27 @@ impl Conversation {
     }
 
     pub fn begin_turn(&mut self, started_at_ms: u64, before: Option<String>, unread: Reading) {
+        self.open_turn(started_at_ms, before, unread, None);
+    }
+
+    pub fn wake(&mut self, started_at_ms: u64, before: Option<String>, by: EndedTask) {
+        self.open_turn(started_at_ms, before, Reading::Done, Some(by));
+    }
+
+    fn open_turn(
+        &mut self,
+        started_at_ms: u64,
+        before: Option<String>,
+        unread: Reading,
+        woken_by: Option<EndedTask>,
+    ) {
         self.last_turn += 1;
         let turn = Turn {
             id: self.last_turn,
             started_at_ms,
             end: None,
             changes: Vec::new(),
+            woken_by,
         };
         self.events
             .push(TranscriptEvent::Turn { turn: turn.clone() });
@@ -342,6 +357,11 @@ impl Conversation {
             | Output::Delegated { .. }
             | Output::Inside { .. }
             | Output::Returned { .. }
+            | Output::Background { .. }
+            | Output::Woke { .. }
+            | Output::Delayed { .. }
+            | Output::Used { .. }
+            | Output::Limited { .. }
             | Output::Finished { .. }
             | Output::Exited { .. } => {}
         }
@@ -354,6 +374,22 @@ impl Conversation {
         };
         if is_known {
             self.apply(output);
+        }
+    }
+
+    pub fn entry_of(&self, item: &str) -> Option<u64> {
+        let position = self.position_of_item(item)?;
+        Some(self.entries[position].entry.id)
+    }
+
+    pub fn stop_background(&mut self) {
+        for position in 0..self.entries.len() {
+            if let EntryBody::Step { step } = &mut self.entries[position].entry.body
+                && is_running_in_background(step)
+            {
+                step.status = StepStatus::Stopped;
+                self.publish(position);
+            }
         }
     }
 
@@ -530,7 +566,9 @@ impl Conversation {
     fn running_step(&self) -> Option<Latest> {
         self.latest_entries()
             .find_map(|record| match &record.entry.body {
-                EntryBody::Step { step } if step.status == StepStatus::Running => {
+                EntryBody::Step { step }
+                    if step.status == StepStatus::Running && !step.is_background =>
+                {
                     let target = step.target.lines().next().unwrap_or_default();
                     Some(Latest::Step {
                         step: Step {
@@ -741,7 +779,7 @@ fn is_unread(record: &EntryRecord) -> bool {
 
 fn close(entry: &mut Entry, final_status: StepStatus, at_ms: u64) -> bool {
     match &mut entry.body {
-        EntryBody::Step { step } if step.status == StepStatus::Running => {
+        EntryBody::Step { step } if step.status == StepStatus::Running && !step.is_background => {
             step.status = final_status;
             if let Some(subagent) = &mut step.subagent {
                 subagent.ended_at_ms = Some(at_ms);
@@ -752,6 +790,10 @@ fn close(entry: &mut Entry, final_status: StepStatus, at_ms: u64) -> bool {
         EntryBody::Question { is_open, .. } => std::mem::take(is_open),
         _ => false,
     }
+}
+
+fn is_running_in_background(step: &Step) -> bool {
+    step.is_background && step.status == StepStatus::Running
 }
 
 #[cfg(test)]
@@ -825,9 +867,58 @@ mod tests {
                 added: 0,
                 removed: 0,
                 subagent: None,
+                is_background: false,
             },
             detail: "$ make".into(),
         }
+    }
+
+    fn in_background(status: StepStatus) -> Output {
+        let Output::Stepped { item, step, detail } = running_step() else {
+            unreachable!("the step is a step");
+        };
+        let step = Step {
+            status,
+            is_background: true,
+            ..step
+        };
+        Output::Stepped { item, step, detail }
+    }
+
+    #[test]
+    fn background_steps_outlive_their_turn() {
+        let mut conversation = Conversation::default();
+        conversation.begin_turn(10, None, Reading::Done);
+        conversation.apply(in_background(StepStatus::Running));
+        assert_eq!(conversation.latest(), None);
+        conversation.finish(ended(Outcome::Done, &[]));
+        assert_eq!(texts(&conversation), ["Running"]);
+        conversation.settle(in_background(StepStatus::Failed));
+        assert_eq!(texts(&conversation), ["Failed"]);
+    }
+
+    #[test]
+    fn background_steps_stop_with_the_agent() {
+        let mut conversation = Conversation::default();
+        conversation.begin_turn(10, None, Reading::Done);
+        conversation.apply(in_background(StepStatus::Running));
+        conversation.finish(ended(Outcome::Done, &[]));
+        conversation.stop_background();
+        assert_eq!(texts(&conversation), ["Stopped"]);
+    }
+
+    #[test]
+    fn a_woken_turn_tells_what_woke_it() {
+        let mut conversation = Conversation::default();
+        let by = EndedTask {
+            title: "Build".into(),
+            status: StepStatus::Failed,
+        };
+        conversation.wake(10, None, by.clone());
+        let TranscriptEvent::Snapshot { turns, .. } = conversation.snapshot() else {
+            panic!("expected a snapshot");
+        };
+        assert_eq!(turns[0].woken_by, Some(by));
     }
 
     #[test]

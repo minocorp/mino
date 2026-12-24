@@ -26,12 +26,15 @@ import { useTypeAnywhere } from "../model/useTypeAnywhere";
 import { AddMenu } from "./AddMenu";
 import { AgentNotice } from "./AgentNotice";
 import { AttachmentStrip } from "./AttachmentStrip";
+import { BackgroundTasks } from "./BackgroundTasks";
 import { DropHint } from "./DropHint";
+import { LimitNotice } from "./LimitNotice";
 import { ModelPicker } from "./ModelPicker";
 import { QuestionDock } from "./QuestionDock";
 import { QueuedMessages } from "./QueuedMessages";
 import { SubmitButtons } from "./SubmitButtons";
 import { SuggestionList } from "./SuggestionList";
+import { UsageMeter } from "./UsageMeter";
 
 const NEW_SESSION_STYLE = { "--editor-min-height": "44px" } as CSSProperties;
 
@@ -160,7 +163,11 @@ export function Composer({ target }: { target: ComposerTarget }) {
         onPick={suggestions.pick}
       />
       {missing && <AgentNotice catalogs={missing.catalogs} onCheck={missing.check} />}
-      {session && <QueuedMessages host={host} session={session} />}
+      <div className="@container mx-4 rounded-t-lg bg-secondary p-1 empty:hidden">
+        <LimitNotice host={host} agent={choice?.agent} />
+        {session && <BackgroundTasks host={host} session={session} />}
+        {session && <QueuedMessages host={host} session={session} />}
+      </div>
       <div className="surface-raised relative" style={target.kind === "new" ? NEW_SESSION_STYLE : undefined}>
         {drag && <DropHint drag={drag} canDrop={!isAnswering} />}
         {flow && <QuestionDock flow={flow} onPick={pickOption} />}
@@ -190,6 +197,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
                   finalFocus={() => editor.view.dom}
                 />
               )}
+              {session?.context && <UsageMeter host={host} agent={session.agent} context={session.context} />}
             </>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-1.5">

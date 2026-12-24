@@ -4,6 +4,7 @@ import SwiftUI
 
 struct WorkingLine: View {
     let step: Step?
+    let delay: Delay?
     let since: Date
     let isWriting: Bool
     let stop: (() -> Void)?
@@ -35,10 +36,13 @@ struct WorkingLine: View {
     }
 
     private var progress: LocalizedStringResource {
-        typeSize.isAccessibilitySize ? StepText.activity(step) : StepText.progress(step)
+        if let delay {
+            return StepText.progress(delay)
+        }
+        return typeSize.isAccessibilitySize ? StepText.activity(step) : StepText.progress(step)
     }
 }
 
 #Preview {
-    WorkingLine(step: Sample.step.step, since: .now, isWriting: false) {}
+    WorkingLine(step: Sample.step.step, delay: nil, since: .now, isWriting: false) {}
 }

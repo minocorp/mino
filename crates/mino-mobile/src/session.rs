@@ -9,11 +9,11 @@ use tokio::time::{Instant, sleep_until};
 use mino_client::{Changed, Link, Outline, Subscription, Transcript};
 use mino_proto::{
     Draft, Method, ModelChoice, SendDelivery, SessionParams, SessionsAnswer, SessionsAnswerParams,
-    SessionsChanges, SessionsChangesParams, SessionsHistory, SessionsHistoryParams,
-    SessionsQueueCancel, SessionsQueueCancelParams, SessionsRead, SessionsRevert,
-    SessionsRevertParams, SessionsSend, SessionsSendParams, SessionsStep, SessionsStepParams,
-    SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUndoParams, Topic, TranscriptEvent,
-    UndoScope,
+    SessionsBackgroundStop, SessionsBackgroundStopParams, SessionsChanges, SessionsChangesParams,
+    SessionsHistory, SessionsHistoryParams, SessionsQueueCancel, SessionsQueueCancelParams,
+    SessionsRead, SessionsRevert, SessionsRevertParams, SessionsSend, SessionsSendParams,
+    SessionsStep, SessionsStepParams, SessionsStop, SessionsUncommitted, SessionsUndo,
+    SessionsUndoParams, Topic, TranscriptEvent, UndoScope,
 };
 
 use crate::diff::{self, DiffFile};
@@ -124,6 +124,14 @@ impl SessionLink {
         self.call::<SessionsStop>(params).await
     }
 
+    pub async fn stop_background(&self, task: String) -> Result<(), CoreError> {
+        let params = SessionsBackgroundStopParams {
+            id: self.id.clone(),
+            task,
+        };
+        self.call::<SessionsBackgroundStop>(params).await
+    }
+
     pub async fn undo(&self, turn: u64, scope: UndoScope) -> Result<Draft, CoreError> {
         let params = SessionsUndoParams {
             id: self.id.clone(),
@@ -156,10 +164,14 @@ impl SessionLink {
         self.call::<SessionsRead>(params).await
     }
 
-    pub async fn step_output(&self, entry: u64) -> Result<String, CoreError> {
+    pub async fn step_output(
+        &self,
+        subagent: Option<String>,
+        entry: u64,
+    ) -> Result<String, CoreError> {
         let params = SessionsStepParams {
             id: self.id.clone(),
-            subagent: self.subagent.clone(),
+            subagent: subagent.or_else(|| self.subagent.clone()),
             entry,
         };
         self.call::<SessionsStep>(params).await

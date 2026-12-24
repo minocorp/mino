@@ -115,7 +115,7 @@ export const SessionRow = memo(function SessionRow({
       <Slot action={hasActions && <SessionActions item={item} />} number={number}>
         {item.isOffline ? (
           <WifiOff role="img" aria-label="Offline" className="size-3.5 text-subtle-foreground" />
-        ) : session.status === "idle" && !session.is_unread ? (
+        ) : session.status === "idle" && !session.is_unread && !session.background?.length ? (
           <span className="text-xs text-muted-foreground tabular-nums">{formatAge(session.updated_at_ms)}</span>
         ) : (
           <SessionStatus item={item} />
