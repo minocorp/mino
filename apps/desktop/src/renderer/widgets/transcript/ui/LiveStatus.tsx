@@ -2,8 +2,8 @@ import type { Step } from "@mino/proto";
 
 import { Spinner } from "@mino/ui/components/spinner";
 import { formatElapsed } from "@/shared/lib/format";
+import { useNow } from "@/shared/lib/useNow";
 import { describeProgress } from "../lib/stepText";
-import { useNow } from "../model/useNow";
 
 export function LiveStatus({ step, sinceMs }: { step: Step | null; sinceMs: number }) {
   const nowMs = useNow(true);

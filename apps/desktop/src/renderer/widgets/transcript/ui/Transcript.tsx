@@ -6,12 +6,12 @@ import type { Session } from "@mino/proto";
 import { sessionKey } from "@mino/state";
 
 import { Spinner } from "@mino/ui/components/spinner";
+import { useFollowEnd } from "@/shared/lib/useFollowEnd";
 import { useMino } from "@/shared/model/store";
 import { IconButton } from "@/shared/ui/IconButton";
 import { TranscriptProvider } from "../model/TranscriptContext";
 import { buildTranscriptItems } from "../model/items";
 import { useEarlierHistory } from "../model/useEarlierHistory";
-import { useFollowEnd } from "../model/useFollowEnd";
 import { useSelectionPin } from "../model/useSelectionPin";
 import { TranscriptItemView } from "./TranscriptItemView";
 

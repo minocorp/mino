@@ -4,8 +4,8 @@ import type { Step, Subagent } from "@mino/proto";
 
 import { openSubagent } from "@/features/panel-tabs";
 import { formatElapsed } from "@/shared/lib/format";
+import { useNow } from "@/shared/lib/useNow";
 import { describeActivity } from "../lib/stepText";
-import { useNow } from "../model/useNow";
 
 export function Agents({ steps }: { steps: StepRow[] }) {
   return (
