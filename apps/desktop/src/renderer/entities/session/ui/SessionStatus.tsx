@@ -5,7 +5,8 @@ import { StatusMark, type StatusTone } from "./StatusMark";
 function toneOf({ isOffline, session }: InboxItem): StatusTone | null {
   if (isOffline) return null;
   if (session.status !== "idle") return session.status;
-  return session.is_unread ? "unread" : null;
+  if (session.is_unread) return "unread";
+  return session.background?.length ? "background" : null;
 }
 
 export function SessionStatus({ item }: { item: InboxItem }) {

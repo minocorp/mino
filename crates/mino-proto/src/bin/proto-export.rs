@@ -7,15 +7,16 @@ use std::process::ExitCode;
 use ts_rs::{Config, TS};
 
 use mino_proto::{
-    Action, Activity, Agent, AgentCatalog, AgentsListParams, Attachment, ChangeTotals, Checkout,
-    Deleted, Draft, Endpoint, Entry, EntryBody, Event, FileChange, FileContent, FileDiff, FileList,
-    FileMatch, FilesListParams, FilesReadParams, FilesRoot, FilesSearchParams, Folder,
-    FoldersCreateParams, FoldersListParams, History, Host, InitializeParams, InitializeResult,
-    JsonRpc, Latest, MIN_REVISION, MachineSettings, Model, ModelChoice, Notification, Outcome,
-    Peer, Project, ProjectParams, ProjectsAddParams, PullRequest, PullRequestState, Question,
-    QuestionOption, QueuedMessage, REVISION, Request, Response, RevisionRange, RpcError,
-    SendDelivery, Session, SessionParams, SessionStatus, SessionsAnswerParams,
-    SessionsArchiveParams, SessionsChangesParams, SessionsHistoryParams, SessionsPinParams,
+    Action, Activity, Agent, AgentCatalog, AgentLimits, AgentsListParams, Attachment,
+    BackgroundTask, ChangeTotals, Checkout, ContextUsage, Delay, Deleted, Draft, EndedTask,
+    Endpoint, Entry, EntryBody, Event, FileChange, FileContent, FileDiff, FileList, FileMatch,
+    FilesListParams, FilesReadParams, FilesRoot, FilesSearchParams, Folder, FoldersCreateParams,
+    FoldersListParams, History, Host, InitializeParams, InitializeResult, JsonRpc, Latest,
+    MIN_REVISION, MachineSettings, Model, ModelChoice, Notification, Outcome, Peer, Project,
+    ProjectParams, ProjectsAddParams, PullRequest, PullRequestState, Question, QuestionOption,
+    QueuedMessage, REVISION, Request, Response, RevisionRange, RpcError, SendDelivery, Session,
+    SessionParams, SessionStatus, SessionsAnswerParams, SessionsArchiveParams,
+    SessionsBackgroundStopParams, SessionsChangesParams, SessionsHistoryParams, SessionsPinParams,
     SessionsQueueCancelParams, SessionsQueueEditParams, SessionsRenameParams, SessionsRevertParams,
     SessionsSendParams, SessionsStartParams, SessionsStepParams, SessionsUndoParams,
     SessionsUndoPreviewParams, SessionsUnreadParams, SettingsChange, SlashCommand, Status, Step,
@@ -23,7 +24,7 @@ use mino_proto::{
     TailscaleEnableParams, TailscaleState, TailscaleStatus, Terminal, TerminalEvent,
     TerminalParams, TerminalSize, TerminalsListParams, TerminalsOpenParams, TerminalsResizeParams,
     TerminalsWriteParams, Topic, TranscriptEvent, Turn, TurnEnd, UnavailableReason, UndoPreview,
-    UndoScope, UnsubscribeParams, UploadsAddParams, UploadsReadParams,
+    UndoScope, UnsubscribeParams, UploadsAddParams, UploadsReadParams, UsageLimit,
 };
 
 fn main() -> ExitCode {
@@ -97,6 +98,8 @@ fn core_decls(cfg: &Config) -> Vec<String> {
         UnsubscribeParams::decl(cfg),
         Event::decl(cfg),
         Status::decl(cfg),
+        AgentLimits::decl(cfg),
+        UsageLimit::decl(cfg),
         MachineSettings::decl(cfg),
         SettingsChange::decl(cfg),
         TailscaleStatus::decl(cfg),
@@ -138,6 +141,9 @@ fn core_decls(cfg: &Config) -> Vec<String> {
 fn session_decls(cfg: &Config) -> Vec<String> {
     vec![
         Session::decl(cfg),
+        BackgroundTask::decl(cfg),
+        Delay::decl(cfg),
+        ContextUsage::decl(cfg),
         PullRequest::decl(cfg),
         PullRequestState::decl(cfg),
         QueuedMessage::decl(cfg),
@@ -165,6 +171,7 @@ fn session_decls(cfg: &Config) -> Vec<String> {
         UndoPreview::decl(cfg),
         UndoScope::decl(cfg),
         SessionsStepParams::decl(cfg),
+        SessionsBackgroundStopParams::decl(cfg),
         SessionsChangesParams::decl(cfg),
         Deleted::decl(cfg),
         SessionsHistoryParams::decl(cfg),
@@ -175,6 +182,7 @@ fn session_decls(cfg: &Config) -> Vec<String> {
         FileDiff::decl(cfg),
         Turn::decl(cfg),
         TurnEnd::decl(cfg),
+        EndedTask::decl(cfg),
         Outcome::decl(cfg),
         Entry::decl(cfg),
         EntryBody::decl(cfg),
@@ -228,6 +236,7 @@ const METHOD_MAP: &str = r#"export interface MethodMap {
   "sessions/rename": { params: SessionsRenameParams; output: null };
   "sessions/delete": { params: SessionParams; output: Deleted };
   "sessions/step": { params: SessionsStepParams; output: string };
+  "sessions/background/stop": { params: SessionsBackgroundStopParams; output: null };
   "sessions/history": { params: SessionsHistoryParams; output: History };
   "sessions/changes": { params: SessionsChangesParams; output: Array<FileDiff> };
   "sessions/uncommitted": { params: SessionParams; output: Array<FileDiff> };

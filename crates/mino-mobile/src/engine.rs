@@ -497,5 +497,6 @@ fn computer_of(host: &KnownHost) -> Computer {
         working: u32::try_from(working).unwrap_or(u32::MAX),
         projects: host.projects.clone(),
         agents: host.agents.clone(),
+        limits: host.limits.clone(),
     }
 }

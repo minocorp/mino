@@ -2,7 +2,11 @@ import Foundation
 import MinoCore
 
 enum StepText {
-    static func verb(_ action: Action) -> LocalizedStringResource {
+    static func verb(_ step: Step) -> LocalizedStringResource {
+        step.status == .running && step.isBackground ? activity(step) : verb(step.action)
+    }
+
+    private static func verb(_ action: Action) -> LocalizedStringResource {
         switch action {
         case .run:
             .stepRan
@@ -16,6 +20,29 @@ enum StepText {
             .stepBrowsed
         case .use:
             .stepUsed
+        }
+    }
+
+    static func ending(_ task: EndedTask) -> LocalizedStringResource {
+        let title = task.title.isEmpty ? String(localized: .backgroundTask) : task.title
+        return switch task.status {
+        case .done, .running:
+            .wokenDone(title)
+        case .failed:
+            .wokenFailed(title)
+        case .stopped:
+            .wokenStopped(title)
+        }
+    }
+
+    static func progress(_ delay: Delay) -> LocalizedStringResource {
+        switch delay {
+        case .compacting:
+            .progressCompacting
+        case .retrying(let attempt?, let limit?):
+            .progressRetryingCount(Int(attempt), Int(limit))
+        case .retrying:
+            .progressRetrying
         }
     }
 

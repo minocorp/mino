@@ -7,12 +7,12 @@ use serde_json::Value;
 use mino_proto::{
     AgentsList, DaemonStatus, FilesList, FilesRead, FilesRoot, FilesSearch, FoldersCreate,
     FoldersList, HostsList, Method, Ping, ProjectsAdd, ProjectsBranches, ProjectsRemove,
-    PullRequestsCheck, RpcError, SessionsAnswer, SessionsArchive, SessionsChanges, SessionsDelete,
-    SessionsHistory, SessionsPin, SessionsQueueCancel, SessionsQueueEdit, SessionsRead,
-    SessionsRename, SessionsRevert, SessionsSend, SessionsStart, SessionsStep, SessionsStop,
-    SessionsUncommitted, SessionsUndo, SessionsUndoPreview, SessionsUnread, SettingsUpdate,
-    TailscaleDisable, TailscaleEnable, TerminalsClose, TerminalsList, TerminalsOpen,
-    TerminalsResize, TerminalsWrite, UploadsAdd, UploadsRead,
+    PullRequestsCheck, RpcError, SessionsAnswer, SessionsArchive, SessionsBackgroundStop,
+    SessionsChanges, SessionsDelete, SessionsHistory, SessionsPin, SessionsQueueCancel,
+    SessionsQueueEdit, SessionsRead, SessionsRename, SessionsRevert, SessionsSend, SessionsStart,
+    SessionsStep, SessionsStop, SessionsUncommitted, SessionsUndo, SessionsUndoPreview,
+    SessionsUnread, SettingsUpdate, TailscaleDisable, TailscaleEnable, TerminalsClose,
+    TerminalsList, TerminalsOpen, TerminalsResize, TerminalsWrite, UploadsAdd, UploadsRead,
 };
 
 use crate::daemon::{Daemon, files, git, projects, settings, tailnet};
@@ -143,6 +143,11 @@ async fn call_session_state(
                 session.unarchive().await;
             }
             reply::<SessionsArchive>(Ok(()))
+        }
+        SessionsBackgroundStop::NAME => {
+            let params = params_of::<SessionsBackgroundStop>(params)?;
+            let session = sessions.get(&params.id).await.map_err(failure)?;
+            reply::<SessionsBackgroundStop>(session.stop_task(&params.task).await)
         }
         SessionsPin::NAME => {
             let params = params_of::<SessionsPin>(params)?;

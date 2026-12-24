@@ -9,8 +9,12 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tokio::sync::mpsc;
 
-use mino_proto::{Agent, Model, ModelChoice, Outcome, Question, SlashCommand, Step, StepStatus};
+use mino_proto::{
+    Agent, ContextUsage, Delay, EndedTask, Model, ModelChoice, Outcome, Question, SlashCommand,
+    Step, StepStatus, UsageLimit,
+};
 
 use crate::daemon::tailscale::BoxFuture;
 
@@ -49,6 +53,14 @@ pub enum Input {
     Message(Message),
     Answer(Answer),
     Stop,
+    Peek(Peek),
+    StopTask { task: String },
+}
+
+#[derive(Debug, Clone)]
+pub struct Peek {
+    pub task: String,
+    pub reply: mpsc::Sender<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -123,12 +135,35 @@ pub enum Output {
         subagent: String,
         outcome: Outcome,
     },
+    Background {
+        tasks: Vec<RunningTask>,
+    },
+    Woke {
+        by: EndedTask,
+    },
+    Delayed {
+        delay: Option<Delay>,
+    },
+    Used {
+        context: ContextUsage,
+    },
+    Limited {
+        limits: Vec<UsageLimit>,
+    },
     Finished {
         outcome: Outcome,
     },
     Exited {
         error: String,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunningTask {
+    pub id: String,
+    pub item: Option<String>,
+    pub title: String,
+    pub started_at_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,8 +177,9 @@ pub struct Delegation {
 impl Output {
     pub fn opens_turn(&self) -> bool {
         match self {
-            Self::Stepped { step, .. } => step.status == StepStatus::Running,
-            Self::Anchored { .. }
+            Self::Stepped { step, .. } => step.status == StepStatus::Running && !step.is_background,
+            Self::Woke { .. }
+            | Self::Anchored { .. }
             | Self::Wrote { .. }
             | Self::Said { .. }
             | Self::Asked { .. }
@@ -153,6 +189,10 @@ impl Output {
             | Self::Read { .. }
             | Self::Inside { .. }
             | Self::Returned { .. }
+            | Self::Background { .. }
+            | Self::Delayed { .. }
+            | Self::Used { .. }
+            | Self::Limited { .. }
             | Self::Finished { .. }
             | Self::Exited { .. } => false,
         }
@@ -237,7 +277,7 @@ fn signed_lines(content: &str, sign: char) -> String {
 }
 
 fn command_detail(command: &str, output: &str) -> String {
-    let output = output.trim_end();
+    let output = output.trim_end().replace("\r\n", "\n");
     let mut start = output.len().saturating_sub(OUTPUT_MAX_BYTES);
     while !output.is_char_boundary(start) {
         start += 1;
@@ -281,6 +321,11 @@ mod tests {
     fn undoing_every_turn_starts_over() {
         assert_eq!(rewound(Agent::Claude, None, Some("removed")), None);
         assert_eq!(rewound(Agent::Codex, None, Some("removed")), None);
+    }
+
+    #[test]
+    fn terminal_line_endings_become_plain_ones() {
+        assert_eq!(command_detail("make", "one\r\ntwo\r\n"), "$ make\none\ntwo");
     }
 
     #[test]

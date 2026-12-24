@@ -6,11 +6,17 @@ struct ReplyDock: View {
     let model: SessionModel
     let item: InboxItem
     @Bindable var composer: ComposerModel
+    let openTasks: () -> Void
     @State private var delivery = SendDelivery.steer
     @Environment(HomeModel.self) private var home
 
     var body: some View {
         DockSurface {
+            LimitLine(computer: computer, agent: item.session.choice.agent)
+            if !item.session.background.isEmpty {
+                BackgroundLine(tasks: item.session.background, open: openTasks)
+                Hairline()
+            }
             ForEach(item.session.queued, id: \.id) { message in
                 QueuedLine(message: message, isHeld: !isWorking) { action in
                     Task {
@@ -22,6 +28,7 @@ struct ReplyDock: View {
             if isWorking {
                 WorkingLine(
                     step: model.runningStep ?? item.runningStep,
+                    delay: item.session.delay,
                     since: item.workingSince,
                     isWriting: !composer.isEmpty,
                 ) {
@@ -38,9 +45,18 @@ struct ReplyDock: View {
                 send: send,
             ) {
                 if isWorking {
-                    DeliveryMenu(delivery: $delivery)
+                    DeliveryMenu(
+                        delivery: $delivery,
+                        context: item.session.context,
+                        limits: limits,
+                    )
                 } else {
-                    ModelMenu(choice: $composer.choice, catalogs: agents)
+                    ModelMenu(
+                        choice: $composer.choice,
+                        catalogs: agents,
+                        context: item.session.context,
+                        limits: limits,
+                    )
                 }
             }
         }
@@ -53,8 +69,16 @@ struct ReplyDock: View {
         item.session.status == .working
     }
 
+    private var computer: Computer? {
+        home.computer(model.ref.computer)
+    }
+
+    private var limits: [UsageLimit] {
+        computer?.limits(for: item.session.choice.agent, now: .now) ?? []
+    }
+
     private var agents: [AgentCatalog] {
-        let all = home.computer(model.ref.computer)?.agents ?? []
+        let all = computer?.agents ?? []
         return all.filter { $0.agent == item.session.choice.agent }
     }
 
@@ -101,6 +125,8 @@ struct ReplyDock: View {
 
 private struct DeliveryMenu: View {
     @Binding var delivery: SendDelivery
+    let context: ContextUsage?
+    let limits: [UsageLimit]
 
     var body: some View {
         Menu {
@@ -111,6 +137,7 @@ private struct DeliveryMenu: View {
                     Image(systemName: option.symbol)
                 }
             }
+            UsageSection(context: context, limits: limits)
         } label: {
             ToolChip(title: Text(delivery.title)) {
                 Image(systemName: delivery.symbol)
@@ -162,6 +189,6 @@ extension SendDelivery {
         model: SessionModel(ref: Sample.ref),
         item: Sample.item,
         composer: ComposerModel(draftKey: "preview"),
-    )
+    ) {}
     .environment(HomeModel(computers: [Sample.computer]))
 }

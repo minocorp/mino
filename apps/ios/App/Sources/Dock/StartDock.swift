@@ -11,6 +11,7 @@ struct StartDock: View {
     var body: some View {
         let model = composers.start
         DockSurface {
+            LimitLine(computer: computer, agent: model.composer.choice?.agent)
             ComposerView(
                 composer: model.composer,
                 prompt: .composerStart,
@@ -21,7 +22,11 @@ struct StartDock: View {
                 PlaceChip(model: model) {
                     isPlacing = true
                 }
-                ModelMenu(choice: Bindable(model.composer).choice, catalogs: agents)
+                ModelMenu(
+                    choice: Bindable(model.composer).choice,
+                    catalogs: agents,
+                    limits: limits,
+                )
             }
         }
         .onChange(of: home.computers, initial: true) { _, computers in
@@ -32,8 +37,16 @@ struct StartDock: View {
         }
     }
 
+    private var computer: Computer? {
+        composers.start.computer.flatMap(home.computer)
+    }
+
     private var agents: [AgentCatalog] {
-        composers.start.computer.flatMap(home.computer)?.agents ?? []
+        computer?.agents ?? []
+    }
+
+    private var limits: [UsageLimit] {
+        computer?.limits(for: composers.start.composer.choice?.agent, now: .now) ?? []
     }
 
     private func start() {

@@ -3,11 +3,12 @@ use mino_client::{
     StepGroup, StepRow, StepSummary, TurnOutline, WorkBlock, WorkLabel,
 };
 use mino_proto::{
-    Action, Activity, Agent, AgentCatalog, Attachment, ChangeTotals, Checkout, Deleted, Draft,
-    FileChange, FileMatch, FilesRoot, Folder, Latest, MachineSettings, Model, ModelChoice, Project,
-    PullRequest, PullRequestState, Question, QuestionOption, QueuedMessage, SendDelivery, Session,
-    SessionStatus, SettingsChange, SlashCommand, Step, StepStatus, Subagent, Subfolder,
-    TailscaleState, Terminal, UndoScope,
+    Action, Activity, Agent, AgentCatalog, AgentLimits, Attachment, BackgroundTask, ChangeTotals,
+    Checkout, ContextUsage, Delay, Deleted, Draft, EndedTask, FileChange, FileMatch, FilesRoot,
+    Folder, Latest, MachineSettings, Model, ModelChoice, Project, PullRequest, PullRequestState,
+    Question, QuestionOption, QueuedMessage, SendDelivery, Session, SessionStatus, SettingsChange,
+    SlashCommand, Step, StepStatus, Subagent, Subfolder, TailscaleState, Terminal, UndoScope,
+    UsageLimit,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -28,6 +29,7 @@ pub struct Computer {
     pub working: u32,
     pub projects: Vec<Project>,
     pub agents: Vec<AgentCatalog>,
+    pub limits: Vec<AgentLimits>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -93,6 +95,46 @@ pub struct Session {
     pub updated_at_ms: u64,
     pub working_since_ms: Option<u64>,
     pub latest: Option<Latest>,
+    pub background: Vec<BackgroundTask>,
+    pub delay: Option<Delay>,
+    pub context: Option<ContextUsage>,
+}
+
+#[uniffi::remote(Record)]
+pub struct BackgroundTask {
+    pub id: String,
+    pub title: String,
+    pub started_at_ms: u64,
+    pub entry: Option<u64>,
+    pub subagent: Option<String>,
+}
+
+#[uniffi::remote(Enum)]
+pub enum Delay {
+    Compacting,
+    Retrying {
+        attempt: Option<u32>,
+        limit: Option<u32>,
+    },
+}
+
+#[uniffi::remote(Record)]
+pub struct ContextUsage {
+    pub used_tokens: u64,
+    pub window_tokens: u64,
+}
+
+#[uniffi::remote(Record)]
+pub struct AgentLimits {
+    pub agent: Agent,
+    pub limits: Vec<UsageLimit>,
+}
+
+#[uniffi::remote(Record)]
+pub struct UsageLimit {
+    pub window_mins: u32,
+    pub used_percent: u32,
+    pub resets_at_ms: Option<u64>,
 }
 
 #[uniffi::remote(Record)]
@@ -244,6 +286,7 @@ pub struct Step {
     pub added: u32,
     pub removed: u32,
     pub subagent: Option<Subagent>,
+    pub is_background: bool,
 }
 
 #[uniffi::remote(Record)]
@@ -296,6 +339,7 @@ pub struct QuestionOption {
 pub struct TurnOutline {
     pub id: u64,
     pub started_at_ms: u64,
+    pub woken_by: Option<EndedTask>,
     pub rows: Vec<Row>,
     pub waiting: Vec<Message>,
     pub running: Option<StepRow>,
@@ -303,6 +347,12 @@ pub struct TurnOutline {
     pub ending: Option<Ending>,
     pub shows_stopped: bool,
     pub changes: Vec<FileChange>,
+}
+
+#[uniffi::remote(Record)]
+pub struct EndedTask {
+    pub title: String,
+    pub status: StepStatus,
 }
 
 #[uniffi::remote(Enum)]

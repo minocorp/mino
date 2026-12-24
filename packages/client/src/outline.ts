@@ -1,6 +1,7 @@
 import type {
   Action,
   Draft,
+  EndedTask,
   Entry,
   FileChange,
   Question,
@@ -70,6 +71,7 @@ export type OutlineRow =
 export interface TurnOutline {
   id: number;
   startedAtMs: number;
+  wokenBy: EndedTask | null;
   rows: OutlineRow[];
   waiting: UserMessage[];
   running: StepRow | null;
@@ -92,6 +94,7 @@ export class OutlineBuilder {
     if (changed.kind === "all") {
       for (const entry of transcript.entries) idSet.add(entry.turn);
       for (const id of this.turns.keys()) idSet.add(id);
+      for (const turn of transcript.turns) if (turn.woken_by) idSet.add(turn.id);
     } else {
       for (const id of changed.ids) idSet.add(id);
     }
@@ -100,13 +103,13 @@ export class OutlineBuilder {
 
     for (const id of ids) {
       const entries = transcript.entries.filter((e) => e.turn === id);
-      if (entries.length === 0) {
+      const turn = transcript.turns.find((t) => t.id === id) ?? null;
+      if (entries.length === 0 && !turn?.woken_by) {
         if (this.turns.delete(id)) {
           result.removed.push(id);
         }
         continue;
       }
-      const turn = transcript.turns.find((t) => t.id === id) ?? null;
       const outlined = outlineTurn(id, entries, turn);
       this.turns.set(id, outlined);
       result.turns.push(outlined);
@@ -200,6 +203,7 @@ function outlineTurn(id: number, entries: Entry[], turn: Turn | null): TurnOutli
   return {
     id,
     startedAtMs: turn?.started_at_ms ?? 0,
+    wokenBy: turn?.woken_by ?? null,
     rows,
     waiting,
     running: (lastSection && runningOf(lastSection.work, isRunningStep)) ?? runningOf(rest, isRunningAgent),
@@ -332,7 +336,7 @@ function rowsOf(blocks: WorkBlock[]): OutlineRow[] {
 }
 
 function isRunningStep(entry: Entry): boolean {
-  return entry.kind === "step" && entry.status === "running" && !entry.subagent;
+  return entry.kind === "step" && entry.status === "running" && !entry.subagent && !entry.is_background;
 }
 
 function isRunningAgent(entry: Entry): boolean {
@@ -374,5 +378,6 @@ function stepOf(entry: Extract<Entry, { kind: "step" }>): Step {
     added: entry.added,
     removed: entry.removed,
     subagent: entry.subagent,
+    is_background: entry.is_background,
   };
 }
