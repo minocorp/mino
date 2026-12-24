@@ -256,3 +256,35 @@ test("every session on a connected computer archives from its row, and offline o
     await expect(row(id)).toHaveCount(0);
   }
 });
+
+test("grouping by project lists folders that collapse and start sessions", async () => {
+  await page.getByLabel("Customize Sidebar").click({ force: true });
+  await page.getByRole("menuitemradio", { name: "Project" }).click();
+  const sidebar = page.getByTestId("sidebar");
+  await expect(sidebar.getByText("Projects", { exact: true })).toBeVisible();
+
+  const project = sidebar.getByRole("button", { name: "mino", exact: true });
+  await project.click();
+  await expect(project).toHaveAttribute("aria-expanded", "false");
+  await expect(row("s-idle")).toHaveCount(0);
+  await expect(group("mino").getByRole("img", { name: "Question" })).toBeVisible();
+  await project.click();
+  await expect(row("s-idle")).toBeVisible();
+
+  await project.click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Copy Path" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  await row("s-idle").click();
+  await project.hover();
+  await sidebar.getByRole("button", { name: "New Session in mino" }).click();
+  await expect(page.getByTestId("btn-new-session")).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("button", { name: "mino", exact: true }).last()).toBeVisible();
+});
+
+test("the session menu does not start other sessions", async () => {
+  await row("s-idle").click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /New Session/ })).toHaveCount(0);
+});

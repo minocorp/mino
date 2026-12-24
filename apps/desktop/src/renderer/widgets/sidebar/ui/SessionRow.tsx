@@ -25,11 +25,13 @@ export const SessionRow = memo(function SessionRow({
   item,
   isCurrent,
   isMenuOpen,
+  isNested,
   number,
 }: {
   item: InboxItem;
   isCurrent: boolean;
   isMenuOpen: boolean;
+  isNested: boolean;
   number: number | null;
 }) {
   const [hasActions, setHasActions] = useState(false);
@@ -50,6 +52,7 @@ export const SessionRow = memo(function SessionRow({
         className={cn(
           "flex h-8 shrink-0 items-center rounded-md bg-state-selected pr-0.5",
           session.is_pinned ? "pl-2" : "pl-0.5",
+          isNested && (session.is_pinned ? "pl-8" : "pl-6.5"),
           (isCalling || isCurrent) && "font-medium",
         )}
       >
@@ -79,7 +82,10 @@ export const SessionRow = memo(function SessionRow({
         title={describe(item)}
         onClick={() => openSession(item)}
         onDoubleClick={() => startRenaming(item)}
-        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pr-2 pl-2 text-left -outline-offset-2"
+        className={cn(
+          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left -outline-offset-2",
+          isNested ? "pl-8" : "pl-2",
+        )}
       >
         {session.is_pinned && <PinMark />}
         <span

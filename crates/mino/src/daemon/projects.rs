@@ -62,10 +62,22 @@ impl Projects {
         });
         project.branch = git::branch(folder).await;
         list.push(project.clone());
+        self.save(list).await?;
+        Ok(project)
+    }
+
+    pub async fn remove(&self, id: &str) -> Result<()> {
+        let _changing = self.changing.lock().await;
+        let mut list = self.list.borrow().clone();
+        list.retain(|project| project.id != id);
+        self.save(list).await
+    }
+
+    async fn save(&self, list: Vec<Project>) -> Result<()> {
         let saved: Vec<SavedProject> = list.iter().map(SavedProject::from).collect();
         stored::save(&self.file, &saved).await?;
         self.list.send_replace(list);
-        Ok(project)
+        Ok(())
     }
 
     pub async fn refresh(&self) {

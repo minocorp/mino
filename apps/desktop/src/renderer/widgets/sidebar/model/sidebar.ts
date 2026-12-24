@@ -5,7 +5,15 @@ import { type MinoStoreState, routeSessionKey } from "@mino/state";
 
 import { getActiveItem, keyOf } from "@/entities/session";
 import { minoStore, useMino } from "@/shared/model/store";
-import { attentionOfItem, groupSessions, type HeldItem, type SessionGroup, shownAttention } from "./groupSessions";
+import {
+  attentionOfItem,
+  groupByProject,
+  groupSessions,
+  type HeldItem,
+  type ProjectGroup,
+  type SessionGroup,
+  shownAttention,
+} from "./groupSessions";
 
 const MAX_NUMBERED = 9;
 const DOUBLE_CLICK_MS = 500;
@@ -53,7 +61,9 @@ function heldItems({ opened, renaming }: Pick<SidebarState, "opened" | "renaming
 
 function buildGroups({ hosts, showArchived, groupBy, sortBy }: Source, held: HeldItem[]): SessionGroup[] {
   const items = buildInbox(hosts, showArchived).flatMap((section) => section.items);
-  return groupSessions(items, { groupBy, sortBy, held });
+  return groupBy === "project"
+    ? groupByProject(items, hosts, sortBy)
+    : groupSessions(items, { groupBy, sortBy, held });
 }
 
 function getGroups(): SessionGroup[] {
@@ -69,6 +79,10 @@ function getVisibleItems(): InboxItem[] {
   return getGroups()
     .filter((group) => !isGroupCollapsed(group, collapsedGroups))
     .flatMap((group) => group.items);
+}
+
+export function isProjectGroup(group: SessionGroup): group is ProjectGroup {
+  return "place" in group;
 }
 
 export function isGroupCollapsed(group: SessionGroup, collapsedGroups: Record<string, boolean>): boolean {

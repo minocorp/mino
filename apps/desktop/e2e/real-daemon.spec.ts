@@ -371,3 +371,26 @@ test("remote access that cannot serve stays on, says why, and can be turned off"
   await expect(remoteAccess).not.toBeChecked();
   await expect(settings.getByRole("alert")).toBeHidden();
 });
+
+test("an empty project is listed, and removing it can be undone", async () => {
+  const sidebar = page.getByTestId("sidebar");
+  const project = sidebar.getByRole("button", { name: "shop", exact: true });
+  await page.getByLabel("Customize Sidebar").click({ force: true });
+  await page.getByRole("menuitemradio", { name: "Project" }).click();
+  await expect(sidebar).toContainText("No sessions");
+  await project.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Remove Project" }).click();
+  await expect(project).toHaveCount(0);
+  expect(existsSync(repository)).toBe(true);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(project).toBeVisible();
+});
+
+test("a project with sessions cannot be removed", async () => {
+  await page.getByLabel("Customize Sidebar").click({ force: true });
+  await page.getByRole("menuitemradio", { name: "Project" }).click();
+  await startSession("write 1 files");
+  await expect(conversation()).toContainText("Done: write 1 files");
+  await page.getByTestId("sidebar").getByRole("button", { name: "shop", exact: true }).click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Remove Project" })).toBeDisabled();
+});
