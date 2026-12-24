@@ -248,8 +248,12 @@ mod tests {
                     added: 0,
                     removed: 0,
                     subagent: None,
+                    is_background: false,
                 },
             }),
+            background: Vec::new(),
+            delay: None,
+            context: None,
         }
     }
 

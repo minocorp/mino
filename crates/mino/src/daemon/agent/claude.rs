@@ -1,18 +1,24 @@
+mod background;
+mod meter;
+
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 use tokio::process::Command;
+use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use mino_proto::{
-    Action, Model, Outcome, Question, QuestionOption, SlashCommand, Step, StepStatus,
+    Action, EndedTask, Model, Outcome, Question, QuestionOption, SlashCommand, Step, StepStatus,
 };
 
+use crate::daemon::agent::claude::background::{Background, Launched};
+use crate::daemon::agent::claude::meter::Meter;
 use crate::daemon::agent::process::{Effects, Pipes, Protocol};
 use crate::daemon::agent::{
-    Answer, Catalog, Delegation, Input, Launch, Message, Output, answer_text, command_detail,
+    Answer, Catalog, Delegation, Input, Launch, Message, Output, Peek, answer_text, command_detail,
     count_lines, first_line, items, relative, signed_lines, text, text_with_files,
 };
 use crate::daemon::shell;
@@ -75,7 +81,23 @@ pub struct Claude {
     questions: HashMap<String, Value>,
     running: HashMap<String, Running>,
     writing: Option<String>,
+    background: Background,
+    asked: HashMap<String, Asked>,
+    ended: Option<EndedTask>,
+    meter: Meter,
     next_request: u64,
+}
+
+#[derive(Debug)]
+enum Asked {
+    Peek {
+        launched: Launched,
+        reply: mpsc::Sender<String>,
+    },
+    Last {
+        launched: Launched,
+        status: StepStatus,
+    },
 }
 
 impl Claude {
@@ -93,6 +115,10 @@ impl Claude {
             questions: HashMap::new(),
             running: HashMap::new(),
             writing: None,
+            background: Background::default(),
+            asked: HashMap::new(),
+            ended: None,
+            meter: Meter::default(),
             next_request: 1,
         }
     }
@@ -172,7 +198,47 @@ impl Claude {
         self.request(&json!({"subtype": "interrupt"}))
     }
 
+    fn ask(&mut self, task: &str, asked: Asked) -> Effects {
+        self.asked
+            .insert(format!("mino-{}", self.next_request), asked);
+        self.request(&json!({"subtype": "get_task_output", "task_id": task}))
+    }
+
+    fn peek(&mut self, peek: Peek) -> Effects {
+        let Some(launched) = self.background.launched(&peek.task).cloned() else {
+            return Effects::default();
+        };
+        let reply = peek.reply;
+        self.ask(&peek.task, Asked::Peek { launched, reply })
+    }
+
+    fn stop_task(&mut self, task: &str) -> Effects {
+        self.request(&json!({"subtype": "stop_task", "task_id": task}))
+    }
+
+    fn told(asked: Asked, response: &Value) -> Effects {
+        let Some(output) = response["response"]["output"].as_str() else {
+            return Effects::default();
+        };
+        match asked {
+            Asked::Peek { launched, reply } => {
+                let _ = reply.try_send(launched.detail(output));
+                Effects::default()
+            }
+            Asked::Last { launched, status } => {
+                Effects::emit(launched.stepped(status, launched.detail(output)))
+            }
+        }
+    }
+
     fn responded(&mut self, message: &Value) -> Effects {
+        let response = &message["response"];
+        let asked = response["request_id"]
+            .as_str()
+            .and_then(|id| self.asked.remove(id));
+        if let Some(asked) = asked {
+            return Self::told(asked, response);
+        }
         let is_interrupted = self.interrupt.is_some()
             && message["response"]["request_id"].as_str() == self.interrupt.as_deref();
         if !is_interrupted || self.is_answering {
@@ -188,12 +254,27 @@ impl Claude {
             .filter(|task| task["task_type"] == SUBAGENT_TASK)
             .map(|task| text(&task["task_id"]))
             .collect();
-        Effects::default()
+        let Some(lost) = self.background.replace(message) else {
+            return Effects::default();
+        };
+        let mut emit: Vec<Output> = lost
+            .into_iter()
+            .map(|launched| launched.stepped(StepStatus::Stopped, launched.detail("")))
+            .collect();
+        emit.push(Output::Background {
+            tasks: self.background.running().to_vec(),
+        });
+        Effects::emit_all(emit)
     }
 
     fn started(&mut self, message: &Value) -> Effects {
+        let woke = self
+            .ended
+            .take()
+            .filter(|_| !self.is_answering)
+            .map_or_else(Effects::default, |by| Effects::emit(Output::Woke { by }));
         self.is_answering = true;
-        started(message)
+        started(message).and(woke)
     }
 
     fn stream(&mut self, message: &Value) -> Effects {
@@ -260,7 +341,7 @@ impl Claude {
         };
         let outputs = match message["type"].as_str() {
             Some("assistant") if message["error"].is_null() => self.blocks(message, &mut None),
-            Some("user") => self.tool_results(message).emit,
+            Some("user") => self.tool_results(message, Some(&subagent)).emit,
             _ => Vec::new(),
         };
         let emit = outputs
@@ -278,7 +359,13 @@ impl Claude {
 
     fn delegated(&mut self, message: &Value) -> Effects {
         if message["task_type"] != SUBAGENT_TASK {
-            return Effects::default();
+            return self
+                .background
+                .started(message)
+                .map_or_else(Effects::default, |running| {
+                    let tasks = running.to_vec();
+                    Effects::emit(Output::Background { tasks })
+                });
         }
         let subagent = text(&message["task_id"]);
         let item = text(&message["tool_use_id"]);
@@ -297,7 +384,7 @@ impl Claude {
     fn returned(&mut self, message: &Value) -> Effects {
         let subagent = text(&message["task_id"]);
         if !self.delegated.values().any(|known| *known == subagent) {
-            return Effects::default();
+            return self.ended(&subagent, message);
         }
         let outcome = match message["status"].as_str() {
             Some("completed") => Outcome::Done,
@@ -307,6 +394,26 @@ impl Claude {
             },
         };
         Effects::emit(Output::Returned { subagent, outcome })
+    }
+
+    fn ended(&mut self, task: &str, message: &Value) -> Effects {
+        let title = self.background.title(task);
+        let Some(launched) = self.background.end(task) else {
+            return Effects::default();
+        };
+        let status = match message["status"].as_str() {
+            Some("completed") => StepStatus::Done,
+            Some("stopped") => StepStatus::Stopped,
+            _ => StepStatus::Failed,
+        };
+        if status != StepStatus::Stopped && !self.is_answering {
+            self.ended = Some(EndedTask { title, status });
+        }
+        let stepped = Effects::emit(launched.stepped(status, launched.detail("")));
+        if !launched.has_output() {
+            return stepped;
+        }
+        stepped.and(self.ask(task, Asked::Last { launched, status }))
     }
 
     fn tool_use(&mut self, block: &Value) -> Option<Output> {
@@ -329,7 +436,7 @@ impl Claude {
         })
     }
 
-    fn tool_results(&mut self, message: &Value) -> Effects {
+    fn tool_results(&mut self, message: &Value, subagent: Option<&str>) -> Effects {
         let emit = items(&message["message"]["content"])
             .filter(|block| block["type"] == "tool_result")
             .filter_map(|block| {
@@ -337,6 +444,12 @@ impl Claude {
                 let running = self.running.remove(item)?;
                 if self.delegated.contains_key(item) {
                     return None;
+                }
+                if let Some(task) = self.background.task_of(item) {
+                    let launched = Launched::new(item, running, subagent);
+                    let stepped = launched.running();
+                    self.background.launch(task, launched);
+                    return Some(stepped);
                 }
                 let status = if self.interrupt.is_some() {
                     StepStatus::Stopped
@@ -436,6 +549,8 @@ impl Protocol for Claude {
                 self.answer(&answer)
             }
             Input::Stop => self.stop(),
+            Input::Peek(peek) => self.peek(peek),
+            Input::StopTask { task } => self.stop_task(&task),
         }
     }
 
@@ -443,7 +558,8 @@ impl Protocol for Claude {
         if message["parent_tool_use_id"].is_string() {
             return self.inside(message);
         }
-        match message["type"].as_str() {
+        let metered = Effects::emit_all(self.meter.read(message));
+        metered.and(match message["type"].as_str() {
             Some("system") if message["subtype"] == "task_started" => self.delegated(message),
             Some("system") if message["subtype"] == "task_notification" => self.returned(message),
             Some("system") if message["subtype"] == "init" => self.started(message),
@@ -452,13 +568,23 @@ impl Protocol for Claude {
             }
             Some("stream_event") => self.stream(message),
             Some("assistant") => self.assistant(message),
-            Some("user") => self.tool_results(message),
+            Some("user") => self.tool_results(message, None),
             Some("command_lifecycle") => self.lifecycle(message),
             Some("control_request") => self.control_request(message),
             Some("control_response") => self.responded(message),
             Some("result") => self.result(message),
             _ => Effects::default(),
-        }
+        })
+    }
+
+    fn close(&mut self) -> Effects {
+        let tasks = self.background.running().iter().map(|task| task.id.clone());
+        let tasks: Vec<String> = tasks.chain(self.subagents.clone()).collect();
+        tasks.iter().map(|task| self.stop_task(task)).collect()
+    }
+
+    fn is_busy(&self) -> bool {
+        self.is_answering || !self.subagents.is_empty() || !self.background.running().is_empty()
     }
 }
 
@@ -582,6 +708,7 @@ fn step_of(name: &str, input: &Value, folder: &Path) -> Step {
         added: 0,
         removed: 0,
         subagent: None,
+        is_background: false,
     }
 }
 
@@ -976,6 +1103,101 @@ mod tests {
         assert_eq!(started, Effects::default());
         let ended = claude.receive(&task("task_notification", "local_bash"));
         assert_eq!(ended, Effects::default());
+    }
+
+    fn launch_in_background(claude: &mut Claude) -> Effects {
+        claude.accept(Input::Message(message(1, "Start the server")));
+        claude.receive(&assistant("m1", &json!({"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "bun dev"}})));
+        claude.receive(&background(&["local_bash"]));
+        claude.receive(&task("task_started", "local_bash"));
+        claude.receive(&json!({
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "running"}]},
+        }))
+    }
+
+    fn step_in(effects: &Effects) -> (StepStatus, bool, &str) {
+        let Output::Stepped { step, detail, .. } = &effects.emit[0] else {
+            panic!("expected a step");
+        };
+        (step.status, step.is_background, detail)
+    }
+
+    fn told(effects: &Effects, output: &str) -> Value {
+        let id = &effects.send.last().unwrap()["request_id"];
+        json!({"type": "control_response", "response": {
+            "subtype": "success", "request_id": id, "response": {"output": output},
+        }})
+    }
+
+    #[test]
+    fn a_background_command_runs_until_its_notification() {
+        let mut claude = claude(Some("s1"));
+        let launched = launch_in_background(&mut claude);
+        assert_eq!(step_in(&launched), (StepStatus::Running, true, "$ bun dev"));
+        assert_eq!(claude.background.running()[0].item.as_deref(), Some("t1"));
+        claude.receive(&result());
+        assert!(claude.is_busy());
+
+        let ended = claude.receive(&task("task_notification", "local_bash"));
+        assert_eq!(step_in(&ended), (StepStatus::Done, true, "$ bun dev"));
+        let output = claude.receive(&told(&ended, "ready\n"));
+        assert_eq!(
+            step_in(&output),
+            (StepStatus::Done, true, "$ bun dev\nready")
+        );
+        assert_eq!(
+            claude.receive(&background(&[])).emit,
+            [Output::Background { tasks: Vec::new() }]
+        );
+        assert!(!claude.is_busy());
+    }
+
+    #[test]
+    fn a_finished_command_tells_why_the_next_turn_started() {
+        let init = json!({"type": "system", "subtype": "init", "session_id": "s1"});
+        let mut claude = claude(Some("s1"));
+        launch_in_background(&mut claude);
+        claude.receive(&result());
+        claude.receive(&task("task_notification", "local_bash"));
+        let woke = claude.receive(&init);
+        assert!(matches!(
+            &woke.emit[1],
+            Output::Woke { by } if by.status == StepStatus::Done
+        ));
+        claude.receive(&result());
+        assert_eq!(claude.receive(&init).emit.len(), 1);
+    }
+
+    #[test]
+    fn a_lost_background_command_is_stopped() {
+        let mut claude = claude(Some("s1"));
+        launch_in_background(&mut claude);
+        let lost = claude.receive(&background(&[]));
+        assert_eq!(step_in(&lost).0, StepStatus::Stopped);
+    }
+
+    #[test]
+    fn running_output_goes_to_whoever_asked() {
+        let mut claude = claude(Some("s1"));
+        launch_in_background(&mut claude);
+        let (reply, mut replies) = mpsc::channel(1);
+        let task = "a1".to_owned();
+        let asked = claude.accept(Input::Peek(Peek { task, reply }));
+        assert_eq!(asked.send[0]["request"]["subtype"], "get_task_output");
+        claude.receive(&told(&asked, "ready"));
+        assert_eq!(replies.try_recv().unwrap(), "$ bun dev\nready");
+    }
+
+    #[test]
+    fn closing_stops_what_runs_in_the_background() {
+        let mut claude = claude(Some("s1"));
+        launch_in_background(&mut claude);
+        let closed = claude.close();
+        assert_eq!(
+            closed.send[0]["request"],
+            json!({"subtype": "stop_task", "task_id": "a1"})
+        );
     }
 
     #[test]

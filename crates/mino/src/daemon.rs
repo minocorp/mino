@@ -190,6 +190,15 @@ impl Daemon {
     fn new(paths: Paths, saved: Saved, programs: Programs, options: Options, log: Log) -> Self {
         let projects = Arc::new(Projects::new(projects_file(&paths), saved.projects));
         let uploads = Arc::new(Uploads::new(paths.data.join("uploads")));
+        let status = watch::Sender::new(Status {
+            version: VERSION.into(),
+            pid: std::process::id(),
+            started_at_secs: unix_now_secs(),
+            clients: 0,
+            tailscale: TailscaleStatus::default(),
+            is_isolated: paths.is_isolated,
+            limits: Vec::new(),
+        });
         let shared = Shared {
             root: sessions_dir(&paths),
             agents: Arc::clone(&programs.agents),
@@ -198,16 +207,9 @@ impl Daemon {
             log: log.clone(),
             pull_request_check: Notify::new(),
             list: watch::Sender::default(),
+            status: status.clone(),
         };
         let worktrees = paths.data.join("worktrees");
-        let status = Status {
-            version: VERSION.into(),
-            pid: std::process::id(),
-            started_at_secs: unix_now_secs(),
-            clients: 0,
-            tailscale: TailscaleStatus::default(),
-            is_isolated: paths.is_isolated,
-        };
         let machine = saved.settings.machine(&paths);
         Self {
             paths,
@@ -219,7 +221,7 @@ impl Daemon {
             sessions: Sessions::new(shared, worktrees, saved.sessions),
             terminals: Terminals::new(programs.shell),
             catalogs: Catalogs::new(programs.agents),
-            status: watch::Sender::new(status),
+            status,
             machine: watch::Sender::new(machine),
             settings: tokio::sync::Mutex::new(saved.settings),
             listeners: tokio::sync::Mutex::default(),

@@ -54,6 +54,7 @@ impl Subagents {
     pub fn restore(&mut self, id: &str, records: Vec<Record>, now_ms: u64) {
         let mut child = Child::new(Conversation::load(records));
         child.finish(Outcome::Stopped, now_ms);
+        child.conversation.stop_background();
         self.children.insert(id.to_owned(), child);
     }
 
@@ -79,6 +80,19 @@ impl Subagents {
                 self.returned(main, &subagent, outcome, now_ms);
             }
             output => main.apply(output),
+        }
+    }
+
+    pub fn place_of(&self, item: &str) -> Option<(String, u64)> {
+        self.children.iter().find_map(|(id, child)| {
+            let entry = child.conversation.entry_of(item)?;
+            Some((id.clone(), entry))
+        })
+    }
+
+    pub fn stop_background(&mut self) {
+        for child in self.children.values_mut() {
+            child.conversation.stop_background();
         }
     }
 
@@ -136,6 +150,7 @@ impl Subagents {
                 ended_at_ms: None,
                 doing: None,
             }),
+            is_background: false,
         };
         self.conversation_with(main, host, item)
             .apply(Output::Stepped {

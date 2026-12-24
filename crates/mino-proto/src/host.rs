@@ -3,6 +3,7 @@ use std::net::IpAddr;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::agent::Agent;
 use crate::rpc::Method;
 
 #[derive(Debug)]
@@ -70,6 +71,23 @@ pub struct Status {
     pub tailscale: TailscaleStatus,
     #[serde(default)]
     pub is_isolated: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub limits: Vec<AgentLimits>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct AgentLimits {
+    pub agent: Agent,
+    pub limits: Vec<UsageLimit>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct UsageLimit {
+    pub window_mins: u32,
+    pub used_percent: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number | null")]
+    pub resets_at_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

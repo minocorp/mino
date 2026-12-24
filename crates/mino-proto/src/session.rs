@@ -150,6 +150,15 @@ impl Method for SessionsStep {
 }
 
 #[derive(Debug)]
+pub struct SessionsBackgroundStop;
+
+impl Method for SessionsBackgroundStop {
+    const NAME: &'static str = "sessions/background/stop";
+    type Params = SessionsBackgroundStopParams;
+    type Output = ();
+}
+
+#[derive(Debug)]
 pub struct SessionsChanges;
 
 impl Method for SessionsChanges {
@@ -221,6 +230,45 @@ pub struct Session {
     pub working_since_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest: Option<Latest>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub background: Vec<BackgroundTask>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay: Option<Delay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<ContextUsage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct BackgroundTask {
+    pub id: String,
+    pub title: String,
+    #[ts(type = "number")]
+    pub started_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number | null")]
+    pub entry: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Delay {
+    Compacting,
+    Retrying {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        attempt: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<u32>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ContextUsage {
+    #[ts(type = "number")]
+    pub used_tokens: u64,
+    #[ts(type = "number")]
+    pub window_tokens: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -434,6 +482,12 @@ pub struct SessionsStepParams {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct SessionsBackgroundStopParams {
+    pub id: String,
+    pub task: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct SessionsChangesParams {
     pub id: String,
     #[ts(type = "number")]
@@ -497,6 +551,14 @@ pub struct Turn {
     pub end: Option<TurnEnd>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<FileChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub woken_by: Option<EndedTask>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EndedTask {
+    pub title: String,
+    pub status: StepStatus,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -558,6 +620,8 @@ pub struct Step {
     pub removed: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent: Option<Subagent>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_background: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -687,6 +751,9 @@ mod tests {
             latest: Some(Latest::Failure {
                 message: "out of credits".into(),
             }),
+            background: Vec::new(),
+            delay: None,
+            context: None,
         };
         assert_eq!(
             serde_json::to_value(&session).unwrap(),
@@ -718,6 +785,7 @@ mod tests {
                     added: 3,
                     removed: 0,
                     subagent: None,
+                    is_background: false,
                 },
             },
         };
@@ -747,6 +815,7 @@ mod tests {
                     target: "README.md".into(),
                 }),
             }),
+            is_background: false,
         };
         assert_eq!(
             serde_json::to_value(&step).unwrap(),

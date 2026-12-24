@@ -10,11 +10,12 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use tokio::sync::{Mutex, Notify, watch};
+use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use mino_proto::{
-    Checkout, Deleted, Draft, PullRequest, SendDelivery, Session, SessionStatus,
-    SessionsStartParams,
+    Agent, AgentLimits, Checkout, Deleted, Draft, PullRequest, SendDelivery, Session,
+    SessionStatus, SessionsStartParams, Status, UsageLimit,
 };
 
 use crate::daemon::agent::Agents;
@@ -47,6 +48,7 @@ pub struct Shared {
     pub log: Log,
     pub pull_request_check: Notify,
     pub list: watch::Sender<Vec<Session>>,
+    pub status: watch::Sender<Status>,
 }
 
 impl Shared {
@@ -59,6 +61,11 @@ impl Shared {
             }
             true
         });
+    }
+
+    fn limited(&self, agent: Agent, limits: Vec<UsageLimit>) {
+        self.status
+            .send_if_modified(|status| merge_limits(&mut status.limits, agent, limits));
     }
 
     fn forget(&self, id: &str) {
@@ -146,6 +153,9 @@ impl Sessions {
             updated_at_ms: unix_now_ms(),
             working_since_ms: None,
             latest: None,
+            background: Vec::new(),
+            delay: None,
+            context: None,
         };
         Store::new(&self.shared.root, &id).create().await?;
         let summary = Summary {
@@ -320,11 +330,13 @@ impl Sessions {
     }
 
     pub async fn close(&self) {
+        let mut closing = JoinSet::new();
         for (_, known) in self.known.lock().await.drain() {
             if let Known::Live(session) = known {
-                session.close().await;
+                closing.spawn(async move { session.close().await });
             }
         }
+        closing.join_all().await;
     }
 
     async fn place(
@@ -361,6 +373,26 @@ impl Sessions {
             worktree_branch: None,
         })
     }
+}
+
+fn merge_limits(known: &mut Vec<AgentLimits>, agent: Agent, news: Vec<UsageLimit>) -> bool {
+    let before = known.clone();
+    let position = known
+        .iter()
+        .position(|limits| limits.agent == agent)
+        .unwrap_or_else(|| {
+            let limits = Vec::new();
+            known.push(AgentLimits { agent, limits });
+            known.len() - 1
+        });
+    let limits = &mut known[position].limits;
+    for limit in news {
+        limits.retain(|known| known.window_mins != limit.window_mins);
+        limits.push(limit);
+    }
+    limits.sort_by_key(|limit| limit.window_mins);
+    known.retain(|limits| !limits.limits.is_empty());
+    *known != before
 }
 
 async fn branch_of(summary: &Summary) -> Option<String> {
@@ -425,12 +457,14 @@ mod tests {
 
     use mino_proto::{
         Action, Agent, ChangeTotals, Entry, EntryBody, Latest, ModelChoice, Outcome,
-        PullRequestState, Question, SessionsSendParams, Step, StepStatus, TranscriptEvent,
-        UndoPreview, UndoScope, UploadsAddParams,
+        PullRequestState, Question, SessionsSendParams, Step, StepStatus, TailscaleStatus,
+        TranscriptEvent, UndoPreview, UndoScope, UploadsAddParams,
     };
 
     use super::*;
-    use crate::daemon::agent::{AgentProcess, Catalog, Delegation, Input, Launch, Output, Resume};
+    use crate::daemon::agent::{
+        AgentProcess, Catalog, Delegation, Input, Launch, Output, Resume, RunningTask,
+    };
     use crate::daemon::tailscale::BoxFuture;
     use crate::daemon::tests::scratch_dir;
 
@@ -534,6 +568,7 @@ mod tests {
                 log: Log::stderr(),
                 pull_request_check: Notify::new(),
                 list: watch::Sender::default(),
+                status: watch::Sender::new(status()),
             };
             Self {
                 sessions: Sessions::new(shared, root.join("worktrees"), saved),
@@ -610,6 +645,18 @@ mod tests {
         async fn texts(&self, id: &str) -> Vec<String> {
             let session = self.sessions.get(id).await.unwrap();
             texts(&session.subscribe().await.0)
+        }
+    }
+
+    fn status() -> Status {
+        Status {
+            version: "0".into(),
+            pid: 1,
+            started_at_secs: 0,
+            clients: 0,
+            tailscale: TailscaleStatus::default(),
+            is_isolated: true,
+            limits: Vec::new(),
         }
     }
 
@@ -714,6 +761,100 @@ mod tests {
             harness.texts(&started.id).await,
             ["me:Start", "First", "me:Also this"]
         );
+    }
+
+    fn background_step(item: &str) -> Output {
+        Output::Stepped {
+            item: item.into(),
+            step: Step {
+                action: Action::Run,
+                target: "bun run dev".into(),
+                status: StepStatus::Running,
+                added: 0,
+                removed: 0,
+                subagent: None,
+                is_background: true,
+            },
+            detail: String::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn background_tasks_are_listed_read_and_ended_with_the_agent() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent) = harness.start("Start the server").await;
+        agent.emit(background_step("server")).await;
+        let task = RunningTask {
+            id: "task".into(),
+            item: Some("server".into()),
+            title: "bun run dev".into(),
+            started_at_ms: 1,
+        };
+        agent.emit(Output::Background { tasks: vec![task] }).await;
+        agent.finish().await;
+        let is_waiting = |session: &Session| is_idle(session) && !session.background.is_empty();
+        let listed = harness.until(&started.id, is_waiting).await;
+        let entry = listed.background[0].entry.unwrap();
+
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        let (output, ()) = tokio::join!(session.step(None, entry), async {
+            let Input::Peek(peek) = agent.receive().await else {
+                panic!("expected a peek");
+            };
+            assert_eq!(peek.task, "task");
+            peek.reply.send("ready".into()).await.unwrap();
+        });
+        assert_eq!(output.unwrap(), "ready");
+
+        session.stop_task("task").await.unwrap();
+        assert!(matches!(agent.receive().await, Input::StopTask { task } if task == "task"));
+
+        let error = String::new();
+        agent.emit(Output::Exited { error }).await;
+        let is_clear = |session: &Session| session.background.is_empty();
+        harness.until(&started.id, is_clear).await;
+        let (snapshot, _) = session.subscribe().await;
+        let TranscriptEvent::Snapshot { entries, .. } = snapshot else {
+            panic!("expected a snapshot");
+        };
+        assert!(entries.iter().any(|entry| matches!(
+            &entry.body,
+            EntryBody::Step { step } if step.status == StepStatus::Stopped
+        )));
+    }
+
+    #[test]
+    fn limits_replace_only_the_same_window_of_the_same_agent() {
+        let limit = |window_mins, used_percent| UsageLimit {
+            window_mins,
+            used_percent,
+            resets_at_ms: None,
+        };
+        let mut known = Vec::new();
+        assert!(!merge_limits(&mut known, Agent::Claude, Vec::new()));
+        assert!(merge_limits(
+            &mut known,
+            Agent::Claude,
+            vec![limit(10_080, 16)]
+        ));
+        assert!(merge_limits(
+            &mut known,
+            Agent::Claude,
+            vec![limit(300, 40)]
+        ));
+        assert!(merge_limits(&mut known, Agent::Codex, vec![limit(300, 5)]));
+        assert!(merge_limits(
+            &mut known,
+            Agent::Claude,
+            vec![limit(300, 41)]
+        ));
+        assert!(!merge_limits(
+            &mut known,
+            Agent::Claude,
+            vec![limit(300, 41)]
+        ));
+        assert_eq!(known[0].limits, [limit(300, 41), limit(10_080, 16)]);
+        assert_eq!(known[1].limits, [limit(300, 5)]);
     }
 
     #[tokio::test]
@@ -1200,6 +1341,7 @@ mod tests {
                 added: 0,
                 removed: 0,
                 subagent: None,
+                is_background: false,
             },
             detail: format!("$ {target}"),
         }

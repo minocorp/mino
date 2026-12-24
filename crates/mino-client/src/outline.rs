@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use mino_proto::{
-    Action, Draft, Entry, EntryBody, FileChange, Outcome, Question, Step, StepStatus, Turn,
+    Action, Draft, EndedTask, Entry, EntryBody, FileChange, Outcome, Question, Step, StepStatus,
+    Turn,
 };
 
 use crate::transcript::{Changed, Transcript};
@@ -10,6 +11,7 @@ use crate::transcript::{Changed, Transcript};
 pub struct TurnOutline {
     pub id: u64,
     pub started_at_ms: u64,
+    pub woken_by: Option<EndedTask>,
     pub rows: Vec<Row>,
     pub waiting: Vec<Message>,
     pub running: Option<StepRow>,
@@ -127,6 +129,13 @@ impl Outline {
             Changed::All => {
                 let mut ids: Vec<u64> = transcript.entries.iter().map(|entry| entry.turn).collect();
                 ids.extend(self.turns.keys());
+                ids.extend(
+                    transcript
+                        .turns
+                        .iter()
+                        .filter(|turn| turn.woken_by.is_some())
+                        .map(|turn| turn.id),
+                );
                 ids.sort_unstable();
                 ids.dedup();
                 ids
@@ -140,17 +149,17 @@ impl Outline {
                 .iter()
                 .filter(|entry| entry.turn == id)
                 .collect();
-            if entries.is_empty() {
-                if self.turns.remove(&id).is_some() {
-                    change.removed.push(id);
-                }
-                continue;
-            }
             let turn = transcript
                 .turns
                 .binary_search_by_key(&id, |turn| turn.id)
                 .ok()
                 .map(|index| &transcript.turns[index]);
+            if entries.is_empty() && turn.is_none_or(|turn| turn.woken_by.is_none()) {
+                if self.turns.remove(&id).is_some() {
+                    change.removed.push(id);
+                }
+                continue;
+            }
             let outlined = outline_turn(id, &entries, turn);
             if self.turns.get(&id) != Some(&outlined) {
                 self.turns.insert(id, outlined.clone());
@@ -213,6 +222,7 @@ fn outline_turn(id: u64, entries: &[&Entry], turn: Option<&Turn>) -> TurnOutline
     TurnOutline {
         id,
         started_at_ms: turn.map_or(0, |turn| turn.started_at_ms),
+        woken_by: turn.and_then(|turn| turn.woken_by.clone()),
         running: sections
             .last()
             .and_then(|section| running_of(&section.work))
@@ -460,7 +470,7 @@ fn step_of(entry: &Entry) -> Option<&Step> {
 }
 
 fn is_running(entry: &Entry) -> bool {
-    step_of(entry).is_some_and(|step| step.status == StepStatus::Running)
+    step_of(entry).is_some_and(|step| step.status == StepStatus::Running && !step.is_background)
 }
 
 fn is_agent(entry: &Entry) -> bool {
@@ -505,6 +515,20 @@ mod tests {
                 ended_at_ms: None,
                 doing: None,
             }),
+            is_background: false,
+        };
+        entry(id, EntryBody::Step { step })
+    }
+
+    fn background_command(id: u64) -> Entry {
+        let step = Step {
+            action: Action::Run,
+            target: "bun dev".into(),
+            status: StepStatus::Running,
+            added: 0,
+            removed: 0,
+            subagent: None,
+            is_background: true,
         };
         entry(id, EntryBody::Step { step })
     }
@@ -520,6 +544,7 @@ mod tests {
             started_at_ms: 1,
             end: None,
             changes: Vec::new(),
+            woken_by: None,
         };
         outline_turn(1, &entries, Some(&turn))
     }
@@ -540,6 +565,33 @@ mod tests {
         ]);
         assert_eq!(agents_in(&turn.rows[1]), [2, 3]);
         assert_eq!(turn.running.unwrap().id, 3);
+    }
+
+    #[test]
+    fn background_commands_do_not_hold_the_turn() {
+        let turn = outlined(&[message(1, "Go"), background_command(2)]);
+        assert!(matches!(&turn.rows[1], Row::Steps { groups, .. } if groups.len() == 1));
+        assert_eq!(turn.running, None);
+    }
+
+    #[test]
+    fn a_woken_turn_is_shown_before_it_says_anything() {
+        let by = EndedTask {
+            title: "Build".into(),
+            status: StepStatus::Done,
+        };
+        let transcript = Transcript {
+            turns: vec![Turn {
+                id: 1,
+                started_at_ms: 1,
+                end: None,
+                changes: Vec::new(),
+                woken_by: Some(by.clone()),
+            }],
+            ..Transcript::default()
+        };
+        let change = Outline::default().update(&transcript, &Changed::All);
+        assert_eq!(change.turns[0].woken_by, Some(by));
     }
 
     #[test]

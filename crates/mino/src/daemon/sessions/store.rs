@@ -143,6 +143,8 @@ fn at_rest(mut summary: Summary) -> Summary {
     if matches!(summary.session.latest, Some(Latest::Step { .. })) {
         summary.session.latest = None;
     }
+    summary.session.background.clear();
+    summary.session.delay = None;
     summary
 }
 

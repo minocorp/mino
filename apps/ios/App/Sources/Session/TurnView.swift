@@ -10,6 +10,9 @@ struct TurnView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.large) {
+            if let task = turn.outline.wokenBy {
+                WokenLine(task: task)
+            }
             ForEach(turn.outline.rows) { row in
                 TurnRow(row: row, turn: turn, model: model, undo: undo)
             }
@@ -32,6 +35,23 @@ struct TurnView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct WokenLine: View {
+    let task: EndedTask
+
+    var body: some View {
+        HStack(spacing: Space.small) {
+            Image(systemName: "terminal")
+                .font(.system(.footnote))
+                .accessibilityHidden(true)
+            Text(StepText.ending(task))
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .font(.mino.callout)
+        .foregroundStyle(.mino.mutedForeground)
     }
 }
 

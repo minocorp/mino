@@ -13,9 +13,9 @@ pub use connection::{
     SubscribeParams, SubscribeResult, Topic, Unsubscribe, UnsubscribeParams,
 };
 pub use host::{
-    DaemonStatus, DaemonStop, Endpoint, Host, HostsList, MachineSettings, SettingsChange,
-    SettingsUpdate, Status, TailscaleDisable, TailscaleEnable, TailscaleEnableParams,
-    TailscaleState, TailscaleStatus,
+    AgentLimits, DaemonStatus, DaemonStop, Endpoint, Host, HostsList, MachineSettings,
+    SettingsChange, SettingsUpdate, Status, TailscaleDisable, TailscaleEnable,
+    TailscaleEnableParams, TailscaleState, TailscaleStatus, UsageLimit,
 };
 pub use project::{
     FileContent, FileList, FileMatch, FilesList, FilesListParams, FilesRead, FilesReadParams,
@@ -26,10 +26,11 @@ pub use project::{
 pub use pull_request::{PullRequest, PullRequestState, PullRequestsCheck};
 pub use rpc::{EVENT, JsonRpc, Method, Notification, Request, Response, RpcError};
 pub use session::{
-    Action, Activity, Attachment, ChangeTotals, Checkout, Deleted, Draft, Entry, EntryBody,
-    FileChange, FileDiff, History, Latest, ModelChoice, Outcome, Question, QuestionOption,
-    QueuedMessage, SendDelivery, Session, SessionParams, SessionStatus, SessionsAnswer,
-    SessionsAnswerParams, SessionsArchive, SessionsArchiveParams, SessionsChanges,
+    Action, Activity, Attachment, BackgroundTask, ChangeTotals, Checkout, ContextUsage, Delay,
+    Deleted, Draft, EndedTask, Entry, EntryBody, FileChange, FileDiff, History, Latest,
+    ModelChoice, Outcome, Question, QuestionOption, QueuedMessage, SendDelivery, Session,
+    SessionParams, SessionStatus, SessionsAnswer, SessionsAnswerParams, SessionsArchive,
+    SessionsArchiveParams, SessionsBackgroundStop, SessionsBackgroundStopParams, SessionsChanges,
     SessionsChangesParams, SessionsDelete, SessionsHistory, SessionsHistoryParams, SessionsPin,
     SessionsPinParams, SessionsQueueCancel, SessionsQueueCancelParams, SessionsQueueEdit,
     SessionsQueueEditParams, SessionsRead, SessionsRename, SessionsRenameParams, SessionsRevert,
