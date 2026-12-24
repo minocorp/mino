@@ -9,6 +9,7 @@ export type TranscriptItem = { id: string; turnId: number; gap: number } & (
   | { kind: "waiting"; text: string }
   | { kind: "failed"; message: string }
   | { kind: "stopped" }
+  | { kind: "archive" }
 );
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -55,11 +56,14 @@ export function buildTranscriptItems(
     isWorking,
     workingSinceMs,
     delay = null,
-  }: { isWorking: boolean; workingSinceMs?: number | null; delay?: Delay | null },
+    offersArchive = false,
+  }: { isWorking: boolean; workingSinceMs?: number | null; delay?: Delay | null; offersArchive?: boolean },
 ): TranscriptItem[] {
   return turns.flatMap((turn, index) => {
-    const isLive = isWorking && index === turns.length - 1;
+    const isLast = index === turns.length - 1;
+    const isLive = isWorking && isLast;
     const drafts = draftTurn(turn, isLive ? { sinceMs: workingSinceMs ?? turn.startedAtMs, delay } : null);
+    if (offersArchive && isLast) drafts.push({ id: "archive", kind: "archive" });
     return drafts.map((draft, position) => ({
       ...draft,
       id: `${turn.id}:${draft.id}`,

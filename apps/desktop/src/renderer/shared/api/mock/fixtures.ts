@@ -202,6 +202,20 @@ export function createMockHosts(): KnownHost[] {
           context: { used_tokens: 251_000, window_tokens: 272_000 },
           background: [{ id: "b-bench", title: "bun run bench", started_at_ms: Date.now() - 370_000, entry: 22 }],
         },
+        {
+          id: "s-done",
+          title: "Keep the Composer Draft",
+          agent: "claude",
+          model: "opus-4-7",
+          project: "p1",
+          status: "idle",
+          is_unread: false,
+          is_archived: false,
+          is_archive_suggested: true,
+          is_pinned: false,
+          queued: [],
+          updated_at_ms: Date.now() - 420_000,
+        },
       ],
     },
     {
@@ -250,6 +264,25 @@ export function createMockSubagent(id: string): TranscriptEvent {
 
 export function createMockTranscripts(): Map<string, TranscriptEvent> {
   return new Map<string, TranscriptEvent>([
+    [
+      "s-done",
+      {
+        kind: "snapshot",
+        entries: [
+          { id: 1, turn: 1, kind: "message", text: "Keep the draft when I switch sessions, then merge it.", is_read: true },
+          { id: 2, turn: 1, kind: "text", text: "Drafts now stay with their session. Merged into `main`." },
+        ],
+        turns: [
+          {
+            id: 1,
+            started_at_ms: Date.now() - 480_000,
+            end: { at_ms: Date.now() - 420_000, outcome: { kind: "done" } },
+            changes: [],
+          },
+        ],
+        has_earlier: false,
+      },
+    ],
     [
       "s-running",
       {

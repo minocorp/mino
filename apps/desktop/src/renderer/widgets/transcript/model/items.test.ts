@@ -40,6 +40,14 @@ test("shows live progress only on the last turn", () => {
   expect(items[1]).toMatchObject({ kind: "live", sinceMs: 200 });
 });
 
+test("offers to archive only after the last turn", () => {
+  const items = buildTranscriptItems([turn(1, { changes: [change("a")] }), turn(2, { changes: [change("b")] })], {
+    isWorking: false,
+    offersArchive: true,
+  });
+  expect(items.map((item) => item.id)).toEqual(["1:changes", "2:changes", "2:archive"]);
+});
+
 test("tells what woke the agent before its reply", () => {
   const wokenBy = { title: "Build", status: "done" } as const;
   const rows: TurnOutline["rows"] = [{ kind: "text", id: 1, text: "It passed" }];

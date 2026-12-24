@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@mino/ui
 import { Kbd } from "@mino/ui/components/kbd";
 import {
   describePullRequest,
+  isArchiveSuggested,
   keyOf,
   openSession,
   PullRequestMark,
@@ -64,6 +65,7 @@ export const SessionRow = memo(function SessionRow({
 
   const isStopped = session.status === "question" || session.status === "failed";
   const waited = formatAge(session.updated_at_ms);
+  const isSuggested = isArchiveSuggested(item);
 
   return (
     <div
@@ -103,8 +105,12 @@ export const SessionRow = memo(function SessionRow({
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{waited}</span>
         )}
       </button>
-      <Slot action={hasActions && !item.isOffline && <ArchiveButton item={item} />}>
-        {session.pull_request && <PullRequestMark pullRequest={session.pull_request} />}
+      <Slot action={hasActions && !item.isOffline && !isSuggested && <ArchiveButton item={item} />}>
+        {isSuggested ? (
+          <ArchiveButton item={item} />
+        ) : (
+          session.pull_request && <PullRequestMark pullRequest={session.pull_request} />
+        )}
       </Slot>
       <Slot action={hasActions && <SessionActions item={item} />} number={number}>
         {item.isOffline ? (

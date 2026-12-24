@@ -7,6 +7,7 @@ struct TranscriptView: View {
     let model: SessionModel
     let startsAtTop: Bool
     let undo: ((UInt64, UndoScope) -> Void)?
+    let archive: (() -> Void)?
     @State private var position = ScrollPosition()
     @State private var isFollowing = true
     @State private var isPlaced = false
@@ -20,6 +21,9 @@ struct TranscriptView: View {
                     }
                     ForEach(model.turns) { turn in
                         TurnView(turn: turn, model: model, undo: undo)
+                    }
+                    if let archive {
+                        ArchiveOffer(archive: archive)
                     }
                     ForEach(model.unsent) { message in
                         UnsentBubble(message: message, model: model)
@@ -89,6 +93,16 @@ extension ScrollGeometry {
     }
 }
 
+private struct ArchiveOffer: View {
+    let archive: () -> Void
+
+    var body: some View {
+        Button(.sessionArchive, systemImage: "archivebox", action: archive)
+            .buttonStyle(.minoSecondary)
+            .accessibilityIdentifier(AccessibilityID.transcriptArchive)
+    }
+}
+
 private struct EarlierButton: View {
     let model: SessionModel
 
@@ -111,5 +125,10 @@ private struct EarlierButton: View {
 }
 
 #Preview {
-    TranscriptView(model: SessionModel(ref: Sample.ref), startsAtTop: false, undo: nil)
+    TranscriptView(
+        model: SessionModel(ref: Sample.ref),
+        startsAtTop: false,
+        undo: nil,
+        archive: nil,
+    )
 }

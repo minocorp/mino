@@ -203,6 +203,7 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
               entry: { id: entryId + 1, turn: 3, kind: "text", text: `Received: ${p.text}` },
             });
             s.status = "idle";
+            s.is_archive_suggested = false;
             s.updated_at_ms = Date.now();
             emitHosts();
           }
@@ -252,6 +253,7 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
           const s = findSession(p.id);
           if (s) {
             s.is_archived = p.archived;
+            if (p.archived) s.is_archive_suggested = false;
             if (p.archived) s.is_pinned = false;
             emitHosts();
           }

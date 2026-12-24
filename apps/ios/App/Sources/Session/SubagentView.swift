@@ -13,7 +13,7 @@ struct SubagentView: View {
     }
 
     var body: some View {
-        TranscriptView(model: model, startsAtTop: false, undo: nil)
+        TranscriptView(model: model, startsAtTop: false, undo: nil, archive: nil)
             .scrollEdgeEffectStyle(.soft, for: .all)
             .safeAreaBar(edge: .bottom) {
                 if let since = model.workingSince {

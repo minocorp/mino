@@ -90,6 +90,7 @@ pub struct Session {
     pub status: SessionStatus,
     pub is_unread: bool,
     pub is_archived: bool,
+    pub is_archive_suggested: bool,
     pub is_pinned: bool,
     pub queued: Vec<QueuedMessage>,
     pub updated_at_ms: u64,

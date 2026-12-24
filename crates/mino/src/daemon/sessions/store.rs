@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 
-use mino_proto::{Attachment, Latest, Session, SessionStatus};
+use mino_proto::{Attachment, Latest, PullRequestState, Session, SessionStatus};
 
 use crate::daemon::agent::Resume;
 use crate::daemon::sessions::conversation::{Conversation, Record};
@@ -23,8 +23,25 @@ pub struct Summary {
     pub last_branch: Option<String>,
     #[serde(default)]
     pub is_renamed: bool,
+    #[serde(default)]
+    pub has_archive_suggestion: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume: Option<Resume>,
+}
+
+impl Summary {
+    pub fn settle_archive_suggestion(&mut self) {
+        let is_unmerged = self.session.pull_request.as_ref().is_some_and(|known| {
+            matches!(
+                known.state,
+                PullRequestState::Draft | PullRequestState::Open
+            )
+        });
+        self.session.is_archive_suggested = self.has_archive_suggestion
+            && self.session.status == SessionStatus::Idle
+            && !self.session.is_archived
+            && !is_unmerged;
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -139,6 +156,7 @@ fn at_rest(mut summary: Summary) -> Summary {
     if summary.session.status == SessionStatus::Working {
         summary.session.status = SessionStatus::Idle;
         summary.session.working_since_ms = None;
+        summary.has_archive_suggestion = false;
     }
     if matches!(summary.session.latest, Some(Latest::Step { .. })) {
         summary.session.latest = None;

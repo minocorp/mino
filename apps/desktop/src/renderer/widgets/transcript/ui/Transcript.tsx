@@ -1,11 +1,12 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown } from "lucide-react";
 import { useMemo, useRef } from "react";
-import type { TurnOutline } from "@mino/client";
-import type { Delay, Session } from "@mino/proto";
+import type { InboxItem, TurnOutline } from "@mino/client";
+import type { Delay } from "@mino/proto";
 import { sessionKey } from "@mino/state";
 
 import { Spinner } from "@mino/ui/components/spinner";
+import { isArchiveSuggested } from "@/entities/session";
 import { useFollowEnd } from "@/shared/lib/useFollowEnd";
 import { useMino } from "@/shared/model/store";
 import { IconButton } from "@/shared/ui/IconButton";
@@ -19,7 +20,8 @@ const NO_TURNS: TurnOutline[] = [];
 const ESTIMATED_ROW_HEIGHT = 96;
 const LOAD_EARLIER_WITHIN = 400;
 
-export function Transcript({ host, session }: { host: string; session: Session }) {
+export function Transcript({ item }: { item: InboxItem }) {
+  const { host, session } = item;
   const turns = useMino((s) => s.hydratedSessions[sessionKey(host, session.id)]?.turns) ?? NO_TURNS;
   const { isLoading, loadEarlier } = useEarlierHistory(host, session.id);
 
@@ -31,6 +33,7 @@ export function Transcript({ host, session }: { host: string; session: Session }
         isWorking={session.status === "working"}
         workingSinceMs={session.working_since_ms}
         delay={session.delay}
+        offersArchive={isArchiveSuggested(item)}
         isLoading={isLoading}
         onReachStart={loadEarlier}
       />
@@ -44,6 +47,7 @@ export function TranscriptList({
   isWorking,
   workingSinceMs,
   delay,
+  offersArchive = false,
   isLoading = false,
   onReachStart,
 }: {
@@ -52,6 +56,7 @@ export function TranscriptList({
   isWorking: boolean;
   workingSinceMs?: number | null;
   delay?: Delay | null;
+  offersArchive?: boolean;
   isLoading?: boolean;
   onReachStart?: () => Promise<void>;
 }) {
@@ -60,8 +65,8 @@ export function TranscriptList({
   const { isFollowing, trackScroll } = useFollowEnd(scrollRef, contentRef);
   const rangeExtractor = useSelectionPin(scrollRef);
   const items = useMemo(
-    () => buildTranscriptItems(turns, { isWorking, workingSinceMs, delay }),
-    [turns, isWorking, workingSinceMs, delay],
+    () => buildTranscriptItems(turns, { isWorking, workingSinceMs, delay, offersArchive }),
+    [turns, isWorking, workingSinceMs, delay, offersArchive],
   );
 
   const virtualizer = useVirtualizer({

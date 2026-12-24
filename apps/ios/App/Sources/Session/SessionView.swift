@@ -7,13 +7,19 @@ struct SessionView: View {
     @State private var height: CGFloat = 0
     @Environment(HomeModel.self) private var home
     @Environment(ComposersModel.self) private var composers
+    @Environment(NavigationModel.self) private var navigation
 
     var body: some View {
-        TranscriptView(model: model, startsAtTop: startsAtTop) { turn, scope in
-            Task {
-                await undo(turn, scope: scope)
-            }
-        }
+        TranscriptView(
+            model: model,
+            startsAtTop: startsAtTop,
+            undo: { turn, scope in
+                Task {
+                    await undo(turn, scope: scope)
+                }
+            },
+            archive: suggestedArchive,
+        )
         .scrollEdgeEffectStyle(.soft, for: .all)
         .safeAreaBar(edge: .bottom) {
             if let item {
@@ -48,6 +54,14 @@ struct SessionView: View {
 
     private var startsAtTop: Bool {
         item?.tone == .unread
+    }
+
+    private var suggestedArchive: (() -> Void)? {
+        guard let item, item.isArchiveSuggested else { return nil }
+        return {
+            navigation.close(item.id)
+            home.setArchived(true, item.id)
+        }
     }
 
     private func undo(_ turn: UInt64, scope: UndoScope) async {

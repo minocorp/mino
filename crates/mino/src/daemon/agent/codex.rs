@@ -16,6 +16,7 @@ use mino_proto::{
 use crate::daemon::agent::codex::meter::{Meter, limits_of};
 use crate::daemon::agent::codex::terminals::{Ended, Terminal, Terminals, started_at_ms};
 use crate::daemon::agent::process::{Effects, Pipes, Protocol};
+use crate::daemon::agent::tools::{NAMESPACE, TOOLS, ToolCall, reply_to};
 use crate::daemon::agent::{
     Answer, Catalog, Delegation, Input, Launch, Message, Output, Peek, Resume, answer_text,
     command_detail, count_lines, first_line, items, relative, signed_lines, text, text_with_files,
@@ -36,6 +37,7 @@ const RATE_LIMITS: &str = "account/rateLimits/updated";
 const MODEL_LIST: &str = "model/list";
 const SKILLS_LIST: &str = "skills/list";
 const REQUEST_INPUT: &str = "item/tool/requestUserInput";
+const TOOL_CALL: &str = "item/tool/call";
 const METHOD_NOT_FOUND: i32 = -32601;
 
 pub async fn launch_command(launch: &Launch) -> Result<Command> {
@@ -140,12 +142,12 @@ impl Codex {
             "approvalPolicy": "never",
             "sandbox": "danger-full-access",
         });
-        let method = match &self.resume {
-            Some(resume) => {
-                params["threadId"] = resume.id.as_str().into();
-                THREAD_RESUME
-            }
-            None => THREAD_START,
+        let method = if let Some(resume) = &self.resume {
+            params["threadId"] = resume.id.as_str().into();
+            THREAD_RESUME
+        } else {
+            params["dynamicTools"] = dynamic_tools();
+            THREAD_START
         };
         self.request(Sent::Open, method, &params)
     }
@@ -596,6 +598,9 @@ impl Codex {
     }
 
     fn server_request(&mut self, id: &Value, method: &str, params: &Value) -> Effects {
+        if method == TOOL_CALL {
+            return self.tool_call(id, params);
+        }
         if method != REQUEST_INPUT {
             let message = format!("unsupported request: {method}");
             let error = json!({"code": METHOD_NOT_FOUND, "message": message});
@@ -612,6 +617,20 @@ impl Codex {
             item,
             questions: items(&params["questions"]).map(parse_question).collect(),
         })
+    }
+
+    fn tool_call(&self, id: &Value, params: &Value) -> Effects {
+        let name = params["tool"].as_str().unwrap_or_default();
+        let call =
+            ToolCall::parse(name, &params["arguments"]).filter(|_| self.is_for_this_thread(params));
+        let result = json!({
+            "contentItems": [{"type": "inputText", "text": reply_to(call.as_ref())}],
+            "success": call.is_some(),
+        });
+        let called = call.map_or_else(Effects::default, |call| {
+            Effects::emit(Output::Called { call })
+        });
+        Effects::send(json!({"id": id, "result": result})).and(called)
     }
 
     fn is_for_this_thread(&self, params: &Value) -> bool {
@@ -703,6 +722,26 @@ async fn call(pipes: &mut Pipes, method: &str, params: &Value) -> Result<Value> 
 
 fn request(id: u64, method: &str, params: &Value) -> Value {
     json!({"id": id, "method": method, "params": params})
+}
+
+fn dynamic_tools() -> Value {
+    let tools: Vec<Value> = TOOLS
+        .iter()
+        .map(|tool| {
+            json!({
+                "type": "function",
+                "name": tool.name,
+                "description": tool.description,
+                "inputSchema": (tool.input_schema)(),
+            })
+        })
+        .collect();
+    json!([{
+        "type": "namespace",
+        "name": NAMESPACE,
+        "description": "Tools of Mino, the app this session runs in.",
+        "tools": tools,
+    }])
 }
 
 fn client() -> Value {
@@ -1029,6 +1068,43 @@ mod tests {
         let ready = reply(&mut codex, &start, &json!({"thread": {"id": THREAD}}));
         assert_eq!(ready.send[0]["method"], TURN_START);
         assert_eq!(ready.send[0]["params"]["input"][0]["text"], "Start");
+    }
+
+    #[test]
+    fn new_threads_get_the_tools_of_mino() {
+        let mut codex = codex(None);
+        let initialize = codex.open();
+        let start = reply(&mut codex, &initialize, &json!({}));
+        let offered = &start.send[1]["params"]["dynamicTools"][0];
+        assert_eq!(offered["name"], "mino");
+        assert_eq!(offered["tools"][0]["name"], "suggest_archive");
+    }
+
+    #[test]
+    fn calls_to_the_tools_of_mino_are_answered() {
+        let mut codex = running();
+        let mut request = event(
+            TOOL_CALL,
+            &json!({"namespace": "mino", "tool": "suggest_archive", "arguments": {}}),
+        );
+        request["id"] = 9.into();
+        let called = codex.receive(&request);
+        assert_eq!(called.send[0]["id"], 9);
+        assert_eq!(called.send[0]["result"]["success"], true);
+        let call = ToolCall::SuggestArchive {};
+        assert_eq!(called.emit, [Output::Called { call }]);
+    }
+
+    #[test]
+    fn subagents_cannot_call_the_tools_of_mino() {
+        let mut codex = running();
+        let called = codex.receive(&json!({
+            "id": 9,
+            "method": TOOL_CALL,
+            "params": {"threadId": "child", "tool": "suggest_archive", "arguments": {}},
+        }));
+        assert_eq!(called.send[0]["result"]["success"], false);
+        assert_eq!(called.emit, []);
     }
 
     #[test]
