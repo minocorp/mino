@@ -27,6 +27,12 @@ test("agents that work or wait for an answer keep the daemon", async () => {
   expect(await isDaemonIdle(connection, () => [session("a", "idle"), session("b", "failed")])).toBe(true);
 });
 
+test("work left running in the background keeps the daemon", async () => {
+  const background = [{ id: "b1", title: "Dev server", started_at_ms: 1 }];
+  const sessions = [{ ...session("a", "idle"), background }];
+  expect(await isDaemonIdle(connectionWith({}), () => sessions)).toBe(false);
+});
+
 test("an open terminal keeps the daemon", async () => {
   expect(await isDaemonIdle(connectionWith({ b: 1 }), () => [session("a", "idle"), session("b", "idle")])).toBe(false);
 });

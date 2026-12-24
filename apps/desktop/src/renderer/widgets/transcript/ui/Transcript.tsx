@@ -2,7 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown } from "lucide-react";
 import { useMemo, useRef } from "react";
 import type { TurnOutline } from "@mino/client";
-import type { Session } from "@mino/proto";
+import type { Delay, Session } from "@mino/proto";
 import { sessionKey } from "@mino/state";
 
 import { Spinner } from "@mino/ui/components/spinner";
@@ -30,6 +30,7 @@ export function Transcript({ host, session }: { host: string; session: Session }
         turns={turns}
         isWorking={session.status === "working"}
         workingSinceMs={session.working_since_ms}
+        delay={session.delay}
         isLoading={isLoading}
         onReachStart={loadEarlier}
       />
@@ -42,6 +43,7 @@ export function TranscriptList({
   turns,
   isWorking,
   workingSinceMs,
+  delay,
   isLoading = false,
   onReachStart,
 }: {
@@ -49,6 +51,7 @@ export function TranscriptList({
   turns: TurnOutline[];
   isWorking: boolean;
   workingSinceMs?: number | null;
+  delay?: Delay | null;
   isLoading?: boolean;
   onReachStart?: () => Promise<void>;
 }) {
@@ -57,8 +60,8 @@ export function TranscriptList({
   const { isFollowing, trackScroll } = useFollowEnd(scrollRef, contentRef);
   const rangeExtractor = useSelectionPin(scrollRef);
   const items = useMemo(
-    () => buildTranscriptItems(turns, { isWorking, workingSinceMs }),
-    [turns, isWorking, workingSinceMs],
+    () => buildTranscriptItems(turns, { isWorking, workingSinceMs, delay }),
+    [turns, isWorking, workingSinceMs, delay],
   );
 
   const virtualizer = useVirtualizer({

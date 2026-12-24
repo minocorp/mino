@@ -8,6 +8,7 @@ const change = (path: string) => ({ path, added: 1, removed: 0 });
 const turn = (id: number, fields: Partial<TurnOutline> = {}): TurnOutline => ({
   id,
   startedAtMs: id * 100,
+  wokenBy: null,
   rows: [],
   waiting: [],
   running: null,
@@ -37,6 +38,14 @@ test("shows live progress only on the last turn", () => {
   });
   expect(items.map((item) => item.id)).toEqual(["1:changes", "2:live"]);
   expect(items[1]).toMatchObject({ kind: "live", sinceMs: 200 });
+});
+
+test("tells what woke the agent before its reply", () => {
+  const wokenBy = { title: "Build", status: "done" } as const;
+  const rows: TurnOutline["rows"] = [{ kind: "text", id: 1, text: "It passed" }];
+  const [woken, reply] = buildTranscriptItems([turn(1, { rows, wokenBy })], { isWorking: false });
+  expect(woken).toMatchObject({ kind: "woken", by: wokenBy });
+  expect(reply).toMatchObject({ kind: "row", replyText: "It passed" });
 });
 
 test("leaves the widest gap after each turn", () => {

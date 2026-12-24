@@ -4,6 +4,7 @@ import type { InboxItem } from "@mino/client";
 import type { PanelTab } from "@mino/state";
 
 import { keyOf } from "@/entities/session";
+import { TaskOutput } from "@/features/background-tasks";
 import { DEFAULT_PREVIEW_URL } from "@/features/panel-tabs";
 import { PreviewPane } from "@/features/preview";
 import { ReviewPanel } from "@/features/review";
@@ -61,6 +62,8 @@ function PanelContent({ tab, item, isVisible, renderSubagent }: PanelContentProp
       );
     case "subagent":
       return tab.subagentId ? renderSubagent(tab.subagentId) : null;
+    case "output":
+      return tab.task ? <TaskOutput item={item} task={tab.task} isVisible={isVisible} /> : null;
     case "terminal": {
       const { terminalId } = tab;
       if (!terminalId) return null;

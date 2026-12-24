@@ -30,22 +30,18 @@ export function QueuedMessages({ host, session: { id, queued } }: { host: string
   if (!queued?.length) return null;
   const cancel = (queued_id: string) => void rpc(host, "sessions/queue/cancel", { id, queued_id }).catch(showError);
 
-  return (
-    <div className="@container mx-4 rounded-t-lg bg-secondary p-1">
-      {queued.map((message) => (
-        <div key={message.id} data-testid="queued-pill" className="flex h-7 items-center gap-1 pr-1 pl-2 @3xs:gap-2">
-          <span className="hidden shrink-0 text-xs text-muted-foreground @3xs:inline">Queued</span>
-          <span title={message.text} className="min-w-0 flex-1 truncate">
-            {message.text}
-          </span>
-          <Button variant="ghost" size="xs" onClick={() => void sendNow(host, id, message)}>
-            Send Now
-          </Button>
-          <IconButton label="Cancel Queued Message" size="icon-xs" onClick={() => cancel(message.id)}>
-            <X />
-          </IconButton>
-        </div>
-      ))}
+  return queued.map((message) => (
+    <div key={message.id} data-testid="queued-pill" className="flex h-7 items-center gap-1 pr-1 pl-2 @3xs:gap-2">
+      <span className="hidden shrink-0 text-xs text-muted-foreground @3xs:inline">Queued</span>
+      <span title={message.text} className="min-w-0 flex-1 truncate">
+        {message.text}
+      </span>
+      <Button variant="ghost" size="xs" onClick={() => void sendNow(host, id, message)}>
+        Send Now
+      </Button>
+      <IconButton label="Cancel Queued Message" size="icon-xs" onClick={() => cancel(message.id)}>
+        <X />
+      </IconButton>
     </div>
-  );
+  ));
 }

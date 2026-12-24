@@ -47,11 +47,18 @@ export interface FileSpot {
   line: number | null;
 }
 
+export interface TaskOutputRef {
+  id: string;
+  entry: number;
+  subagent: string | null;
+}
+
 export interface PanelTab {
   id: string;
-  kind: "review" | "files" | "terminal" | "preview" | "subagent";
+  kind: "review" | "files" | "terminal" | "preview" | "subagent" | "output";
   label: string;
   subagentId?: string;
+  task?: TaskOutputRef;
   terminalId?: string;
   terminalNumber?: number;
   previewUrl?: string;

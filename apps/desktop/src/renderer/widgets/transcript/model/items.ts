@@ -1,10 +1,11 @@
 import type { OutlineRow, TurnOutline } from "@mino/client";
-import type { FileChange, Step } from "@mino/proto";
+import type { Delay, EndedTask, FileChange, Step } from "@mino/proto";
 
 export type TranscriptItem = { id: string; turnId: number; gap: number } & (
   | { kind: "row"; row: OutlineRow; replyText?: string }
   | { kind: "changes"; changes: FileChange[] }
-  | { kind: "live"; step: Step | null; sinceMs: number }
+  | { kind: "woken"; by: EndedTask }
+  | { kind: "live"; step: Step | null; delay: Delay | null; sinceMs: number }
   | { kind: "waiting"; text: string }
   | { kind: "failed"; message: string }
   | { kind: "stopped" }
@@ -26,34 +27,39 @@ function gapAfter(item: Draft): number {
   return item.row.kind === "message" || item.replyText ? GAP_WITH_ACTIONS : GAP;
 }
 
-function draftTurn(turn: TurnOutline, liveSinceMs: number | null): Draft[] {
+interface Live {
+  sinceMs: number;
+  delay: Delay | null;
+}
+
+function draftTurn(turn: TurnOutline, live: Live | null): Draft[] {
   const replies = turn.rows.filter((row) => row.kind === "text");
   const lastReply = turn.ending && replies.at(-1);
   const replyText = replies.map((row) => row.text).join("\n\n");
 
-  const drafts: Draft[] = turn.rows.map((row) => ({
-    id: rowId(row),
-    kind: "row",
-    row,
-    replyText: row === lastReply ? replyText : undefined,
-  }));
+  const drafts: Draft[] = turn.wokenBy ? [{ id: "woken", kind: "woken", by: turn.wokenBy }] : [];
+  for (const row of turn.rows) {
+    drafts.push({ id: rowId(row), kind: "row", row, replyText: row === lastReply ? replyText : undefined });
+  }
   if (turn.showsStopped) drafts.push({ id: "stopped", kind: "stopped" });
   if (turn.ending?.kind === "failed") drafts.push({ id: "failed", kind: "failed", message: turn.ending.message });
   if (turn.changes.length > 0) drafts.push({ id: "changes", kind: "changes", changes: turn.changes });
-  if (liveSinceMs !== null) {
-    drafts.push({ id: "live", kind: "live", step: turn.running?.step ?? null, sinceMs: liveSinceMs });
-  }
+  if (live) drafts.push({ id: "live", kind: "live", step: turn.running?.step ?? null, ...live });
   for (const { id, draft } of turn.waiting) drafts.push({ id: `waiting-${id}`, kind: "waiting", text: draft.text });
   return drafts;
 }
 
 export function buildTranscriptItems(
   turns: TurnOutline[],
-  { isWorking, workingSinceMs }: { isWorking: boolean; workingSinceMs?: number | null },
+  {
+    isWorking,
+    workingSinceMs,
+    delay = null,
+  }: { isWorking: boolean; workingSinceMs?: number | null; delay?: Delay | null },
 ): TranscriptItem[] {
   return turns.flatMap((turn, index) => {
     const isLive = isWorking && index === turns.length - 1;
-    const drafts = draftTurn(turn, isLive ? (workingSinceMs ?? turn.startedAtMs) : null);
+    const drafts = draftTurn(turn, isLive ? { sinceMs: workingSinceMs ?? turn.startedAtMs, delay } : null);
     return drafts.map((draft, position) => ({
       ...draft,
       id: `${turn.id}:${draft.id}`,
