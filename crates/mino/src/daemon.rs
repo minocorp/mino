@@ -236,7 +236,7 @@ async fn tidy(daemon: Arc<Daemon>) {
     let mut every_day = tokio::time::interval(TIDY_EVERY);
     loop {
         every_day.tick().await;
-        daemon.sessions.sweep_worktrees().await;
+        daemon.sessions.sweep_worktrees(&daemon.terminals).await;
         let sent_before = SystemTime::now()
             .checked_sub(UNSENT_UPLOADS_KEPT)
             .unwrap_or(UNIX_EPOCH);

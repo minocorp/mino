@@ -122,6 +122,29 @@ test("shows the agent's images and says why one cannot be shown", async () => {
   await expect(conversation()).toContainText("missing.png: No such file");
 });
 
+test("archiving frees the worktree and unarchiving brings it back", async () => {
+  const worktree = path.join(daemon.home, "worktrees", "shop", "tidy-up");
+  await page.evaluate(async () => {
+    const [project] = (await window.mino?.snapshotHosts())?.[0]?.projects ?? [];
+    const choice = { agent: "claude", model: "opus" } as const;
+    const checkout = { kind: "worktree" } as const;
+    await window.mino?.rpc("local", "sessions/start", { project: project.id, checkout, ...choice, text: "Tidy up" });
+  });
+  const row = page.locator("[data-testid^=session-row-]");
+  await row.click();
+  await expect(conversation()).toContainText("Done: Tidy up");
+  expect(existsSync(worktree)).toBe(true);
+  const setArchived = (archived: boolean) =>
+    page.evaluate(async (archived) => {
+      const [session] = (await window.mino?.snapshotHosts())?.[0]?.sessions ?? [];
+      await window.mino?.rpc("local", "sessions/archive", { id: session.id, archived });
+    }, archived);
+  await setArchived(true);
+  expect(existsSync(worktree)).toBe(false);
+  await setArchived(false);
+  expect(existsSync(path.join(worktree, ".git"))).toBe(true);
+});
+
 test("answers a question and continues", async () => {
   await startSession("ask");
   await page.getByTestId("question-dock").getByText("SQLite").click();

@@ -161,8 +161,14 @@ impl LiveSession {
         self.state.lock().await.conversation.history(before)
     }
 
-    pub async fn folder(&self) -> PathBuf {
-        self.state.lock().await.summary.folder.clone()
+    pub async fn folder(&self) -> Result<PathBuf> {
+        let mut state = self.state.lock().await;
+        self.restore_folder(&mut state).await?;
+        Ok(state.summary.folder.clone())
+    }
+
+    pub async fn readable_folder(&self) -> Result<PathBuf> {
+        self.readable(&self.state.lock().await.summary)
     }
 
     pub async fn session(&self) -> Session {
@@ -209,6 +215,7 @@ impl LiveSession {
         if state.is_deleted {
             bail!("this session was deleted");
         }
+        self.restore_folder(&mut state).await?;
         if delivery == SendDelivery::Queue && state.conversation.status() == SessionStatus::Working
         {
             state.summary.session.queued.push(QueuedMessage {
@@ -270,6 +277,7 @@ impl LiveSession {
         }
         state.end_process().await;
         if scope == UndoScope::Everything {
+            self.restore_folder(&mut state).await?;
             let plan = self.plan_undo(&state, turn).await?;
             self.restore(&state.summary.folder, &plan.restores).await?;
         }
@@ -291,7 +299,8 @@ impl LiveSession {
     }
 
     pub async fn preview_undo(&self, turn: u64) -> Result<UndoPreview> {
-        let state = self.state.lock().await;
+        let mut state = self.state.lock().await;
+        self.restore_folder(&mut state).await?;
         let plan = self.plan_undo(&state, turn).await?;
         let restored = plan.restores.into_iter().flat_map(|restore| restore.paths);
         Ok(UndoPreview {
@@ -319,17 +328,33 @@ impl LiveSession {
         self.publish(&mut state).await;
     }
 
-    pub async fn unarchive(&self) {
+    pub async fn unarchive(&self) -> Result<()> {
         let mut state = self.state.lock().await;
+        self.restore_folder(&mut state).await?;
         state.summary.session.is_archived = false;
         self.publish(&mut state).await;
+        Ok(())
     }
 
-    pub async fn pin(&self) {
+    pub async fn clear_folder(&self) -> Result<()> {
         let mut state = self.state.lock().await;
+        let is_working = state.conversation.working_since_ms().is_some() || !state.tasks.is_empty();
+        if is_working || state.is_deleted || !state.summary.is_clearable() {
+            return Ok(());
+        }
+        state.end_process().await;
+        state.summary.cleared = git::clear_worktree(&state.summary.folder).await?;
+        self.publish(&mut state).await;
+        Ok(())
+    }
+
+    pub async fn pin(&self) -> Result<()> {
+        let mut state = self.state.lock().await;
+        self.restore_folder(&mut state).await?;
         state.summary.session.is_pinned = true;
         state.summary.session.is_archived = false;
         self.publish(&mut state).await;
+        Ok(())
     }
 
     pub async fn unpin(&self) {
@@ -374,7 +399,7 @@ impl LiveSession {
     }
 
     pub async fn revert(&self, paths: &[String]) -> Result<()> {
-        let folder = self.folder().await;
+        let folder = self.folder().await?;
         let store = self.store.objects();
         let snapshots = Snapshots {
             folder: &folder,
@@ -426,19 +451,23 @@ impl LiveSession {
             .conversation
             .trees(turn)
             .context("this turn has no changed files")?;
+        let folder = self.readable(&state.summary)?;
         let store = self.store.objects();
         let snapshots = Snapshots {
-            folder: &state.summary.folder,
+            folder: &folder,
             store: &store,
         };
         snapshots.diffs(before, after).await
     }
 
     pub async fn uncommitted(&self) -> Result<Vec<FileDiff>> {
-        let folder = self.folder().await;
+        let summary = self.summary().await;
+        if summary.cleared.is_some() {
+            return Ok(Vec::new());
+        }
         let store = self.store.objects();
         let snapshots = Snapshots {
-            folder: &folder,
+            folder: &summary.folder,
             store: &store,
         };
         snapshots.uncommitted().await
@@ -477,6 +506,26 @@ impl LiveSession {
         if let Some(process) = state.process.take() {
             process.close().await;
         }
+    }
+
+    fn readable(&self, summary: &Summary) -> Result<PathBuf> {
+        match (&summary.cleared, &summary.session.project) {
+            (Some(_), Some(project)) => self.shared.projects.folder(project),
+            _ => Ok(summary.folder.clone()),
+        }
+    }
+
+    async fn restore_folder(&self, state: &mut State) -> Result<()> {
+        let Some(head) = &state.summary.cleared else {
+            return Ok(());
+        };
+        let repository = self.readable(&state.summary)?;
+        git::restore_worktree(&repository, &state.summary.folder, head)
+            .await
+            .context("failed to bring the worktree back")?;
+        state.summary.cleared = None;
+        self.publish(state).await;
+        Ok(())
     }
 
     async fn attach(&self, draft: &Draft) -> Result<Vec<AttachedFile>> {

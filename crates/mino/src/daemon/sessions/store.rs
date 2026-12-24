@@ -8,6 +8,7 @@ use tokio::io::AsyncWriteExt;
 use mino_proto::{Latest, PullRequestState, Session, SessionStatus};
 
 use crate::daemon::agent::Resume;
+use crate::daemon::git::Head;
 use crate::daemon::sessions::conversation::{Conversation, Record};
 use crate::daemon::stored;
 
@@ -20,6 +21,8 @@ pub struct Summary {
     pub session: Session,
     pub folder: PathBuf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleared: Option<Head>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_branch: Option<String>,
     #[serde(default)]
     pub is_renamed: bool,
@@ -30,6 +33,13 @@ pub struct Summary {
 }
 
 impl Summary {
+    pub fn is_clearable(&self) -> bool {
+        self.session.is_archived
+            && self.session.worktree_branch.is_some()
+            && self.cleared.is_none()
+            && self.folder.exists()
+    }
+
     pub fn settle_archive_suggestion(&mut self) {
         let is_unmerged = self.session.pull_request.as_ref().is_some_and(|known| {
             matches!(

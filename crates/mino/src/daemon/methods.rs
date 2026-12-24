@@ -139,8 +139,11 @@ async fn call_session_state(
             let session = sessions.get(&params.id).await.map_err(failure)?;
             if params.archived {
                 session.archive().await;
+                if daemon.terminals.list(&params.id).is_empty() {
+                    sessions.clear_folder(&params.id).await;
+                }
             } else {
-                session.unarchive().await;
+                session.unarchive().await.map_err(failure)?;
             }
             reply::<SessionsArchive>(Ok(()))
         }
@@ -153,7 +156,7 @@ async fn call_session_state(
             let params = params_of::<SessionsPin>(params)?;
             let session = sessions.get(&params.id).await.map_err(failure)?;
             if params.pinned {
-                session.pin().await;
+                session.pin().await.map_err(failure)?;
             } else {
                 session.unpin().await;
             }
@@ -184,7 +187,7 @@ async fn call_terminal(daemon: &Daemon, method: &str, params: Value) -> Result<V
         TerminalsOpen::NAME => {
             let params = params_of::<TerminalsOpen>(params)?;
             let session = daemon.sessions.get(&params.session).await;
-            let folder = session.map_err(failure)?.folder().await;
+            let folder = session.map_err(failure)?.folder().await.map_err(failure)?;
             let opened = terminals.open(&params.session, &folder, params.size);
             reply::<TerminalsOpen>(opened.await)
         }
@@ -284,7 +287,7 @@ fn project_folder(daemon: &Daemon, project: Option<&str>) -> Result<PathBuf> {
 async fn files_folder(daemon: &Daemon, root: &FilesRoot) -> Result<PathBuf> {
     match root {
         FilesRoot::Project { id } => daemon.projects.folder(id),
-        FilesRoot::Session { id } => Ok(daemon.sessions.get(id).await?.folder().await),
+        FilesRoot::Session { id } => daemon.sessions.get(id).await?.readable_folder().await,
     }
 }
 
