@@ -8,6 +8,7 @@ export type TranscriptItem = { id: string; turnId: number; gap: number } & (
   | { kind: "waiting"; text: string }
   | { kind: "failed"; message: string }
   | { kind: "stopped" }
+  | { kind: "archive" }
 );
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -49,11 +50,16 @@ function draftTurn(turn: TurnOutline, liveSinceMs: number | null): Draft[] {
 
 export function buildTranscriptItems(
   turns: TurnOutline[],
-  { isWorking, workingSinceMs }: { isWorking: boolean; workingSinceMs?: number | null },
+  {
+    isWorking,
+    workingSinceMs,
+    offersArchive = false,
+  }: { isWorking: boolean; workingSinceMs?: number | null; offersArchive?: boolean },
 ): TranscriptItem[] {
   return turns.flatMap((turn, index) => {
-    const isLive = isWorking && index === turns.length - 1;
-    const drafts = draftTurn(turn, isLive ? (workingSinceMs ?? turn.startedAtMs) : null);
+    const isLast = index === turns.length - 1;
+    const drafts = draftTurn(turn, isWorking && isLast ? (workingSinceMs ?? turn.startedAtMs) : null);
+    if (offersArchive && isLast) drafts.push({ id: "archive", kind: "archive" });
     return drafts.map((draft, position) => ({
       ...draft,
       id: `${turn.id}:${draft.id}`,

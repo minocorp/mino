@@ -9,6 +9,7 @@ export {
   togglePinned,
 } from "./api/sessions";
 export { canOpenInEditor, findFiles, openFileReference, openInEditor, viewFile } from "./api/files";
+export { isArchiveSuggested } from "./lib/archiveSuggestion";
 export { focusedTitleField } from "./lib/titleField";
 export { canViewFiles, getActiveItem, useActiveItem, useCanViewFiles } from "./model/activeItem";
 export { loadFileList, setFilterWanted, useFileList, useFiles } from "./model/files";

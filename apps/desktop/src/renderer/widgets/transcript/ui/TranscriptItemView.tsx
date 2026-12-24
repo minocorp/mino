@@ -1,8 +1,9 @@
-import { CircleAlert } from "lucide-react";
+import { Archive, CircleAlert } from "lucide-react";
 import type { AnsweredQuestion, OutlineRow, TurnOutline } from "@mino/client";
 import type { Draft } from "@mino/proto";
 
-import { RichText } from "@/entities/session";
+import { Button } from "@mino/ui/components/button";
+import { RichText, toggleArchived } from "@/entities/session";
 import { askToUndoEverything, undoTurn } from "@/features/undo-turn";
 import { useTranscript } from "../model/TranscriptContext";
 import { countChangedFiles, type TranscriptItem } from "../model/items";
@@ -28,6 +29,8 @@ export function TranscriptItemView({ item, turns }: { item: TranscriptItem; turn
       return <Failure message={item.message} />;
     case "stopped":
       return <div className="text-muted-foreground">Stopped</div>;
+    case "archive":
+      return <ArchiveOffer />;
   }
 }
 
@@ -100,6 +103,16 @@ function Answers({ answered }: { answered: AnsweredQuestion[] }) {
         </div>
       ))}
     </div>
+  );
+}
+
+function ArchiveOffer() {
+  const { host, session } = useTranscript();
+  return (
+    <Button variant="outline" size="sm" onClick={() => void toggleArchived({ host, session })}>
+      <Archive />
+      Archive
+    </Button>
   );
 }
 

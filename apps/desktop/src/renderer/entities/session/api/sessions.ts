@@ -9,6 +9,8 @@ import { returnToChat, showSidebar } from "@/shared/model/windowView";
 
 export const keyOf = (item: InboxItem) => sessionKey(item.host, item.session.id);
 
+type SessionOnHost = Pick<InboxItem, "host" | "session">;
+
 export function openSession(item: InboxItem): void {
   minoStore.getState().navigate({ kind: "session", host: item.host, sessionId: item.session.id });
   returnToChat();
@@ -27,7 +29,7 @@ export function togglePinned({ host, session }: InboxItem): void {
   void rpc(host, "sessions/pin", { id: session.id, pinned: !session.is_pinned }).catch(showError);
 }
 
-export async function toggleArchived({ host, session }: InboxItem): Promise<void> {
+export async function toggleArchived({ host, session }: SessionOnHost): Promise<void> {
   const archived = !session.is_archived;
   const undo = () =>
     session.is_pinned

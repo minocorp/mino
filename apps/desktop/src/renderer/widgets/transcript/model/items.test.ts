@@ -39,6 +39,14 @@ test("shows live progress only on the last turn", () => {
   expect(items[1]).toMatchObject({ kind: "live", sinceMs: 200 });
 });
 
+test("offers to archive only after the last turn", () => {
+  const items = buildTranscriptItems([turn(1, { changes: [change("a")] }), turn(2, { changes: [change("b")] })], {
+    isWorking: false,
+    offersArchive: true,
+  });
+  expect(items.map((item) => item.id)).toEqual(["1:changes", "2:changes", "2:archive"]);
+});
+
 test("leaves the widest gap after each turn", () => {
   const rows: TurnOutline["rows"] = [
     { kind: "message", message: { id: 1, draft: { text: "hi" } }, opensTurn: true },

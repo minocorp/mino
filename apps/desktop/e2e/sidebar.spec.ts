@@ -14,6 +14,8 @@ test.afterEach(() => launched.close());
 
 const row = (id: string) => page.getByTestId(`session-row-${id}`);
 const group = (label: string) => page.getByTestId("sidebar").locator("section").filter({ hasText: label });
+const archiveButton = (id: string) =>
+  page.locator("[data-session-key]", { has: row(id) }).getByRole("button", { name: "Archive", exact: true });
 const nameField = () => page.getByTestId("sidebar").getByLabel("Session name");
 const composer = () => page.getByTestId("composer-editor");
 
@@ -158,7 +160,7 @@ test("empty sidebar space has no menu", async () => {
 test("row actions are reachable from the keyboard", async () => {
   await row("s-running").focus();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Archive", exact: true })).toBeFocused();
+  await expect(archiveButton("s-running")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Session actions")).toBeFocused();
   await page.keyboard.press("Enter");
@@ -175,6 +177,7 @@ test("toasts leave the composer and the side panel clickable", async () => {
   await page.getByTestId("btn-send").click({ timeout: 2000 });
 });
 
+const offer = () => page.getByTestId("conversation-scroll").getByRole("button", { name: "Archive" });
 const heading = (title: string) => page.getByTestId("top-bar").getByText(title);
 
 test("holding the command key numbers the rows and keeps the numbers while switching", async () => {
@@ -236,23 +239,21 @@ test("rows show the pull request instead of the project when grouped by status",
 
 test("hovering a row archives it in one click, and undo brings it back", async () => {
   await row("s-idle").hover();
-  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await archiveButton("s-idle").click();
   await expect(row("s-idle")).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(row("s-idle")).toBeVisible();
 });
 
 test("every session on a connected computer archives from its row, and offline ones do not", async () => {
-  const quickArchive = (id: string) =>
-    page.locator("[data-session-key]", { has: row(id) }).getByRole("button", { name: "Archive", exact: true });
   await row("s-offline").hover();
   await expect(
     page.locator("[data-session-key]", { has: row("s-offline") }).getByLabel("Session actions"),
   ).toBeVisible();
-  await expect(quickArchive("s-offline")).toHaveCount(0);
+  await expect(archiveButton("s-offline")).toHaveCount(0);
   for (const id of ["s-running", "s-question"]) {
     await row(id).hover();
-    await quickArchive(id).click();
+    await archiveButton(id).click();
     await expect(row(id)).toHaveCount(0);
   }
 });
@@ -287,4 +288,21 @@ test("the session menu does not start other sessions", async () => {
   await row("s-idle").click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /New Session/ })).toHaveCount(0);
+});
+
+test("a suggested session shows its archive button without hovering, and a new message withdraws it", async () => {
+  await expect(archiveButton("s-done")).toBeInViewport();
+  await expect(archiveButton("s-idle")).toHaveCount(0);
+  await row("s-done").click();
+  await expect(offer()).toBeVisible();
+  await composer().fill("One more thing");
+  await page.getByTestId("btn-send").click();
+  await expect(offer()).toHaveCount(0);
+});
+
+test("the offer under the last reply archives the session", async () => {
+  await row("s-done").click();
+  await offer().click();
+  await expect(row("s-done")).toHaveCount(0);
+  await expect(offer()).toHaveCount(0);
 });

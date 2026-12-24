@@ -14,7 +14,7 @@ export function SessionScreen({ item }: { item: InboxItem }) {
 
   return (
     <>
-      <Transcript key={`transcript-${key}`} host={item.host} session={item.session} />
+      <Transcript key={`transcript-${key}`} item={item} />
       <div className="relative mx-auto w-full max-w-198 shrink-0 px-6 pb-4">
         {item.isOffline ? (
           <OfflineNotice host={host} detail="You can still read previous messages." />
