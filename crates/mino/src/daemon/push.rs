@@ -14,7 +14,7 @@ use mino_proto::{Phone, PushEnvironment};
 
 use crate::daemon::tailscale::BoxFuture;
 
-const SERVER: &str = "https://mino-push.minocorp.io";
+const SERVER: &str = "https://mino-push.mino-37c.workers.dev";
 const TIMEOUT: Duration = Duration::from_secs(20);
 
 pub trait Courier: Send + Sync + fmt::Debug {
