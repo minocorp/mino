@@ -16,6 +16,7 @@ import { Sidebar } from "@/widgets/sidebar";
 import { TopBar } from "@/widgets/top-bar";
 import { SubagentPane } from "@/widgets/transcript";
 import { useBridge, useFreshPullRequests, useSessionStream, useReportedView } from "../model/useBridge";
+import { useFocusRing } from "../model/useFocusRing";
 import { useShortcuts } from "../model/useShortcuts";
 import { FloatingSidebar } from "./FloatingSidebar";
 import { Overlays } from "./Overlays";
@@ -49,6 +50,7 @@ export function MainWindow() {
   useReportedView(isReady);
   useFreshPullRequests(isReady);
   useShortcuts();
+  useFocusRing();
   useAppliedTheme(isReady);
   useNotificationPreferences(isReady);
 

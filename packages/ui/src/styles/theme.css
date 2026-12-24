@@ -1,5 +1,7 @@
 @custom-variant dark (&:where([data-theme^="dark"], [data-theme^="dark"] *));
 
+@custom-variant focus-visible (&:focus-visible:where([data-theme$="-hc"] *, :root:not([data-focus-ring="off"]) :not(input, textarea, [contenteditable="true"])));
+
 :root {
   --radius: 0.625rem;
 }
