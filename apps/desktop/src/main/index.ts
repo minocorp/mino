@@ -27,8 +27,10 @@ import { openTailscale } from "./tailscale";
 import { Updates } from "./updates";
 import { loadWindow, saveWindow } from "./window-bounds";
 import { WINDOW_BACKGROUND } from "./window-colors";
+import { nextZoom, windowButtonPosition, type ZoomStep } from "./zoom";
 
 const CRASH_LOOP_MS = 10_000;
+const DEFAULT_SIZE = { width: 1280, height: 840 };
 
 let hostManager: HostManager;
 const previewManager = new PreviewManager();
@@ -71,6 +73,22 @@ function reloadAfterCrash(win: BrowserWindow): void {
   });
 }
 
+function defaultSize(): { width: number; height: number } {
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize;
+  return { width: Math.min(DEFAULT_SIZE.width, width), height: Math.min(DEFAULT_SIZE.height, height) };
+}
+
+function alignWindowButtons(win: BrowserWindow): void {
+  if (process.platform === "darwin") win.setWindowButtonPosition(windowButtonPosition(win.webContents.getZoomFactor()));
+}
+
+function zoom(step: ZoomStep): void {
+  const [win] = windows;
+  if (!win) return;
+  win.webContents.setZoomFactor(nextZoom(win.webContents.getZoomFactor(), step));
+  for (const each of windows) alignWindowButtons(each);
+}
+
 function createMainWindow(): BrowserWindow {
   const isMac = process.platform === "darwin";
   const saved =
@@ -81,13 +99,12 @@ function createMainWindow(): BrowserWindow {
         )
       : null;
   const win = new BrowserWindow({
-    ...(saved?.bounds ?? { width: 1120, height: 740 }),
+    ...(saved?.bounds ?? defaultSize()),
     minWidth: 760,
     minHeight: 520,
     show: false,
     backgroundColor: WINDOW_BACKGROUND.dark,
     titleBarStyle: isMac ? "hiddenInset" : "default",
-    ...(isMac ? { trafficLightPosition: { x: 14, y: 14 } } : {}),
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.cjs"),
       sandbox: true,
@@ -104,6 +121,7 @@ function createMainWindow(): BrowserWindow {
   if (saved?.isMaximized) win.maximize();
 
   win.once("ready-to-show", () => {
+    alignWindowButtons(win);
     win.show();
   });
 
@@ -303,7 +321,7 @@ async function start(): Promise<void> {
   installAppMenu(createMainWindow, (win, command) => {
     const target = win ?? BrowserWindow.getFocusedWindow() ?? [...windows][0];
     target?.webContents.send("mino:command", command);
-  });
+  }, zoom);
 
   hostManager.onHosts((hosts) => {
     broadcast("mino:hosts", hosts);

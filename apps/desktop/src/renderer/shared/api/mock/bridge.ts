@@ -98,6 +98,7 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
 
   return {
     platform: "darwin",
+    zoomFactor: () => 1,
     seedStress,
     snapshotHosts: async () => hosts.map((h) => ({ ...h })),
     onHosts: (listener) => {

@@ -1,22 +1,7 @@
 import { type RefObject, useEffect } from "react";
 
 import { bridgeSync } from "@/shared/api/bridge";
-
-const MOBILE_WIDTH = 390;
-const MIN_SIZE = 100;
-
-export type Viewport = "desktop" | "mobile";
-
-function measure(container: HTMLElement, viewport: Viewport) {
-  const { left, top, width: available, height } = container.getBoundingClientRect();
-  const width = viewport === "mobile" ? Math.min(MOBILE_WIDTH, available) : available;
-  return {
-    x: Math.round(left + (available - width) / 2),
-    y: Math.round(top),
-    width: Math.max(MIN_SIZE, Math.round(width)),
-    height: Math.max(MIN_SIZE, Math.round(height)),
-  };
-}
+import { nativeBounds, type Viewport } from "../lib/nativeBounds";
 
 export function usePreviewBounds(
   containerRef: RefObject<HTMLElement | null>,
@@ -26,7 +11,10 @@ export function usePreviewBounds(
     const container = containerRef.current;
     if (!container || !isVisible) return;
 
-    const sync = () => void bridgeSync().preview.open(tabId, url, measure(container, viewport));
+    const sync = () => {
+      const { preview, zoomFactor } = bridgeSync();
+      void preview.open(tabId, url, nativeBounds(container.getBoundingClientRect(), { zoom: zoomFactor(), viewport }));
+    };
     sync();
     const observer = new ResizeObserver(sync);
     observer.observe(container);

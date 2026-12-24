@@ -36,7 +36,7 @@ export function CommandPalette({ isOpen }: { isOpen: boolean }) {
       <DialogContent
         data-testid="command-palette"
         showCloseButton={false}
-        className="top-22 translate-y-0 overflow-hidden p-0 sm:max-w-130"
+        className="top-[min(--spacing(22),10dvh)] translate-y-0 overflow-hidden p-0 sm:max-w-130"
       >
         <DialogTitle className="sr-only">Search</DialogTitle>
         <Palette />
@@ -59,7 +59,7 @@ function Palette() {
         value={query}
         onValueChange={setQuery}
       />
-      <CommandList className="max-h-100">
+      <CommandList className="max-h-[min(--spacing(100),calc(85dvh---spacing(14)))]">
         <CommandEmpty>No results for “{query.trim()}”</CommandEmpty>
         {GROUPS.map(({ kind, heading }) => {
           const shown = rows.filter((row) => row.kind === kind);

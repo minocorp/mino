@@ -12,14 +12,12 @@ import { SHORTCUTS } from "@/shared/config/shortcuts";
 import type { CodeSpan } from "@/shared/lib/render/types";
 import { runCommand } from "@/shared/model/commands";
 import { minoStore, useMino } from "@/shared/model/store";
-import { CodeLine } from "@/shared/ui/CodeLine";
+import { CODE_LINE_HEIGHT, CodeLine } from "@/shared/ui/CodeLine";
 import { CopyButton } from "@/shared/ui/CopyButton";
 import { FilePath } from "@/shared/ui/FilePath";
 import { IconButton } from "@/shared/ui/IconButton";
 import { PanelNote } from "@/shared/ui/PanelNote";
 import { useFileView } from "../model/useFileView";
-
-const LINE_HEIGHT = 20;
 
 export function FileViewer({
   item,
@@ -85,7 +83,7 @@ function Code({ item, spot, lines }: { item: InboxItem; spot: FileSpot; lines: C
   const virtualizer = useVirtualizer({
     count: lines.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => LINE_HEIGHT,
+    estimateSize: () => CODE_LINE_HEIGHT,
     overscan: 24,
   });
 

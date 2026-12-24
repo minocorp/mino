@@ -27,6 +27,9 @@ const GROUPS: Array<{ title: string; rows: Array<[label: string, keys: Iterable<
     rows: [
       ["Toggle Sidebar", SHORTCUTS["toggle-sidebar"]],
       ["Toggle Side Panel", SHORTCUTS["toggle-panel"]],
+      ["Zoom In", "⌘+"],
+      ["Zoom Out", "⌘−"],
+      ["Actual Size", "⌘0"],
       ["New Terminal", SHORTCUTS["new-terminal"]],
       ["Find File", SHORTCUTS["find-file"]],
       ["Back", SHORTCUTS["nav-back"]],

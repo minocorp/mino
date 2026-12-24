@@ -13,6 +13,8 @@ import { FilePath } from "@/shared/ui/FilePath";
 import { IconButton } from "@/shared/ui/IconButton";
 import { LineCounts } from "@/shared/ui/LineCounts";
 
+export const FILE_HEADER_HEIGHT = 40;
+
 export function DiffFileHeader({
   item,
   file,
@@ -40,7 +42,10 @@ export function DiffFileHeader({
     <ContextMenu>
       <ContextMenuTrigger
         render={
-          <div className="group/file sticky left-0 flex h-9 w-[100cqw] items-center border-b border-background bg-card">
+          <div
+            className="group/file sticky left-0 flex w-[100cqw] items-center border-b border-background bg-card"
+            style={{ height: FILE_HEADER_HEIGHT }}
+          >
             <button
               type="button"
               aria-expanded={isOpen}

@@ -5,6 +5,7 @@
 @import "./theme.css";
 @import "./fonts.css";
 @import "./base.css";
+@import "./components.css";
 @import "./scroll.css";
 
 @source "../components";

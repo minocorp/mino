@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { type LaunchedApp, launchMockApp } from "./support/app";
 
-const INITIAL_WIDTH = 420;
+const INITIAL_WIDTH = 460;
 
 let launched: LaunchedApp;
 let page: Page;

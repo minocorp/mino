@@ -19,8 +19,8 @@ export interface Place {
   project: string | null;
 }
 
-export const SIDEBAR_WIDTH = { min: 212, max: 340, initial: 240 };
-export const PANEL_WIDTH = { min: 280, max: 860, initial: 420 };
+export const SIDEBAR_WIDTH = { min: 232, max: 380, initial: 272 };
+export const PANEL_WIDTH = { min: 320, max: 960, initial: 460 };
 
 export interface ComposerDraft extends Draft {
   document?: Record<string, unknown>;

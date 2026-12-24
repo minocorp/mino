@@ -20,15 +20,28 @@ function memoryStorage(initial: Record<string, string> = {}): Storage {
 test("restores saved preferences and keeps defaults for missing ones", () => {
   const store = createMinoStore();
   const { sidebarWidth } = store.getState();
-  persistStore(store, memoryStorage({ "mino-desktop-prefs-v1": JSON.stringify({ theme: "light", density: null }) }));
+  persistStore(store, memoryStorage({ "mino-desktop-prefs-v2": JSON.stringify({ theme: "light", density: null }) }));
   expect(store.getState().theme).toBe("light");
   expect(store.getState().density).toBe("summary");
   expect(store.getState().sidebarWidth).toBe(sidebarWidth);
 });
 
+test("moves the former default widths to the new ones and keeps chosen widths", () => {
+  const restore = (widths: object) => {
+    const store = createMinoStore();
+    const former = JSON.stringify({ theme: "light", ...widths });
+    persistStore(store, memoryStorage({ "mino-desktop-prefs-v1": former }));
+    return store.getState();
+  };
+  const { sidebarWidth, panelWidth } = createMinoStore().getState();
+  expect(restore({ sidebarWidth: 240, panelWidth: 420 })).toMatchObject({ theme: "light", sidebarWidth, panelWidth });
+  expect(restore({ sidebarWidth: 300, panelWidth: 600 })).toMatchObject({ sidebarWidth: 300, panelWidth: 600 });
+  expect(restore({ sidebarWidth: 212, panelWidth: 280 })).toMatchObject({ sidebarWidth: 232, panelWidth: 320 });
+});
+
 test("ignores corrupt storage", () => {
   const store = createMinoStore();
-  persistStore(store, memoryStorage({ "mino-desktop-prefs-v1": "{" }));
+  persistStore(store, memoryStorage({ "mino-desktop-prefs-v2": "{" }));
   expect(store.getState().theme).toBe("system");
 });
 
@@ -37,7 +50,7 @@ test("saves preferences without session data", () => {
   const storage = memoryStorage();
   persistStore(store, storage);
   store.getState().setTheme("dark");
-  const saved = JSON.parse(storage.getItem("mino-desktop-prefs-v1") ?? "{}");
+  const saved = JSON.parse(storage.getItem("mino-desktop-prefs-v2") ?? "{}");
   expect(saved.theme).toBe("dark");
   expect(saved).not.toHaveProperty("hosts");
 });

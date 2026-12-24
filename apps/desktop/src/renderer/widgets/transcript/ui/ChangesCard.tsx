@@ -8,6 +8,7 @@ import { useCanViewFiles, viewFile } from "@/entities/session";
 import { copyText } from "@/shared/lib/clipboard";
 import { formatCount } from "@/shared/lib/format";
 import { minoStore, useMino } from "@/shared/model/store";
+import { useWindowLayout } from "@/shared/model/windowView";
 import { FilePath } from "@/shared/ui/FilePath";
 import { LineCounts } from "@/shared/ui/LineCounts";
 
@@ -16,7 +17,9 @@ const SHOWN_WHEN_FOLDED = 3;
 
 export function ChangesCard({ changes, turnId }: { changes: FileChange[]; turnId: number }) {
   const [isUnfolded, setIsUnfolded] = useState(false);
-  const isReviewing = useMino((s) => s.panelOpen && s.activePanelTabId === "review" && s.diffTurnFilter === turnId);
+  const { isPanelVisible } = useWindowLayout();
+  const isTurnOpen = useMino((s) => s.activePanelTabId === "review" && s.diffTurnFilter === turnId);
+  const isReviewing = isPanelVisible && isTurnOpen;
   const isFolded = changes.length > FOLD_ABOVE && !isUnfolded;
   const shown = isFolded ? changes.slice(0, SHOWN_WHEN_FOLDED) : changes;
   const added = changes.reduce((sum, change) => sum + change.added, 0);

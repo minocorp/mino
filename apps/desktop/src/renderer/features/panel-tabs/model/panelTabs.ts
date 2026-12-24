@@ -4,6 +4,7 @@ import type { PanelTab } from "@mino/state";
 import { bridgeSync, rpc } from "@/shared/api/bridge";
 import { showError } from "@/shared/lib/toast";
 import { minoStore } from "@/shared/model/store";
+import { showPane } from "@/shared/model/windowView";
 
 const MAX_TAB_LABEL = 24;
 const INITIAL_TERMINAL_SIZE = { cols: 80, rows: 24 };
@@ -41,6 +42,7 @@ export function openSubagent(subagentId: string, name: string): void {
     label: name.length > MAX_TAB_LABEL ? `${name.slice(0, MAX_TAB_LABEL).trimEnd()}…` : name,
     subagentId,
   });
+  showPane("panel");
 }
 
 export function closeTab(host: string, tab: PanelTab): void {
@@ -49,9 +51,4 @@ export function closeTab(host: string, tab: PanelTab): void {
     void rpc(host, "terminals/close", { id: tab.terminalId }).catch(showError);
   }
   minoStore.getState().closePanelTab(tab.id);
-}
-
-export function togglePanel(): void {
-  const { route, panelOpen, setPanelOpen } = minoStore.getState();
-  if (route.kind === "session") setPanelOpen(!panelOpen);
 }

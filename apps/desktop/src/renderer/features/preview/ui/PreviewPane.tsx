@@ -10,8 +10,9 @@ import { showToast } from "@/shared/lib/toast";
 import { useOverlay } from "@/shared/model/overlay";
 import { minoStore } from "@/shared/model/store";
 import { IconButton } from "@/shared/ui/IconButton";
+import type { Viewport } from "../lib/nativeBounds";
 import { toPreviewUrl } from "../lib/previewUrl";
-import { usePreviewBounds, type Viewport } from "../model/usePreviewBounds";
+import { usePreviewBounds } from "../model/usePreviewBounds";
 
 function pngFile(base64: string): File {
   const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));

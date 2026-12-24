@@ -3,11 +3,11 @@ import { expect, test } from "@playwright/test";
 import { launchMockApp } from "./support/app";
 
 test.describe("mino Desktop E2E (Chrome, IME, Review, Preview Leak, Memory Stress)", () => {
-  test("renders 40px chrome, navigates sessions, switches modes, and tears down Preview WebContents cleanly", async () => {
+  test("renders 45px chrome, navigates sessions, switches modes, and tears down Preview WebContents cleanly", async () => {
     const { page, close } = await launchMockApp();
     try {
       const topBarBox = await page.locator('[data-testid="top-bar"]').boundingBox();
-      expect(topBarBox?.height).toBe(40);
+      expect(topBarBox?.height).toBe(45);
 
       // Select running session and verify zero overlapping virtual rows after async Shiki/KaTeX render
       await page.locator('[data-testid="session-row-s-running"]').click();

@@ -1,0 +1,7 @@
+[data-slot="dialog-content"] {
+  max-height: calc(100dvh - 32px);
+}
+
+:is([data-slot="button"], [data-slot="toggle-group-item"])[class*="text-[0.8rem]"] {
+  font-size: var(--text-xs);
+}

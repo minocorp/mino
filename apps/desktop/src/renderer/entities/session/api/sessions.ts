@@ -5,11 +5,13 @@ import { sessionKey } from "@mino/state";
 import { rpc } from "@/shared/api/bridge";
 import { showError, showToast } from "@/shared/lib/toast";
 import { minoStore } from "@/shared/model/store";
+import { returnToChat, showSidebar } from "@/shared/model/windowView";
 
 export const keyOf = (item: InboxItem) => sessionKey(item.host, item.session.id);
 
 export function openSession(item: InboxItem): void {
   minoStore.getState().navigate({ kind: "session", host: item.host, sessionId: item.session.id });
+  returnToChat();
   if (item.session.is_unread && !item.isOffline) markRead(item);
 }
 
@@ -44,7 +46,7 @@ export async function toggleArchived({ host, session }: InboxItem): Promise<void
 
 export function startRenaming(item: InboxItem): void {
   if (item.isOffline) return;
-  minoStore.getState().setSidebarShown(true);
+  showSidebar();
   minoStore.getState().setRenamingKey(keyOf(item));
 }
 

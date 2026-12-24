@@ -1,6 +1,6 @@
 import { findFiles, focusedTitleField, getActiveItem, openSession, startRenaming } from "@/entities/session";
 import { requestProject } from "@/features/add-project";
-import { openTerminal, togglePanel } from "@/features/panel-tabs";
+import { openTerminal } from "@/features/panel-tabs";
 import { stopSession } from "@/features/stop-session";
 import { bridgeSync } from "@/shared/api/bridge";
 import { sessionCommands } from "@/shared/config/shortcuts";
@@ -8,15 +8,15 @@ import { showError } from "@/shared/lib/toast";
 import type { Command } from "@/shared/model/commands";
 import { closeOverlay, openOverlay, toggleSearch, useOverlay } from "@/shared/model/overlay";
 import { minoStore } from "@/shared/model/store";
+import { togglePanel, toggleSidebar } from "@/shared/model/windowView";
 import { getNextNeededItem, getNumberedItem } from "@/widgets/sidebar";
 
 export const COMMANDS: Record<Command, () => void> = {
   "new-session": () => minoStore.getState().navigate({ kind: "newSession" }),
   "open-search": toggleSearch,
   "toggle-sidebar": () => {
-    const { sidebarShown, setSidebarShown } = minoStore.getState();
     focusedTitleField()?.blur();
-    setSidebarShown(!sidebarShown);
+    toggleSidebar();
   },
   "nav-back": () => minoStore.getState().goBack(),
   "nav-forward": () => minoStore.getState().goForward(),

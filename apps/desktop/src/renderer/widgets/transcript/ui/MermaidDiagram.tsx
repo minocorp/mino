@@ -17,7 +17,7 @@ const MERMAID_TOKENS = {
 
 function mermaidTheme() {
   const colors = Object.entries(MERMAID_TOKENS).map(([variable, token]) => [variable, tokenHex(token)]);
-  return { ...Object.fromEntries(colors), fontFamily: "Pretendard, system-ui, sans-serif", fontSize: "13px" };
+  return { ...Object.fromEntries(colors), fontFamily: "Pretendard, system-ui, sans-serif", fontSize: "14px" };
 }
 
 async function drawMermaid(id: string, code: string): Promise<string> {
@@ -56,7 +56,7 @@ export function MermaidDiagram({ code }: { code: string }) {
     );
   }
   if (drawing.kind === "failed") {
-    return <pre className="surface overflow-x-auto p-3! font-mono text-xs/5">{code}</pre>;
+    return <pre className="surface overflow-x-auto p-3! font-mono text-xs/[20px]">{code}</pre>;
   }
   return <div className="surface p-3 text-xs text-muted-foreground">Drawing diagram…</div>;
 }

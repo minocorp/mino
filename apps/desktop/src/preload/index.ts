@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, webUtils } from "electron";
+import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 import type { KnownHost } from "@mino/client";
 import type { MethodMap, MethodName } from "@mino/proto";
 
@@ -58,6 +58,7 @@ async function openStream<Event>(
 
 const minoApi = {
   platform: process.platform,
+  zoomFactor: (): number => webFrame.getZoomFactor(),
 
   snapshotHosts: (): Promise<KnownHost[]> => ipcRenderer.invoke("mino:hosts:snapshot"),
   onHosts: (listener: (hosts: KnownHost[]) => void): (() => void) => {

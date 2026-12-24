@@ -35,15 +35,15 @@ export function SettingsModal({ openTab }: { openTab: SettingsTab | null }) {
         ref={popupRef}
         initialFocus={popupRef}
         data-testid="settings-modal"
-        className="flex h-125 gap-0 overflow-hidden p-0 sm:max-w-170"
+        className="flex h-125 gap-0 overflow-hidden p-0 max-sm:flex-col sm:max-w-170"
       >
-        <nav className="flex w-43 shrink-0 flex-col gap-px bg-sidebar p-2">
-          <h2 className="p-2 text-xs font-medium text-muted-foreground">Settings</h2>
+        <nav className="flex w-43 shrink-0 flex-col gap-px bg-sidebar p-2 max-sm:w-full max-sm:flex-row max-sm:pr-12 max-sm:*:w-auto max-sm:[&_svg]:hidden">
+          <h2 className="p-2 text-xs font-medium text-muted-foreground max-sm:sr-only">Settings</h2>
           {TABS.map((tab) => (
             <SectionButton key={tab} tab={tab} isCurrent={tab === shownTab.current} />
           ))}
         </nav>
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <DialogHeader className="px-4 pt-4 pb-3">
             <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
           </DialogHeader>

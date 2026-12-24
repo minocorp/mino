@@ -4,7 +4,7 @@ import type { Session } from "@mino/proto";
 
 const rpc = mock(async () => null as never);
 globalThis.window ??= { localStorage: { getItem: () => null, setItem: () => {} }, addEventListener: () => {} } as never;
-window.mino = { rpc } as never;
+window.mino = { rpc, zoomFactor: () => 1 } as never;
 const { renameSession } = await import("./sessions");
 const { minoStore } = await import("@/shared/model/store");
 
