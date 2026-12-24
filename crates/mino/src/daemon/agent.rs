@@ -237,7 +237,7 @@ fn signed_lines(content: &str, sign: char) -> String {
 }
 
 fn command_detail(command: &str, output: &str) -> String {
-    let output = output.trim_end();
+    let output = output.trim_end().replace("\r\n", "\n");
     let mut start = output.len().saturating_sub(OUTPUT_MAX_BYTES);
     while !output.is_char_boundary(start) {
         start += 1;
@@ -281,6 +281,11 @@ mod tests {
     fn undoing_every_turn_starts_over() {
         assert_eq!(rewound(Agent::Claude, None, Some("removed")), None);
         assert_eq!(rewound(Agent::Codex, None, Some("removed")), None);
+    }
+
+    #[test]
+    fn terminal_line_endings_become_plain_ones() {
+        assert_eq!(command_detail("make", "one\r\ntwo\r\n"), "$ make\none\ntwo");
     }
 
     #[test]
