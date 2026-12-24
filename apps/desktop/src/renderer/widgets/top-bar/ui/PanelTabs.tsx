@@ -6,6 +6,7 @@ import {
   Globe,
   type LucideIcon,
   Maximize2,
+  MessageSquare,
   Minimize2,
   PanelRight,
   Plus,
@@ -29,6 +30,7 @@ import { SHORTCUTS } from "@/shared/config/shortcuts";
 import { runCommand } from "@/shared/model/commands";
 import { setMenuOverPanel } from "@/shared/model/overlay";
 import { minoStore, useMino } from "@/shared/model/store";
+import { type Pane, showPane } from "@/shared/model/windowView";
 import { IconButton } from "@/shared/ui/IconButton";
 
 const TAB_ICONS: Record<PanelTab["kind"], LucideIcon> = {
@@ -39,7 +41,9 @@ const TAB_ICONS: Record<PanelTab["kind"], LucideIcon> = {
   subagent: Bot,
 };
 
-export function PanelTabs({ item, width }: { item: InboxItem; width: number | null }) {
+const TOGGLE_LABELS: Record<Pane, string> = { chat: "Show Panel", panel: "Back to Chat" };
+
+export function PanelTabs({ item, width, pane }: { item: InboxItem; width: number | null; pane: Pane | null }) {
   const tabs = useMino((s) => s.panelTabs);
   const activeTabId = useMino((s) => s.activePanelTabId);
   const commentCount = useMino((s) => s.reviewComments[keyOf(item)]?.length ?? 0);
@@ -51,11 +55,12 @@ export function PanelTabs({ item, width }: { item: InboxItem; width: number | nu
       style={{ width: width ?? undefined }}
     >
       <div className="app-no-drag no-scrollbar flex min-w-0 items-center gap-0.5 overflow-x-auto">
+        {pane && <ChatTab title={item.session.title} isActive={pane === "chat"} />}
         {tabs.map((tab) => (
           <PanelTabButton
             key={tab.id}
             tab={tab}
-            isActive={tab.id === activeTabId}
+            isActive={pane !== "chat" && tab.id === activeTabId}
             commentCount={tab.kind === "review" ? commentCount : 0}
             onClose={() => closeTab(item.host, tab)}
           />
@@ -63,15 +68,17 @@ export function PanelTabs({ item, width }: { item: InboxItem; width: number | nu
       </div>
       <AddTabMenu item={item} hasReviewTab={tabs.some((tab) => tab.kind === "review")} />
       <div className="app-no-drag ml-auto flex shrink-0 items-center gap-0.5">
+        {!pane && (
+          <IconButton
+            label={isMaximized ? "Restore Panel" : "Maximize Panel"}
+            data-testid="btn-maximize-panel"
+            onClick={() => minoStore.getState().setPanelMaximized(!isMaximized)}
+          >
+            {isMaximized ? <Minimize2 /> : <Maximize2 />}
+          </IconButton>
+        )}
         <IconButton
-          label={isMaximized ? "Restore Panel" : "Maximize Panel"}
-          data-testid="btn-maximize-panel"
-          onClick={() => minoStore.getState().setPanelMaximized(!isMaximized)}
-        >
-          {isMaximized ? <Minimize2 /> : <Maximize2 />}
-        </IconButton>
-        <IconButton
-          label="Hide Panel"
+          label={pane ? TOGGLE_LABELS[pane] : "Hide Panel"}
           keys={SHORTCUTS["toggle-panel"]}
           data-testid="btn-close-panel"
           onClick={() => runCommand("toggle-panel")}
@@ -80,6 +87,23 @@ export function PanelTabs({ item, width }: { item: InboxItem; width: number | nu
         </IconButton>
       </div>
     </div>
+  );
+}
+
+function ChatTab({ title, isActive }: { title: string; isActive: boolean }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      data-testid="tab-chat"
+      data-selected={isActive}
+      aria-current={isActive}
+      onClick={() => showPane("chat")}
+      className="row h-7 shrink-0 gap-1.5 pr-3 pl-2 font-medium text-muted-foreground hover:text-foreground data-[selected=true]:text-foreground"
+    >
+      <MessageSquare className="size-3.5" />
+      Chat
+    </button>
   );
 }
 
@@ -149,7 +173,10 @@ function PanelTabButton({
             <button
               type="button"
               aria-current={isActive}
-              onClick={() => minoStore.getState().setActivePanelTab(tab.id)}
+              onClick={() => {
+                minoStore.getState().setActivePanelTab(tab.id);
+                showPane("panel");
+              }}
               className="flex h-full cursor-pointer items-center gap-1.5 rounded-md pr-3 pl-2 font-medium has-[>span]:pr-1.5"
             >
               <Icon className="size-3.5 group-hover/tab:invisible group-has-[[data-close]:focus-visible]/tab:invisible" />

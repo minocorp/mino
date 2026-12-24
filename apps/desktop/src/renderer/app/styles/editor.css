@@ -1,7 +1,7 @@
 .tiptap {
   outline: none;
   min-height: var(--editor-min-height, 22px);
-  max-height: 224px;
+  max-height: min(240px, 40dvh);
   overflow-y: auto;
   user-select: text;
   font-size: var(--text-base);

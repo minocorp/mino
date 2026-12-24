@@ -9,6 +9,7 @@ import { bridgeSync } from "@/shared/api/bridge";
 import { SHORTCUTS } from "@/shared/config/shortcuts";
 import { runCommand } from "@/shared/model/commands";
 import { useMino } from "@/shared/model/store";
+import { useWindowLayout } from "@/shared/model/windowView";
 import { IconButton } from "@/shared/ui/IconButton";
 import { PanelTabs } from "./PanelTabs";
 
@@ -17,15 +18,15 @@ const EDGE_PADDING = 12;
 
 export function TopBar({
   item,
-  panelWidth,
   isFullscreen,
 }: {
   item: InboxItem | null;
-  panelWidth: number;
   isFullscreen: boolean;
 }) {
+  const { isSinglePane, pane, panelWidth } = useWindowLayout();
   const isPanelOpen = useMino((s) => s.panelOpen);
   const isMaximized = useMino((s) => s.panelMaximized) && isPanelOpen;
+  const hasTitle = !isMaximized && !isSinglePane;
 
   return (
     <header data-testid="top-bar" className="app-drag flex h-10 shrink-0 items-center bg-sidebar">
@@ -33,8 +34,10 @@ export function TopBar({
       <div className="flex h-full min-w-0 flex-1 items-center pr-2">
         {item ? (
           <>
-            {!isMaximized && <SessionTitleBar key={keyOf(item)} item={item} isPanelOpen={isPanelOpen} />}
-            {isPanelOpen && <PanelTabs item={item} width={isMaximized ? null : panelWidth} />}
+            {hasTitle && <SessionTitleBar key={keyOf(item)} item={item} isPanelOpen={isPanelOpen} />}
+            {isPanelOpen && (
+              <PanelTabs item={item} width={hasTitle ? panelWidth : null} pane={isSinglePane ? pane : null} />
+            )}
           </>
         ) : (
           <span className="truncate px-3 text-muted-foreground">New Session</span>
@@ -45,8 +48,7 @@ export function TopBar({
 }
 
 function WindowControls({ isFullscreen }: { isFullscreen: boolean }) {
-  const isSidebarShown = useMino((s) => s.sidebarShown);
-  const sidebarWidth = useMino((s) => s.sidebarWidth);
+  const { dockedSidebarWidth, isSidebarVisible, zoom } = useWindowLayout();
   const canGoBack = useMino((s) => s.historyIndex > 0);
   const canGoForward = useMino((s) => s.historyIndex < s.history.length - 1);
   const hasTrafficLights = bridgeSync().platform === "darwin" && !isFullscreen;
@@ -55,13 +57,13 @@ function WindowControls({ isFullscreen }: { isFullscreen: boolean }) {
     <div
       className="flex h-full shrink-0 items-center pr-2"
       style={{
-        width: isSidebarShown ? sidebarWidth : undefined,
-        paddingLeft: hasTrafficLights ? TRAFFIC_LIGHTS_WIDTH : EDGE_PADDING,
+        width: dockedSidebarWidth ?? undefined,
+        paddingLeft: hasTrafficLights ? TRAFFIC_LIGHTS_WIDTH / zoom : EDGE_PADDING,
       }}
     >
       <div className="app-no-drag flex items-center gap-0.5">
         <IconButton
-          label={isSidebarShown ? "Hide Sidebar" : "Show Sidebar"}
+          label={isSidebarVisible ? "Hide Sidebar" : "Show Sidebar"}
           keys={SHORTCUTS["toggle-sidebar"]}
           onClick={() => runCommand("toggle-sidebar")}
         >
@@ -69,6 +71,7 @@ function WindowControls({ isFullscreen }: { isFullscreen: boolean }) {
         </IconButton>
         <IconButton
           label="Back"
+          className="max-[35rem]:hidden"
           keys={SHORTCUTS["nav-back"]}
           disabled={!canGoBack}
           onClick={() => runCommand("nav-back")}
@@ -77,6 +80,7 @@ function WindowControls({ isFullscreen }: { isFullscreen: boolean }) {
         </IconButton>
         <IconButton
           label="Forward"
+          className="max-[35rem]:hidden"
           keys={SHORTCUTS["nav-forward"]}
           disabled={!canGoForward}
           onClick={() => runCommand("nav-forward")}

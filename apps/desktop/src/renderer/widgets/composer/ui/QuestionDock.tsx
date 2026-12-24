@@ -9,7 +9,7 @@ import type { QuestionFlow } from "../model/useQuestionFlow";
 export function QuestionDock({ flow, onPick }: { flow: QuestionFlow; onPick: (label: string) => void }) {
   const { question, step, total, picks, goBack } = flow;
   return (
-    <div data-testid="question-dock" className="max-h-90 overflow-y-auto border-b border-border p-3">
+    <div data-testid="question-dock" className="max-h-[min(--spacing(90),50dvh)] overflow-y-auto border-b border-border p-3">
       <div className="flex items-start gap-2 px-1 pt-0.5 pb-3">
         <div className="flex-1 text-base font-semibold select-text">
           <RichText text={question.text} />

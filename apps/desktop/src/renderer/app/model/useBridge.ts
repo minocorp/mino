@@ -8,6 +8,7 @@ import { bridgeSync, getBridge, rpc } from "@/shared/api/bridge";
 import { showError } from "@/shared/lib/toast";
 import { runCommand } from "@/shared/model/commands";
 import { minoStore, useMino } from "@/shared/model/store";
+import { useWindowLayout } from "@/shared/model/windowView";
 
 export function useBridge(): { isReady: boolean; isFullscreen: boolean } {
   const [isReady, setIsReady] = useState(false);
@@ -44,13 +45,13 @@ export function useBridge(): { isReady: boolean; isFullscreen: boolean } {
 
 export function useReportedView(isReady: boolean): void {
   const route = useMino((s) => s.route);
-  const isSidebarShown = useMino((s) => s.sidebarShown);
+  const { isSidebarVisible } = useWindowLayout();
 
   useEffect(() => {
     if (!isReady) return;
     const session = route.kind === "session" ? { host: route.host, sessionId: route.sessionId } : null;
-    void bridgeSync().setView({ session, isSidebarShown });
-  }, [isReady, route, isSidebarShown]);
+    void bridgeSync().setView({ session, isSidebarShown: isSidebarVisible });
+  }, [isReady, route, isSidebarVisible]);
 }
 
 export function useFreshPullRequests(isReady: boolean): void {

@@ -12,7 +12,7 @@ import { LocalFolderPicker } from "./LocalFolderPicker";
 export function AddProjectModal({ isOpen }: { isOpen: boolean }) {
   return (
     <Dialog open={isOpen} onOpenChange={(next) => !next && closeOverlay()}>
-      <DialogContent data-testid="add-project-modal" className="gap-3 overflow-hidden p-0 sm:max-w-125">
+      <DialogContent data-testid="add-project-modal" className="gap-3 overflow-y-auto p-0 sm:max-w-125">
         <DialogHeader className="px-4 pt-4">
           <DialogTitle>Add Project</DialogTitle>
         </DialogHeader>

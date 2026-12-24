@@ -29,6 +29,7 @@ export function getBridge(): Promise<MinoBridgeApi> {
       window.__minoMock = mock;
       resolvedBridge = {
         ...mock,
+        zoomFactor: window.mino.zoomFactor,
         preview: window.mino.preview,
         diagnostics: window.mino.diagnostics,
         onFullscreen: window.mino.onFullscreen,

@@ -1,5 +1,7 @@
 import { app, type BaseWindow, BrowserWindow, Menu, type MenuItemConstructorOptions } from "electron";
 
+import type { ZoomStep } from "./zoom";
+
 function asBrowserWindow(win?: BaseWindow): BrowserWindow | null {
   return win instanceof BrowserWindow ? win : null;
 }
@@ -7,6 +9,7 @@ function asBrowserWindow(win?: BaseWindow): BrowserWindow | null {
 export function installAppMenu(
   createWindow: () => void,
   sendCommand: (win: BrowserWindow | null, command: string) => void,
+  zoom: (step: ZoomStep) => void,
 ): void {
   const isMac = process.platform === "darwin";
   const template: MenuItemConstructorOptions[] = [
@@ -111,6 +114,13 @@ export function installAppMenu(
               sendCommand(asBrowserWindow(win), `open-session-${index + 1}`),
           })),
         },
+        { type: "separator" },
+        { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => zoom("in") },
+        { label: "Zoom In", accelerator: "CmdOrCtrl+=", visible: false, click: () => zoom("in") },
+        { label: "Zoom In", accelerator: "CmdOrCtrl+numadd", visible: false, click: () => zoom("in") },
+        { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => zoom("out") },
+        { label: "Zoom Out", accelerator: "CmdOrCtrl+numsub", visible: false, click: () => zoom("out") },
+        { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => zoom("reset") },
         { type: "separator" },
         { role: "reload" },
         { role: "toggleDevTools" },

@@ -43,7 +43,7 @@ export function SuggestionList({
       id={listId}
       role="listbox"
       aria-label="Suggestions"
-      className="absolute inset-x-0 bottom-full z-40 mb-2 max-h-58 overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
+      className="absolute inset-x-0 bottom-full z-40 mb-2 max-h-[min(--spacing(58),40dvh)] overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
     >
       {items.map((item, position) => (
         <button
