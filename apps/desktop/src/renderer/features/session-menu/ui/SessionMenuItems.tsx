@@ -5,14 +5,12 @@ import { markRead, markUnread, startRenaming, toggleArchived, togglePinned } fro
 import { bridgeSync } from "@/shared/api/bridge";
 import { copyText } from "@/shared/lib/clipboard";
 import { openOverlay } from "@/shared/model/overlay";
-import { minoStore } from "@/shared/model/store";
 
 export function SessionMenuItems({ item }: { item: InboxItem }) {
   if (item.isOffline) return <CopyItems item={item} />;
 
-  const { host, project, session } = item;
+  const { session } = item;
   const pullRequest = session.pull_request;
-  const startBeside = () => minoStore.getState().startBeside(host, session.project ?? null);
 
   return (
     <>
@@ -24,8 +22,6 @@ export function SessionMenuItems({ item }: { item: InboxItem }) {
           <DropdownMenuSeparator />
         </>
       )}
-      <DropdownMenuItem onClick={startBeside}>{project ? `New Session in ${project}` : "New Session"}</DropdownMenuItem>
-      <DropdownMenuSeparator />
       {session.is_unread ? (
         <DropdownMenuItem onClick={() => markRead(item)}>Mark as Read</DropdownMenuItem>
       ) : (

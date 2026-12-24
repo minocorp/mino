@@ -16,4 +16,5 @@ export { FileLink } from "./ui/FileLink";
 export { describePullRequest, PullRequestMark } from "./ui/PullRequestMark";
 export { RichText } from "./ui/RichText";
 export { SessionStatus } from "./ui/SessionStatus";
+export { StatusMark } from "./ui/StatusMark";
 export { TitleField } from "./ui/TitleField";
