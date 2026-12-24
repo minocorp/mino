@@ -355,7 +355,7 @@ async fn terminated() {
 
 #[cfg(windows)]
 async fn terminated() {
-    std::future::pending().await
+    std::future::pending::<()>().await;
 }
 
 fn spawn_local(stream: LocalStream, daemon: Arc<Daemon>) {
