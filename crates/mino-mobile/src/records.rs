@@ -3,12 +3,12 @@ use mino_client::{
     StepGroup, StepRow, StepSummary, TurnOutline, WorkBlock, WorkLabel,
 };
 use mino_proto::{
-    Action, Activity, Agent, AgentCatalog, AgentLimits, Attachment, BackgroundTask, ChangeTotals,
-    Checkout, ContextUsage, Delay, Deleted, Draft, EndedTask, FileChange, FileMatch, FilesRoot,
-    Folder, Latest, MachineSettings, Model, ModelChoice, Project, PullRequest, PullRequestState,
-    Question, QuestionOption, QueuedMessage, SendDelivery, Session, SessionStatus, SettingsChange,
-    SlashCommand, Step, StepStatus, Subagent, Subfolder, TailscaleState, Terminal, UndoScope,
-    UsageLimit,
+    Action, Activity, Agent, AgentCatalog, AgentLimits, AlertKind, Attachment, BackgroundTask,
+    ChangeTotals, Checkout, ContextUsage, Delay, Deleted, Draft, EndedTask, FileChange, FileMatch,
+    FilesRoot, Folder, Latest, MachineSettings, Model, ModelChoice, Phone, Project, PullRequest,
+    PullRequestState, PushEnvironment, Question, QuestionOption, QueuedMessage, SendDelivery,
+    Session, SessionStatus, SettingsChange, ShownImage, SlashCommand, Step, StepStatus, Subagent,
+    Subfolder, TailscaleState, Terminal, UndoScope, UsageLimit,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -123,6 +123,26 @@ pub enum Delay {
 pub struct ContextUsage {
     pub used_tokens: u64,
     pub window_tokens: u64,
+}
+
+#[uniffi::remote(Record)]
+pub struct Phone {
+    pub key: String,
+    pub device: String,
+    pub environment: PushEnvironment,
+    pub kinds: Vec<AlertKind>,
+}
+
+#[uniffi::remote(Enum)]
+pub enum PushEnvironment {
+    Development,
+    Production,
+}
+
+#[uniffi::remote(Enum)]
+pub enum AlertKind {
+    Needed,
+    Finished,
 }
 
 #[uniffi::remote(Record)]
@@ -374,6 +394,10 @@ pub enum Row {
         id: u64,
         steps: Vec<StepRow>,
     },
+    Images {
+        id: u64,
+        images: Vec<ShownImage>,
+    },
     Asked {
         id: u64,
         answered: Vec<Asked>,
@@ -383,6 +407,15 @@ pub enum Row {
         label: WorkLabel,
         blocks: Vec<WorkBlock>,
     },
+}
+
+#[uniffi::remote(Record)]
+pub struct ShownImage {
+    pub id: String,
+    pub media_type: String,
+    pub caption: String,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[uniffi::remote(Enum)]

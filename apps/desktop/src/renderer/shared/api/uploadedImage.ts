@@ -7,13 +7,15 @@ const SHOWN_IMAGES = new Set(["image/png", "image/jpeg", "image/gif", "image/web
 const MAX_KEPT = 40;
 const loaded = new Map<string, Promise<string>>();
 
+type Upload = Pick<Attachment, "id" | "media_type">;
+
 export type UploadedImage = { state: "loading" } | { state: "ready"; url: string } | { state: "failed" };
 
 export function isShownImage(mediaType: string): boolean {
   return SHOWN_IMAGES.has(mediaType);
 }
 
-function loadImage(host: string, { id, media_type }: Attachment): Promise<string> {
+function loadImage(host: string, { id, media_type }: Upload): Promise<string> {
   const key = `${host}:${id}`;
   const known = loaded.get(key);
   if (known) return known;
@@ -25,7 +27,7 @@ function loadImage(host: string, { id, media_type }: Attachment): Promise<string
   return image;
 }
 
-export function useUploadedImage(host: string, attachment: Attachment | null): UploadedImage {
+export function useUploadedImage(host: string, attachment: Upload | null): UploadedImage {
   const [image, setImage] = useState<UploadedImage>({ state: "loading" });
   const id = attachment?.id;
 

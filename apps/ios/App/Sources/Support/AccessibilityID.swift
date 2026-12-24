@@ -17,6 +17,7 @@ enum AccessibilityID {
     static let transcriptAgent = "transcript.agent"
     static let transcriptArchive = "transcript.archive"
     static let transcriptEarlier = "transcript.earlier"
+    static let transcriptImage = "transcript.image"
     static let transcriptStep = "transcript.step"
     static let transcriptWork = "transcript.work"
     static let messageUndoEverything = "message.undoEverything"

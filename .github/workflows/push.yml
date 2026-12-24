@@ -1,0 +1,45 @@
+name: push
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/push/**
+      - bun.lock
+      - .github/workflows/push.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: push
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: bun
+      - run: bun install --frozen-lockfile
+      - run: mise run check:push
+      - name: deploy with the Apple push keys
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN }}
+          APNS_DEVELOPMENT_KEY: ${{ secrets.APNS_DEVELOPMENT_KEY }}
+          APNS_DEVELOPMENT_KEY_ID: ${{ secrets.APNS_DEVELOPMENT_KEY_ID }}
+          APNS_PRODUCTION_KEY: ${{ secrets.APNS_PRODUCTION_KEY }}
+          APNS_PRODUCTION_KEY_ID: ${{ secrets.APNS_PRODUCTION_KEY_ID }}
+        run: |
+          jq -n '$ENV | with_entries(select(.key | startswith("APNS_")))' > "$RUNNER_TEMP/keys.json"
+          bunx wrangler@4.80.0 deploy --config apps/push/wrangler.jsonc --secrets-file "$RUNNER_TEMP/keys.json"
+          rm "$RUNNER_TEMP/keys.json"

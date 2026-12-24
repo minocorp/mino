@@ -1,6 +1,7 @@
-import Foundation
 import MinoCore
 import OSLog
+import SealedAlerts
+import SwiftUI
 import UserNotifications
 
 @Observable
@@ -8,37 +9,91 @@ final class AlertsModel: NSObject {
     private(set) var isNeededOn = UserDefaults.standard.bool(forKey: neededKey)
     private(set) var isFinishedOn = UserDefaults.standard.bool(forKey: finishedKey)
     private(set) var isDenied = false
-    @ObservationIgnored var opened: ((SessionRef) -> Void)?
+    var tapped: SessionRef?
+    private var device: String?
 
-    var isOn: Bool {
-        isNeededOn || isFinishedOn
+    override init() {
+        super.init()
+        UNUserNotificationCenter.current().delegate = self
     }
 
-    func start() {
-        UNUserNotificationCenter.current().delegate = self
+    func register() {
+        if kinds.isEmpty {
+            UIApplication.shared.unregisterForRemoteNotifications()
+            device = nil
+        } else {
+            UIApplication.shared.registerForRemoteNotifications()
+        }
     }
 
     func setNeeded(_ isOn: Bool) async {
         isNeededOn = await allows(isOn)
         UserDefaults.standard.set(isNeededOn, forKey: Self.neededKey)
+        register()
     }
 
     func setFinished(_ isOn: Bool) async {
         isFinishedOn = await allows(isOn)
         UserDefaults.standard.set(isFinishedOn, forKey: Self.finishedKey)
+        register()
     }
 
-    func remember(_ items: [InboxItem]) {
-        UserDefaults.standard.set(stamps(of: items), forKey: Self.seenKey)
+    func plan(for computers: [Computer]) -> AlertsPlan {
+        let connected = computers.filter { $0.state == .connected }.map(\.computerID)
+        return AlertsPlan(computers: Set(connected), kinds: kinds, device: device)
     }
 
-    func announce(_ items: [InboxItem]) async {
-        guard isOn else { return }
-        let seen = UserDefaults.standard.dictionary(forKey: Self.seenKey) ?? [:]
-        remember(items)
-        for item in items where isWanted(item) && seen[stampKey(item)] as? String != stamp(item) {
-            await post(item)
+    func carryOut(_ plan: AlertsPlan, store: HomeStore?) async {
+        guard let store else { return }
+        for computer in plan.computers {
+            do {
+                if plan.kinds.isEmpty {
+                    try await disable(on: computer, store: store)
+                } else if let device = plan.device {
+                    let phone = Phone(
+                        key: try AlertKeys.make(for: computer.rawValue).text,
+                        device: device,
+                        environment: Self.environment,
+                        kinds: plan.kinds,
+                    )
+                    try await store.enableAlerts(phone, on: computer)
+                }
+            } catch {
+                log("alerts not set", error)
+            }
         }
+    }
+
+    func leave(_ computer: ComputerID, store: HomeStore) async {
+        do {
+            try await disable(on: computer, store: store)
+        } catch {
+            log("alerts not turned off", error)
+        }
+        do {
+            try AlertKeys.remove(for: computer.rawValue)
+        } catch {
+            log("alert key not removed", error)
+        }
+    }
+
+    func clear(_ seen: Set<SessionRef>) async {
+        let center = UNUserNotificationCenter.current()
+        let stale = await center.deliveredNotifications().map(\.request)
+            .filter { request in
+                SessionRef(userInfo: request.content.userInfo).map(seen.contains) ?? false
+            }
+        center.removeDeliveredNotifications(withIdentifiers: stale.map(\.identifier))
+    }
+
+    private var kinds: [AlertKind] {
+        (isNeededOn ? [.needed] : []) + (isFinishedOn ? [.finished] : [])
+    }
+
+    private func disable(on computer: ComputerID, store: HomeStore) async throws {
+        guard let key = try AlertKeys.all()[computer.rawValue] else { return }
+        try await store.disableAlerts(key: key.text, on: computer)
+        try AlertKeys.remove(for: computer.rawValue)
     }
 
     private func allows(_ isOn: Bool) async -> Bool {
@@ -49,79 +104,50 @@ final class AlertsModel: NSObject {
             isDenied = !isAllowed
             return isAllowed
         } catch {
-            Logger.app.error("alerts refused: \(String(describing: error), privacy: .private)")
+            log("alerts refused", error)
             return false
         }
     }
 
-    private func isWanted(_ item: InboxItem) -> Bool {
-        switch item.tone {
-        case .question:
-            isNeededOn
-        case .failed:
-            isNeededOn && item.session.isUnread
-        case .unread:
-            isFinishedOn
-        case .working, nil:
-            false
-        }
-    }
-
-    private func post(_ item: InboxItem) async {
-        let content = UNMutableNotificationContent()
-        content.title = item.session.title
-        content.body = item.preview
-        content.sound = .default
-        content.threadIdentifier = stampKey(item)
-        content.userInfo = [Self.computerInfo: item.host, Self.sessionInfo: item.session.id]
-        let request = UNNotificationRequest(
-            identifier: stampKey(item),
-            content: content,
-            trigger: nil,
-        )
-        do {
-            try await UNUserNotificationCenter.current().add(request)
-        } catch {
-            Logger.app.error("alert failed: \(String(describing: error), privacy: .private)")
-        }
-    }
-
-    private func stamps(of items: [InboxItem]) -> [String: String] {
-        Dictionary(items.map { (stampKey($0), stamp($0)) }) { $1 }
-    }
-
-    private func stampKey(_ item: InboxItem) -> String {
-        "\(item.host)/\(item.session.id)"
-    }
-
-    private func stamp(_ item: InboxItem) -> String {
-        "\(item.session.status) \(item.session.isUnread) \(item.session.updatedAtMs)"
+    private func log(_ failure: StaticString, _ error: any Error) {
+        Logger.app.error("\(failure): \(String(describing: error), privacy: .private)")
     }
 
     private static let neededKey = "alerts.needed"
     private static let finishedKey = "alerts.finished"
-    private static let seenKey = "alerts.seen"
-    nonisolated private static let computerInfo = "computer"
-    nonisolated private static let sessionInfo = "session"
+    #if DEBUG
+    private static let environment = PushEnvironment.development
+    #else
+    private static let environment = PushEnvironment.production
+    #endif
+}
+
+extension AlertsModel: UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didRegisterForRemoteNotificationsWithDeviceToken token: Data,
+    ) {
+        device =
+            token.map { byte in
+                let digits = String(byte, radix: 16)
+                return digits.count == 1 ? "0\(digits)" : digits
+            }
+            .joined()
+    }
+
+    func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: any Error,
+    ) {
+        log("no device token", error)
+    }
 }
 
 extension AlertsModel: UNUserNotificationCenterDelegate {
-    nonisolated func userNotificationCenter(
+    func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
     ) async {
-        let info = response.notification.request.content.userInfo
-        guard let computer = info[Self.computerInfo] as? String,
-            let session = info[Self.sessionInfo] as? String
-        else { return }
-        let ref = SessionRef(
-            computer: ComputerID(rawValue: computer),
-            session: SessionID(rawValue: session),
-        )
-        await open(ref)
-    }
-
-    private func open(_ ref: SessionRef) {
-        opened?(ref)
+        tapped = SessionRef(userInfo: response.notification.request.content.userInfo)
     }
 }

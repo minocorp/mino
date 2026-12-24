@@ -93,8 +93,8 @@ extension Row: Identifiable {
         switch self {
         case .message(let message, _):
             message.id
-        case .text(let id, _), .steps(let id, _), .agents(let id, _), .asked(let id, _),
-            .work(let id, _, _):
+        case .text(let id, _), .steps(let id, _), .agents(let id, _), .images(let id, _),
+            .asked(let id, _), .work(let id, _, _):
             id
         }
     }

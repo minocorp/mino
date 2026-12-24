@@ -105,6 +105,13 @@ final class SessionModel {
         return Set(changes.map(\.path)).count
     }
 
+    func picture(_ image: ShownImage) async -> Picture? {
+        guard let store else { return nil }
+        return await Picture.load(image) { () async throws(CoreError) in
+            try await store.image(image)
+        }
+    }
+
     func loadEarlier() async {
         guard !isLoadingEarlier else { return }
         isLoadingEarlier = true

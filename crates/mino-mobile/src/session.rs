@@ -1,6 +1,8 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
@@ -13,7 +15,7 @@ use mino_proto::{
     SessionsHistory, SessionsHistoryParams, SessionsQueueCancel, SessionsQueueCancelParams,
     SessionsRead, SessionsRevert, SessionsRevertParams, SessionsSend, SessionsSendParams,
     SessionsStep, SessionsStepParams, SessionsStop, SessionsUncommitted, SessionsUndo,
-    SessionsUndoParams, Topic, TranscriptEvent, UndoScope,
+    SessionsUndoParams, Topic, TranscriptEvent, UndoScope, UploadsRead, UploadsReadParams,
 };
 
 use crate::diff::{self, DiffFile};
@@ -175,6 +177,13 @@ impl SessionLink {
             entry,
         };
         self.call::<SessionsStep>(params).await
+    }
+
+    pub async fn image(&self, id: String) -> Result<Vec<u8>, CoreError> {
+        let encoded = self.call::<UploadsRead>(UploadsReadParams { id }).await?;
+        STANDARD.decode(encoded).map_err(|err| CoreError::Rejected {
+            message: err.to_string(),
+        })
     }
 
     pub async fn changes(&self, turn: u64) -> Result<Vec<DiffFile>, CoreError> {

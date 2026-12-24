@@ -75,6 +75,8 @@ private struct TurnRow: View {
             StepsFold(groups: groups)
         case .agents(_, let steps):
             AgentLines(steps: steps)
+        case .images(_, let images):
+            ShownImages(images: images)
         case .asked(_, let answered):
             AnsweredRow(answered: answered)
         case .work(_, let label, let blocks):

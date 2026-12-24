@@ -14,15 +14,15 @@ use mino_client::{
     archived, inbox, open_or_spawn, wait_until_stopped,
 };
 use mino_proto::{
-    AgentCatalog, AgentsList, AgentsListParams, Attachment, DaemonStop, Deleted, FileMatch,
-    FilesRoot, FilesSearch, FilesSearchParams, Folder, FoldersCreate, FoldersCreateParams,
-    FoldersList, FoldersListParams, MachineSettings, Method, Peer, Project, ProjectParams,
-    ProjectsAdd, ProjectsAddParams, ProjectsBranches, Session, SessionParams, SessionStatus,
-    SessionsArchive, SessionsArchiveParams, SessionsDelete, SessionsPin, SessionsPinParams,
-    SessionsRead, SessionsRename, SessionsRenameParams, SessionsStart, SessionsStartParams,
-    SessionsUnread, SessionsUnreadParams, SettingsChange, SettingsUpdate, TailscaleDisable,
-    TailscaleEnable, TailscaleEnableParams, UploadsAdd, UploadsAddParams, UploadsRead,
-    UploadsReadParams,
+    AgentCatalog, AgentsList, AgentsListParams, AlertsDisable, AlertsDisableParams, AlertsEnable,
+    Attachment, DaemonStop, Deleted, FileMatch, FilesRoot, FilesSearch, FilesSearchParams, Folder,
+    FoldersCreate, FoldersCreateParams, FoldersList, FoldersListParams, MachineSettings, Method,
+    Peer, Phone, Project, ProjectParams, ProjectsAdd, ProjectsAddParams, ProjectsBranches, Session,
+    SessionParams, SessionStatus, SessionsArchive, SessionsArchiveParams, SessionsDelete,
+    SessionsPin, SessionsPinParams, SessionsRead, SessionsRename, SessionsRenameParams,
+    SessionsStart, SessionsStartParams, SessionsUnread, SessionsUnreadParams, SettingsChange,
+    SettingsUpdate, TailscaleDisable, TailscaleEnable, TailscaleEnableParams, UploadsAdd,
+    UploadsAddParams,
 };
 
 use crate::error::CoreError;
@@ -293,15 +293,6 @@ impl Core {
         self.request::<FilesSearch>(&host, params).await
     }
 
-    pub async fn read_upload(&self, host: String, id: String) -> Result<Vec<u8>, CoreError> {
-        let encoded = self
-            .request::<UploadsRead>(&host, UploadsReadParams { id })
-            .await?;
-        STANDARD.decode(encoded).map_err(|err| CoreError::Rejected {
-            message: err.to_string(),
-        })
-    }
-
     pub async fn rename_session(
         &self,
         host: String,
@@ -372,6 +363,15 @@ impl Core {
         change: SettingsChange,
     ) -> Result<MachineSettings, CoreError> {
         self.request::<SettingsUpdate>(&host, change).await
+    }
+
+    pub async fn enable_alerts(&self, host: String, phone: Phone) -> Result<(), CoreError> {
+        self.request::<AlertsEnable>(&host, phone).await
+    }
+
+    pub async fn disable_alerts(&self, host: String, key: String) -> Result<(), CoreError> {
+        let params = AlertsDisableParams { key };
+        self.request::<AlertsDisable>(&host, params).await
     }
 
     pub async fn enable_tailscale(&self, host: String) -> Result<Tailnet, CoreError> {

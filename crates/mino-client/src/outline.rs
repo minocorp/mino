@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use mino_proto::{
-    Action, Draft, EndedTask, Entry, EntryBody, FileChange, Outcome, Question, Step, StepStatus,
-    Turn,
+    Action, Draft, EndedTask, Entry, EntryBody, FileChange, Outcome, Question, ShownImage, Step,
+    StepStatus, Turn,
 };
 
 use crate::transcript::{Changed, Transcript};
@@ -38,6 +38,10 @@ pub enum Row {
     Agents {
         id: u64,
         steps: Vec<StepRow>,
+    },
+    Images {
+        id: u64,
+        images: Vec<ShownImage>,
     },
     Asked {
         id: u64,
@@ -288,7 +292,10 @@ fn opening_rows(opening: Option<&Entry>, opens_turn: bool) -> Vec<Row> {
                 })
                 .collect(),
         }],
-        EntryBody::Question { .. } | EntryBody::Text { .. } | EntryBody::Step { .. } => Vec::new(),
+        EntryBody::Question { .. }
+        | EntryBody::Text { .. }
+        | EntryBody::Images { .. }
+        | EntryBody::Step { .. } => Vec::new(),
     }
 }
 
@@ -299,7 +306,7 @@ fn last_rows(work: &[&Entry], turn: Option<&Turn>) -> Vec<Row> {
             .copied()
             .filter(|entry| !is_running(entry) || is_agent(entry))
             .collect();
-        return rows_of(blocks_of(&settled));
+        return rows_of(&settled);
     };
     let label = match &end.outcome {
         Outcome::Stopped => WorkLabel::Stopped,
@@ -317,23 +324,23 @@ fn folded_rows(work: &[&Entry], label: Option<WorkLabel>) -> Vec<Row> {
         .iter()
         .copied()
         .partition(|entry| is_running(entry) && is_agent(entry));
-    let active = rows_of(blocks_of(&active));
+    let active = rows_of(&active);
     let Some(last_step) = work.iter().rposition(|entry| step_of(entry).is_some()) else {
-        return rows_of(blocks_of(&work))
-            .into_iter()
-            .chain(active)
-            .collect();
+        return rows_of(&work).into_iter().chain(active).collect();
     };
     let (folded, after) = work.split_at(last_step + 1);
+    let (shown, folded): (Vec<&Entry>, Vec<&Entry>) =
+        folded.iter().copied().partition(|entry| is_shown(entry));
     let label = label.unwrap_or_else(|| WorkLabel::Summary {
         summary: summary_of(folded.iter().filter_map(|entry| step_of(entry))),
     });
     let mut rows = vec![Row::Work {
         id: folded[0].id,
         label,
-        blocks: blocks_of(folded),
+        blocks: blocks_of(&folded),
     }];
-    rows.extend(rows_of(blocks_of(after)));
+    rows.extend(rows_of(&shown));
+    rows.extend(rows_of(after));
     rows.extend(active);
     rows
 }
@@ -397,15 +404,27 @@ fn groups_of(steps: Vec<StepRow>) -> Vec<StepGroup> {
     groups
 }
 
-fn rows_of(blocks: Vec<WorkBlock>) -> Vec<Row> {
-    blocks
-        .into_iter()
-        .map(|block| match block {
-            WorkBlock::Text { id, text } => Row::Text { id, text },
-            WorkBlock::Steps { id, groups } => Row::Steps { id, groups },
-            WorkBlock::Agents { id, steps } => Row::Agents { id, steps },
-        })
-        .collect()
+fn rows_of(work: &[&Entry]) -> Vec<Row> {
+    let mut rows = Vec::new();
+    for run in work.chunk_by(|left, right| !is_shown(left) && !is_shown(right)) {
+        if let EntryBody::Images { images } = &run[0].body {
+            rows.push(Row::Images {
+                id: run[0].id,
+                images: images.clone(),
+            });
+        } else {
+            rows.extend(blocks_of(run).into_iter().map(row_of_block));
+        }
+    }
+    rows
+}
+
+fn row_of_block(block: WorkBlock) -> Row {
+    match block {
+        WorkBlock::Text { id, text } => Row::Text { id, text },
+        WorkBlock::Steps { id, groups } => Row::Steps { id, groups },
+        WorkBlock::Agents { id, steps } => Row::Agents { id, steps },
+    }
 }
 
 fn ending_of(turn: &Turn) -> Option<Ending> {
@@ -467,6 +486,10 @@ fn step_of(entry: &Entry) -> Option<&Step> {
         EntryBody::Step { step } => Some(step),
         _ => None,
     }
+}
+
+fn is_shown(entry: &Entry) -> bool {
+    matches!(entry.body, EntryBody::Images { .. })
 }
 
 fn is_running(entry: &Entry) -> bool {
@@ -554,6 +577,59 @@ mod tests {
             Row::Agents { steps, .. } => steps.iter().map(|step| step.id).collect(),
             _ => Vec::new(),
         }
+    }
+
+    fn text(id: u64, text: &str) -> Entry {
+        entry(id, EntryBody::Text { text: text.into() })
+    }
+
+    fn images(id: u64) -> Entry {
+        let image = ShownImage {
+            id: "i1".into(),
+            media_type: "image/png".into(),
+            caption: "Home".into(),
+            width: 1280,
+            height: 800,
+        };
+        let images = vec![image];
+        entry(id, EntryBody::Images { images })
+    }
+
+    fn kinds(rows: &[Row]) -> Vec<&'static str> {
+        rows.iter()
+            .map(|row| match row {
+                Row::Message { .. } => "message",
+                Row::Text { .. } => "text",
+                Row::Steps { .. } => "steps",
+                Row::Agents { .. } => "agents",
+                Row::Images { .. } => "images",
+                Row::Asked { .. } => "asked",
+                Row::Work { .. } => "work",
+            })
+            .collect()
+    }
+
+    #[test]
+    fn shown_images_leave_the_fold_and_sit_above_the_reply() {
+        let entries = [
+            message(1, "Go"),
+            background_command(2),
+            images(3),
+            background_command(4),
+            text(5, "Done"),
+        ];
+        let running = outlined(&entries);
+        assert_eq!(
+            kinds(&running.rows),
+            ["message", "steps", "images", "steps", "text"]
+        );
+        let mut followed = entries.to_vec();
+        followed.push(message(6, "Next"));
+        let folded = outlined(&followed);
+        assert_eq!(
+            kinds(&folded.rows),
+            ["message", "work", "images", "text", "message"]
+        );
     }
 
     #[test]

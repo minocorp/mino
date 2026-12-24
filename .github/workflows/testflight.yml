@@ -43,11 +43,12 @@ jobs:
           fi
           echo "BUILD_NUMBER=$(date -u +%y%j%H%M)" >> "$GITHUB_ENV"
 
-      - name: put the Apple Distribution certificate and the App Store profile in place
+      - name: put the Apple Distribution certificate and the App Store profiles in place
         env:
           IOS_DISTRIBUTION_CERTIFICATE: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE }}
           IOS_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
           IOS_PROVISIONING_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+          IOS_NOTIFICATIONS_PROVISIONING_PROFILE: ${{ secrets.IOS_NOTIFICATIONS_PROVISIONING_PROFILE }}
         run: |
           keychain="$RUNNER_TEMP/signing.keychain-db"
           password=$(openssl rand -hex 16)
@@ -61,9 +62,11 @@ jobs:
           security list-keychains -d user -s "$keychain" "$(security default-keychain -d user | tr -d '" ')"
           profiles="$HOME/Library/MobileDevice/Provisioning Profiles"
           mkdir -p "$profiles"
-          printf '%s' "$IOS_PROVISIONING_PROFILE" | base64 --decode > "$RUNNER_TEMP/app.mobileprovision"
-          uuid=$(security cms -D -i "$RUNNER_TEMP/app.mobileprovision" | plutil -extract UUID raw -)
-          mv "$RUNNER_TEMP/app.mobileprovision" "$profiles/$uuid.mobileprovision"
+          for profile in "$IOS_PROVISIONING_PROFILE" "$IOS_NOTIFICATIONS_PROVISIONING_PROFILE"; do
+            printf '%s' "$profile" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+            uuid=$(security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" | plutil -extract UUID raw -)
+            mv "$RUNNER_TEMP/profile.mobileprovision" "$profiles/$uuid.mobileprovision"
+          done
 
       - name: archive the app
         run: mise run ios:archive

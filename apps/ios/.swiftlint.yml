@@ -3,6 +3,7 @@ strict: true
 included:
   - App
   - Gallery
+  - Notifications
   - Packages
 
 excluded:

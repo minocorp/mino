@@ -62,8 +62,4 @@ extension HomeStore {
             try await core.searchFiles(host: computer.rawValue, root: root, query: query)
         }
     }
-
-    public func readUpload(_ id: String, on computer: ComputerID) async throws(CoreError) -> Data {
-        try await CoreCall.run { try await core.readUpload(host: computer.rawValue, id: id) }
-    }
 }

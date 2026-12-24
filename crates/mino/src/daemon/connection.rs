@@ -768,17 +768,17 @@ mod tests {
         let (mut ws, _) = tokio_tungstenite::client_async("ws://127.0.0.1:6466/", client)
             .await
             .unwrap();
-        ws.send(Message::Text(
-            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"client":{"name":"test","version":"0"},"revision":1}}"#.into(),
-        ))
-        .await
-        .unwrap();
+        let params = json!({"client": {"name": "test", "version": "0"}, "revision": REVISION});
+        let request = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": params});
+        ws.send(Message::Text(request.to_string().into()))
+            .await
+            .unwrap();
         let Message::Text(reply) = ws.next().await.unwrap().unwrap() else {
             panic!("expected text frame");
         };
         let value: Value = serde_json::from_str(&reply).unwrap();
         assert_eq!(value["id"], 1);
-        assert_eq!(value["result"]["revision"], 1);
+        assert_eq!(value["result"]["revision"], REVISION);
 
         ws.send(Message::Text(
             r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#.into(),

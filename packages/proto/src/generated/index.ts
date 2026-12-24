@@ -1,5 +1,5 @@
-export const REVISION = 1 as const;
-export const MIN_REVISION = 1 as const;
+export const REVISION = 2 as const;
+export const MIN_REVISION = 2 as const;
 export const TAILNET_PORT = 6466 as const;
 export const EVENT = "event" as const;
 
@@ -46,6 +46,14 @@ export type TailscaleStatus = { state: TailscaleState, owners: Array<string>, ad
 export type TailscaleState = "off" | "serving" | "unavailable" | "unknown";
 
 export type TailscaleEnableParams = { owners?: Array<string> | null, };
+
+export type Phone = { key: string, device: string, environment: PushEnvironment, kinds: Array<AlertKind>, };
+
+export type PushEnvironment = "development" | "production";
+
+export type AlertKind = "needed" | "finished";
+
+export type AlertsDisableParams = { key: string, };
 
 export type Host = { node: string, name: string, os: string, self: boolean, endpoints: Array<Endpoint>, };
 
@@ -195,9 +203,11 @@ export type EndedTask = { title: string, status: StepStatus, };
 
 export type Outcome = { "kind": "done" } | { "kind": "stopped" } | { "kind": "failed", message: string, };
 
-export type Entry = { id: number, turn: number, } & ({ "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, });
+export type Entry = { id: number, turn: number, } & ({ "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "images", images: Array<ShownImage>, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, });
 
-export type EntryBody = { "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, };
+export type EntryBody = { "kind": "message", is_read: boolean, text: string, attachments?: Array<Attachment>, } | { "kind": "text", text: string, } | { "kind": "images", images: Array<ShownImage>, } | { "kind": "step", action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, } | { "kind": "question", questions: Array<Question>, answers?: Array<string>, is_open: boolean, };
+
+export type ShownImage = { id: string, media_type: string, caption: string, width: number, height: number, };
 
 export type Step = { action: Action, target: string, status: StepStatus, added?: number, removed?: number, subagent?: Subagent | null, is_background?: boolean, };
 
@@ -226,6 +236,8 @@ export interface MethodMap {
   "tailscale/enable": { params: TailscaleEnableParams; output: TailscaleStatus };
   "tailscale/disable": { params: null; output: TailscaleStatus };
   "settings/update": { params: SettingsChange; output: MachineSettings };
+  "alerts/enable": { params: Phone; output: null };
+  "alerts/disable": { params: AlertsDisableParams; output: null };
   "agents/list": { params: AgentsListParams; output: Array<AgentCatalog> };
   "projects/add": { params: ProjectsAddParams; output: Project };
   "projects/remove": { params: ProjectParams; output: null };

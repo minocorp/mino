@@ -5,6 +5,7 @@ import type {
   Entry,
   FileChange,
   Question,
+  ShownImage,
   Step,
   Turn,
 } from "@mino/proto";
@@ -65,6 +66,7 @@ export type OutlineRow =
   | { kind: "text"; id: number; text: string }
   | { kind: "steps"; id: number; groups: StepGroup[] }
   | { kind: "agents"; id: number; steps: StepRow[] }
+  | { kind: "images"; id: number; images: ShownImage[] }
   | { kind: "asked"; id: number; answered: AnsweredQuestion[] }
   | { kind: "work"; id: number; label: WorkLabel; blocks: WorkBlock[] };
 
@@ -248,7 +250,7 @@ function lastRows(work: Entry[], turn: Turn | null): OutlineRow[] {
   const end = turn?.end;
   if (!end) {
     const settled = work.filter((entry) => !isRunningStep(entry));
-    return rowsOf(blocksOf(settled));
+    return rowsOf(settled);
   }
   const label: WorkLabel =
     end.outcome.kind === "stopped"
@@ -259,7 +261,7 @@ function lastRows(work: Entry[], turn: Turn | null): OutlineRow[] {
 
 function foldedRows(section: Entry[], explicitLabel: WorkLabel | null): OutlineRow[] {
   const work = section.filter((entry) => !isRunningAgent(entry));
-  const active = rowsOf(blocksOf(section.filter(isRunningAgent)));
+  const active = rowsOf(section.filter(isRunningAgent));
   let lastStep = -1;
   for (let i = work.length - 1; i >= 0; i--) {
     if (work[i].kind === "step") {
@@ -267,8 +269,9 @@ function foldedRows(section: Entry[], explicitLabel: WorkLabel | null): OutlineR
       break;
     }
   }
-  if (lastStep < 0) return [...rowsOf(blocksOf(work)), ...active];
-  const folded = work.slice(0, lastStep + 1);
+  if (lastStep < 0) return [...rowsOf(work), ...active];
+  const folded = work.slice(0, lastStep + 1).filter((entry) => entry.kind !== "images");
+  const shown = work.slice(0, lastStep + 1).filter((entry) => entry.kind === "images");
   const after = work.slice(lastStep + 1);
   const steps: Step[] = [];
   for (const entry of folded) {
@@ -279,7 +282,8 @@ function foldedRows(section: Entry[], explicitLabel: WorkLabel | null): OutlineR
   const label: WorkLabel = explicitLabel ?? { kind: "summary", summary: summarizeSteps(steps) };
   return [
     { kind: "work", id: folded[0].id, label, blocks: blocksOf(folded) },
-    ...rowsOf(blocksOf(after)),
+    ...rowsOf(shown),
+    ...rowsOf(after),
     ...active,
   ];
 }
@@ -331,8 +335,18 @@ function groupSteps(steps: StepRow[]): StepGroup[] {
   return groups;
 }
 
-function rowsOf(blocks: WorkBlock[]): OutlineRow[] {
-  return blocks.map((block) => ({ ...block }));
+function rowsOf(work: Entry[]): OutlineRow[] {
+  const rows: OutlineRow[] = [];
+  let run: Entry[] = [];
+  for (const entry of work) {
+    if (entry.kind !== "images") {
+      run.push(entry);
+      continue;
+    }
+    rows.push(...blocksOf(run), { kind: "images", id: entry.id, images: entry.images });
+    run = [];
+  }
+  return [...rows, ...blocksOf(run)];
 }
 
 function isRunningStep(entry: Entry): boolean {

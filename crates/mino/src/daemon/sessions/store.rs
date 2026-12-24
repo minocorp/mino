@@ -5,9 +5,10 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 
-use mino_proto::{Attachment, Latest, PullRequestState, Session, SessionStatus};
+use mino_proto::{Latest, PullRequestState, Session, SessionStatus};
 
 use crate::daemon::agent::Resume;
+use crate::daemon::git::Head;
 use crate::daemon::sessions::conversation::{Conversation, Record};
 use crate::daemon::stored;
 
@@ -20,6 +21,8 @@ pub struct Summary {
     pub session: Session,
     pub folder: PathBuf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleared: Option<Head>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_branch: Option<String>,
     #[serde(default)]
     pub is_renamed: bool,
@@ -30,6 +33,13 @@ pub struct Summary {
 }
 
 impl Summary {
+    pub fn is_clearable(&self) -> bool {
+        self.session.is_archived
+            && self.session.worktree_branch.is_some()
+            && self.cleared.is_none()
+            && self.folder.exists()
+    }
+
     pub fn settle_archive_suggestion(&mut self) {
         let is_unmerged = self.session.pull_request.as_ref().is_some_and(|known| {
             matches!(
@@ -70,13 +80,9 @@ impl Store {
             .context("failed to delete the session folder")
     }
 
-    pub async fn attachments(&self) -> Result<Vec<Attachment>> {
+    pub async fn uploads(&self) -> Result<Vec<String>> {
         let records = self.records().await?;
-        Ok(records
-            .iter()
-            .flat_map(Record::attachments)
-            .cloned()
-            .collect())
+        Ok(records.iter().flat_map(Record::uploads).collect())
     }
 
     pub async fn save(&self, summary: &Summary) -> Result<()> {

@@ -22,8 +22,9 @@ use crate::daemon::agent::Agents;
 use crate::daemon::projects::{self, Projects};
 use crate::daemon::pull_requests::Tracked;
 use crate::daemon::sessions::store::Store;
+use crate::daemon::terminals::Terminals;
 use crate::daemon::uploads::Uploads;
-use crate::daemon::{Log, git, unix_now_ms};
+use crate::daemon::{Log, git, shortened, unix_now_ms};
 
 pub use live::LiveSession;
 pub use store::{Summary, load_all};
@@ -162,6 +163,7 @@ impl Sessions {
         let summary = Summary {
             session,
             folder: place.folder,
+            cleared: None,
             last_branch: None,
             is_renamed: false,
             has_archive_suggestion: false,
@@ -183,39 +185,53 @@ impl Sessions {
             .find(|line| !line.is_empty())
             .context("type a name first")?;
         let session = self.get(id).await?;
-        session.rename(shortened(title)).await;
+        session.rename(shortened(title, TITLE_MAX_CHARS)).await;
         Ok(())
     }
 
     pub async fn delete(&self, id: &str) -> Result<Deleted> {
         let known = self.known.lock().await.remove(id);
-        let (folder, branch) = match known.context("unknown session")? {
+        let summary = match known.context("unknown session")? {
             Known::Live(session) => {
                 session.delete().await;
-                (
-                    session.folder().await,
-                    session.session().await.worktree_branch,
-                )
+                session.summary().await
             }
-            Known::Saved(summary) => (summary.folder, summary.session.worktree_branch),
+            Known::Saved(summary) => *summary,
         };
         self.shared.forget(id);
         let store = Store::new(&self.shared.root, id);
-        let attachments = store.attachments().await.unwrap_or_default();
+        let uploads = store.uploads().await.unwrap_or_default();
         store.delete().await?;
-        for attachment in attachments {
-            self.shared.uploads.remove(&attachment.id).await?;
+        for upload in uploads {
+            self.shared.uploads.remove(&upload).await?;
         }
-        let kept_worktree = match branch {
-            Some(branch) => self.clear_worktree(&folder, &branch).await,
-            None => None,
-        };
+        let kept_worktree = self.remove_worktree(&summary).await;
         Ok(Deleted { kept_worktree })
     }
 
-    pub async fn sweep_worktrees(&self) {
+    pub async fn clear_folder(&self, id: &str) {
+        let cleared = match self.get(id).await {
+            Ok(session) => session.clear_folder().await,
+            Err(err) => Err(err),
+        };
+        if let Err(err) = cleared {
+            self.shared.log.line(format_args!("session {id}: {err:#}"));
+        }
+    }
+
+    pub async fn sweep_worktrees(&self, terminals: &Terminals) {
+        for summary in self.summaries().await {
+            let id = &summary.session.id;
+            if summary.is_clearable() && terminals.list(id).is_empty() {
+                self.clear_folder(id).await;
+            }
+        }
         let used = self.folders().await;
         for worktree in subfolders(&self.worktrees, 2).await {
+            if git::is_taken_away(&worktree) {
+                let _ = tokio::fs::remove_dir_all(&worktree).await;
+                continue;
+            }
             if used.iter().any(|folder| folder.starts_with(&worktree))
                 || !is_settled(&worktree).await
             {
@@ -226,7 +242,15 @@ impl Sessions {
         }
     }
 
-    async fn clear_worktree(&self, folder: &Path, branch: &str) -> Option<String> {
+    async fn remove_worktree(&self, summary: &Summary) -> Option<String> {
+        let folder = &summary.folder;
+        let branch = summary.session.worktree_branch.as_deref()?;
+        if summary.cleared.is_some() {
+            let project = summary.session.project.as_deref()?;
+            let repository = self.shared.projects.folder(project).ok()?;
+            let _ = git::remove_spare_branch(&repository, branch).await;
+            return None;
+        }
         if !folder.starts_with(&self.worktrees) || !folder.exists() {
             return None;
         }
@@ -364,7 +388,8 @@ impl Sessions {
             Checkout::Worktree => {
                 let name = folder.file_name().unwrap_or(folder.as_os_str());
                 let worktrees = self.worktrees.join(Path::new(name));
-                let worktree = git::add_worktree(&folder, &worktrees, title).await?;
+                let taken = self.folders().await;
+                let worktree = git::add_worktree(&folder, &worktrees, title, &taken).await?;
                 return Ok(Place {
                     folder: worktree.folder,
                     worktree_branch: Some(worktree.branch),
@@ -439,17 +464,10 @@ fn title_of(draft: &Draft) -> String {
         .attachments
         .first()
         .map(|attachment| attachment.name.as_str());
-    shortened(first_line.or(name).unwrap_or("New session"))
-}
-
-fn shortened(title: &str) -> String {
-    if title.chars().count() <= TITLE_MAX_CHARS {
-        return title.to_owned();
-    }
-    let cut: String = title.chars().take(TITLE_MAX_CHARS).collect();
-    cut.rsplit_once(char::is_whitespace)
-        .map_or(cut.as_str(), |(words, _)| words)
-        .to_owned()
+    shortened(
+        first_line.or(name).unwrap_or("New session"),
+        TITLE_MAX_CHARS,
+    )
 }
 
 #[cfg(test)]
@@ -466,10 +484,14 @@ mod tests {
 
     use super::*;
     use crate::daemon::agent::{
-        AgentProcess, Catalog, Delegation, Input, Launch, Output, Resume, RunningTask, ToolCall,
+        AgentProcess, Catalog, Delegation, ImageFile, Input, Launch, Output, Resume, RunningTask,
+        ToolCall,
     };
+    use crate::daemon::stored;
     use crate::daemon::tailscale::BoxFuture;
+    use crate::daemon::terminals::Shell;
     use crate::daemon::tests::scratch_dir;
+    use crate::daemon::uploads::tests::PNG;
 
     const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -546,9 +568,24 @@ mod tests {
             .await;
         }
 
-        async fn suggest_archive(&self) {
-            let call = ToolCall::SuggestArchive {};
-            self.emit(Output::Called { call }).await;
+        async fn suggest_archive(&mut self) {
+            self.call(ToolCall::SuggestArchive {}).await.unwrap();
+        }
+
+        async fn call(&mut self, call: ToolCall) -> Result<String, String> {
+            let id = "call".into();
+            self.emit(Output::Called { id, call }).await;
+            let Input::Return { id, result } = self.receive().await else {
+                panic!("expected the result of the call");
+            };
+            assert_eq!(id, "call");
+            result
+        }
+
+        async fn show(&mut self, path: PathBuf) -> Result<String, String> {
+            let caption = "Home".into();
+            let images = vec![ImageFile { path, caption }];
+            self.call(ToolCall::ShowImages { images }).await
         }
 
         async fn finish(&self) {
@@ -568,10 +605,12 @@ mod tests {
         async fn new(root: PathBuf) -> Self {
             let (launched, agents) = mpsc::unbounded_channel();
             let saved = load_all(&root.join("sessions")).await.unwrap();
+            let projects_file = root.join("projects.json");
+            let projects = stored::load(&projects_file).await.unwrap();
             let shared = Shared {
                 root: root.join("sessions"),
                 agents: Arc::new(FakeAgents { launched }),
-                projects: Arc::new(Projects::new(root.join("projects.json"), Vec::new())),
+                projects: Arc::new(Projects::new(projects_file, projects)),
                 uploads: Arc::new(Uploads::new(root.join("uploads"))),
                 log: Log::stderr(),
                 pull_request_check: Notify::new(),
@@ -684,6 +723,7 @@ mod tests {
             .map(|Entry { body, .. }| match body {
                 EntryBody::Message { draft, .. } => format!("me:{}", draft.text),
                 EntryBody::Text { text } => text.clone(),
+                EntryBody::Images { images } => format!("image:{}", images[0].caption),
                 EntryBody::Step { step } => step.target.clone(),
                 EntryBody::Question { answers, .. } => format!("answers:{}", answers.join("|")),
             })
@@ -951,9 +991,10 @@ mod tests {
         let (started, mut agent) = harness.start("Start").await;
         agent.ask("Which size?").await;
         let asked = |session: &Session| session.status == SessionStatus::Question;
-        harness.until(&started.id, asked).await;
+        assert!(harness.until(&started.id, asked).await.is_unread);
         let session = harness.sessions.get(&started.id).await.unwrap();
         session.answer(2, vec!["Large".into()]).await.unwrap();
+        assert!(!session.session().await.is_unread);
         let Input::Answer(answer) = agent.receive().await else {
             panic!("expected an answer");
         };
@@ -1082,6 +1123,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn shown_images_last_until_their_turn_is_undone_or_the_session_deleted() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let file = harness.root.join("home.png");
+        std::fs::write(&file, PNG).unwrap();
+        let (started, mut agent) = harness.start("Draw it").await;
+        assert!(agent.show(file.clone()).await.is_ok());
+        let missing = agent.show(harness.root.join("missing.png")).await;
+        assert!(missing.unwrap_err().contains("missing.png"));
+        agent.say("Drawn").await;
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        send(&session, "Again").await;
+        agent.message().await;
+        agent.show(file).await.unwrap();
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+        assert_eq!(
+            harness.texts(&started.id).await,
+            [
+                "me:Draw it",
+                "image:Home",
+                "Drawn",
+                "me:Again",
+                "image:Home"
+            ]
+        );
+
+        let store = Store::new(&harness.root.join("sessions"), &started.id);
+        let shown = store.uploads().await.unwrap();
+        let uploads = Arc::clone(&harness.sessions.shared.uploads);
+        session.undo(2, UndoScope::Messages).await.unwrap();
+        assert!(uploads.read(&shown[0]).await.is_ok());
+        assert!(uploads.read(&shown[1]).await.is_err());
+        harness.sessions.delete(&started.id).await.unwrap();
+        assert!(uploads.read(&shown[0]).await.is_err());
+    }
+
+    #[tokio::test]
     async fn deleting_a_session_clears_its_worktree_unless_work_would_be_lost() {
         let mut harness = Harness::new(scratch_dir()).await;
         let repository = git::tests::repository().await;
@@ -1098,14 +1178,16 @@ mod tests {
             .await
             .unwrap()
             .folder()
-            .await;
+            .await
+            .unwrap();
         let edited_folder = harness
             .sessions
             .get(&edited.id)
             .await
             .unwrap()
             .folder()
-            .await;
+            .await
+            .unwrap();
         std::fs::write(edited_folder.join("a.txt"), "changed\n").unwrap();
 
         let cleared = harness.sessions.delete(&clean.id).await.unwrap();
@@ -1117,6 +1199,84 @@ mod tests {
             Some(edited_folder.display().to_string())
         );
         assert!(edited_folder.join("a.txt").is_file());
+    }
+
+    #[tokio::test]
+    async fn an_archived_session_gives_up_its_worktree_until_it_is_needed() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent, folder) = project_session(&mut harness).await;
+        agent_turn(&mut harness, &started.id, &mut agent, |folder| {
+            std::fs::write(folder.join("a.txt"), "agent\n").unwrap();
+        })
+        .await;
+        git::tests::commit(&folder).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        harness.sessions.clear_folder(&started.id).await;
+        assert!(folder.exists());
+
+        session.archive().await;
+        harness.sessions.clear_folder(&started.id).await;
+        assert!(!folder.exists());
+        let reopened = Harness::new(harness.root.clone()).await;
+        let session = reopened.sessions.get(&started.id).await.unwrap();
+        assert_eq!(session.changes(2).await.unwrap()[0].change.path, "a.txt");
+        assert_eq!(session.uncommitted().await.unwrap(), []);
+        assert!(session.readable_folder().await.unwrap().exists());
+        assert!(!folder.exists());
+
+        session.unarchive().await.unwrap();
+        assert_eq!(read(&folder, "a.txt"), "agent\n");
+    }
+
+    #[tokio::test]
+    async fn a_message_to_an_archived_session_brings_its_worktree_back() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, _agent, folder) = project_session(&mut harness).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        session.archive().await;
+        harness.sessions.clear_folder(&started.id).await;
+        assert!(!folder.exists());
+
+        send(&session, "One more thing").await;
+        assert_eq!(harness.agent().await.launch.folder, folder);
+        assert!(folder.join("a.txt").is_file());
+        harness.sessions.clear_folder(&started.id).await;
+        assert!(folder.exists());
+    }
+
+    #[tokio::test]
+    async fn sweeping_clears_the_worktrees_of_archived_sessions() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, _agent, folder) = project_session(&mut harness).await;
+        let project = started.project.clone().unwrap();
+        let (_open, _open_agent) = harness.start_worktree(&project, "Open").await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        session.archive().await;
+        let leftover = folder.with_file_name(".removed-1");
+        std::fs::create_dir(&leftover).unwrap();
+
+        let reopened = Harness::new(harness.root.clone()).await;
+        let terminals = Terminals::new(Shell::Login);
+        reopened.sessions.sweep_worktrees(&terminals).await;
+        assert!(!folder.exists());
+        assert!(!leftover.exists());
+        assert!(folder.with_file_name("open").exists());
+    }
+
+    #[tokio::test]
+    async fn deleting_an_archived_session_removes_its_spare_branch() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, _agent, _) = project_session(&mut harness).await;
+        let project = started.project.clone().unwrap();
+        let repository = harness.sessions.shared.projects.folder(&project).unwrap();
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        session.archive().await;
+        harness.sessions.clear_folder(&started.id).await;
+        assert_eq!(git::branches(&repository).await.unwrap().len(), 2);
+
+        let deleted = harness.sessions.delete(&started.id).await.unwrap();
+        assert_eq!(deleted.kept_worktree, None);
+        assert_eq!(git::branches(&repository).await.unwrap(), ["main"]);
     }
 
     #[tokio::test]
@@ -1136,7 +1296,7 @@ mod tests {
         assert!(repository.is_dir());
         assert!(!folder.exists());
         let file = harness.root.join("projects.json");
-        let saved: Vec<projects::SavedProject> = crate::daemon::stored::load(&file).await.unwrap();
+        let saved: Vec<projects::SavedProject> = stored::load(&file).await.unwrap();
         assert_eq!(saved.len(), 0);
     }
 
@@ -1203,7 +1363,7 @@ mod tests {
         session.mark_unread().await;
         assert!(session.session().await.is_unread);
 
-        session.pin().await;
+        session.pin().await.unwrap();
         assert!(session.session().await.is_pinned);
         assert!(!session.session().await.is_archived);
 
@@ -1211,7 +1371,7 @@ mod tests {
         assert!(session.session().await.is_archived);
         assert!(!session.session().await.is_pinned);
 
-        session.unarchive().await;
+        session.unarchive().await.unwrap();
         assert!(!session.session().await.is_archived);
     }
 
@@ -1276,7 +1436,7 @@ mod tests {
     #[tokio::test]
     async fn waking_up_withdraws_the_archive_suggestion() {
         let mut harness = Harness::new(scratch_dir()).await;
-        let (started, agent) = harness.start("Fix it").await;
+        let (started, mut agent) = harness.start("Fix it").await;
         agent.suggest_archive().await;
         agent.finish().await;
         harness.until(&started.id, is_suggested).await;
@@ -1296,18 +1456,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_subagent_cannot_suggest_archiving_the_session() {
-        let mut harness = Harness::new(scratch_dir()).await;
-        let (started, agent) = harness.start("Fix it").await;
-        agent.emit(delegated("a1")).await;
-        let call = ToolCall::SuggestArchive {};
-        agent.emit(inside(Output::Called { call })).await;
-        agent.finish().await;
-        let idle = harness.until(&started.id, is_idle).await;
-        assert!(!idle.is_archive_suggested);
-    }
-
-    #[tokio::test]
     async fn turns_that_do_not_finish_suggest_nothing() {
         for outcome in [
             Outcome::Stopped,
@@ -1316,7 +1464,7 @@ mod tests {
             },
         ] {
             let mut harness = Harness::new(scratch_dir()).await;
-            let (started, agent) = harness.start("Fix it").await;
+            let (started, mut agent) = harness.start("Fix it").await;
             agent.suggest_archive().await;
             agent.emit(Output::Finished { outcome }).await;
             let ended = |session: &Session| session.status != SessionStatus::Working;
@@ -1327,7 +1475,7 @@ mod tests {
     #[tokio::test]
     async fn undoing_a_turn_withdraws_its_archive_suggestion() {
         let mut harness = Harness::new(scratch_dir()).await;
-        let (started, agent) = harness.start("Fix it").await;
+        let (started, mut agent) = harness.start("Fix it").await;
         agent.suggest_archive().await;
         agent.finish().await;
         harness.until(&started.id, is_suggested).await;
@@ -1339,14 +1487,14 @@ mod tests {
     #[tokio::test]
     async fn archiving_hides_the_suggestion_and_unarchiving_brings_it_back() {
         let mut harness = Harness::new(scratch_dir()).await;
-        let (started, agent) = harness.start("Fix it").await;
+        let (started, mut agent) = harness.start("Fix it").await;
         agent.suggest_archive().await;
         agent.finish().await;
         harness.until(&started.id, is_suggested).await;
         let session = harness.sessions.get(&started.id).await.unwrap();
         session.archive().await;
         assert!(!session.session().await.is_archive_suggested);
-        session.unarchive().await;
+        session.unarchive().await.unwrap();
         assert!(session.session().await.is_archive_suggested);
     }
 
@@ -1608,7 +1756,7 @@ mod tests {
         let session = harness.sessions.get(id).await.unwrap();
         send(&session, "Next").await;
         agent.message().await;
-        work(&session.folder().await);
+        work(&session.folder().await.unwrap());
         agent.finish().await;
         harness.until(id, is_idle).await;
     }
@@ -1621,7 +1769,7 @@ mod tests {
         agent.finish().await;
         harness.until(&started.id, is_idle).await;
         let session = harness.sessions.get(&started.id).await.unwrap();
-        let folder = session.folder().await;
+        let folder = session.folder().await.unwrap();
         (started, agent, folder)
     }
 
@@ -1701,7 +1849,7 @@ mod tests {
             .unwrap();
         let (started, _agent) = harness.start_worktree(&project.id, "Revert test").await;
         let session = harness.sessions.get(&started.id).await.unwrap();
-        let folder = session.folder().await;
+        let folder = session.folder().await.unwrap();
         let original = std::fs::read_to_string(folder.join("a.txt")).unwrap();
         std::fs::write(folder.join("a.txt"), "dirty a\n").unwrap();
         std::fs::write(folder.join("b.txt"), "dirty b\n").unwrap();

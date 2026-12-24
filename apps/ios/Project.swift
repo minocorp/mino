@@ -5,6 +5,16 @@ let fonts: ResourceFileElements = .resources(
     fontNames.map { "../../packages/ui/src/assets/fonts/\($0)" }
 )
 
+let keychainGroups: Plist.Value = ["$(AppIdentifierPrefix)ai.minocorp.mino"]
+
+func appStoreSigning(profile: String) -> SettingsDictionary {
+    [
+        "CODE_SIGN_STYLE": "Manual",
+        "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "Apple Distribution",
+        "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": .string(profile),
+    ]
+}
+
 let project = Project(
     name: "Mino",
     options: .options(
@@ -14,6 +24,7 @@ let project = Project(
     packages: [
         .local(path: "Packages/DesignSystem"),
         .local(path: "Packages/MinoCore"),
+        .local(path: "Packages/SealedAlerts"),
         .local(path: "Packages/TranscriptUI"),
         .remote(
             url: "https://github.com/migueldeicaza/SwiftTerm",
@@ -56,8 +67,6 @@ let project = Project(
                     "NSCameraUsageDescription":
                         "Scan the code mino shows on your computer, and take photos to send.",
                     "UIAppFonts": .array(fontNames.map { .string($0) }),
-                    "UIBackgroundModes": ["fetch"],
-                    "BGTaskSchedulerPermittedIdentifiers": ["ai.minocorp.mino.check"],
                 ]
             ),
             resources: fonts,
@@ -65,19 +74,51 @@ let project = Project(
                 "App/Sources",
                 "App/Resources",
             ],
+            entitlements: .dictionary([
+                "aps-environment": "$(APS_ENVIRONMENT)",
+                "keychain-access-groups": keychainGroups,
+            ]),
             dependencies: [
+                .target(name: "MinoNotifications"),
                 .package(product: "DesignSystem"),
                 .package(product: "MinoCore"),
+                .package(product: "SealedAlerts"),
                 .package(product: "TranscriptUI"),
                 .package(product: "SwiftTerm"),
             ],
             settings: .settings(
-                base: ["ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": ""],
-                release: [
-                    "CODE_SIGN_STYLE": "Manual",
-                    "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "Apple Distribution",
-                    "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": "ai.minocorp.mino App Store",
+                base: [
+                    "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "",
+                    "APS_ENVIRONMENT": "development",
                 ],
+                release: appStoreSigning(profile: "ai.minocorp.mino App Store")
+                    .merging(["APS_ENVIRONMENT": "production"]),
+            ),
+        ),
+        .target(
+            name: "MinoNotifications",
+            destinations: [.iPhone],
+            product: .appExtension,
+            bundleId: "ai.minocorp.mino.notifications",
+            deploymentTargets: .iOS("26.0"),
+            infoPlist: .extendingDefault(
+                with: [
+                    "CFBundleDisplayName": "Mino",
+                    "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+                    "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
+                    "NSExtension": [
+                        "NSExtensionPointIdentifier": "com.apple.usernotifications.service",
+                        "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).NotificationService",
+                    ],
+                ]
+            ),
+            buildableFolders: ["Notifications/Sources"],
+            entitlements: .dictionary(["keychain-access-groups": keychainGroups]),
+            dependencies: [
+                .package(product: "SealedAlerts")
+            ],
+            settings: .settings(
+                release: appStoreSigning(profile: "ai.minocorp.mino.notifications App Store")
             ),
         ),
         .target(
