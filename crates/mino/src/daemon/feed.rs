@@ -236,6 +236,7 @@ mod tests {
             status: SessionStatus::Working,
             is_unread: false,
             is_archived: false,
+            is_archive_suggested: false,
             is_pinned: false,
             queued: Vec::new(),
             updated_at_ms: 0,

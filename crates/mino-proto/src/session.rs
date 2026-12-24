@@ -194,6 +194,10 @@ impl Method for UploadsRead {
     type Output = String;
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is a separate field that clients read"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Session {
     pub id: String,
@@ -210,6 +214,8 @@ pub struct Session {
     pub is_unread: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_archived: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_archive_suggested: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_pinned: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -680,6 +686,7 @@ mod tests {
             status: SessionStatus::Working,
             is_unread: false,
             is_archived: false,
+            is_archive_suggested: false,
             is_pinned: false,
             queued: Vec::new(),
             updated_at_ms: 1,

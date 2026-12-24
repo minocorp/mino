@@ -6,11 +6,13 @@ use serde_json::{Value, json};
 use tokio::process::Command;
 use uuid::Uuid;
 
+use mino_client::VERSION;
 use mino_proto::{
     Action, Model, Outcome, Question, QuestionOption, SlashCommand, Step, StepStatus,
 };
 
 use crate::daemon::agent::process::{Effects, Pipes, Protocol};
+use crate::daemon::agent::tools::{NAMESPACE, TOOLS, ToolCall, reply_to};
 use crate::daemon::agent::{
     Answer, Catalog, Delegation, Input, Launch, Message, Output, answer_text, command_detail,
     count_lines, first_line, items, relative, signed_lines, text, text_with_files,
@@ -315,6 +317,10 @@ impl Claude {
         if name == QUESTION_TOOL {
             return None;
         }
+        if let Some(tool) = mino_tool(name) {
+            let call = ToolCall::parse(tool, &block["input"])?;
+            return Some(Output::Called { call });
+        }
         let step = step_of(name, &block["input"], &self.folder);
         let command = block["input"]["command"].as_str().unwrap_or_default();
         let running = Running {
@@ -372,6 +378,9 @@ impl Claude {
         let Some(id) = message["request_id"].as_str() else {
             return Effects::default();
         };
+        if request["subtype"] == "mcp_message" {
+            return mcp_message(id, &request["message"]);
+        }
         if request["subtype"] != "can_use_tool" {
             return Effects::send(json!({
                 "type": "control_response",
@@ -422,7 +431,11 @@ impl Claude {
 
 impl Protocol for Claude {
     fn open(&mut self) -> Effects {
-        Effects::default()
+        self.request(&json!({
+            "subtype": "initialize",
+            "hooks": null,
+            "sdkMcpServers": [NAMESPACE],
+        }))
     }
 
     fn accept(&mut self, input: Input) -> Effects {
@@ -490,15 +503,63 @@ fn control(id: &str, request: &Value) -> Value {
     json!({"type": "control_request", "request_id": id, "request": request})
 }
 
-fn allow(id: &str, input: &Value) -> Value {
+fn respond(id: &str, response: &Value) -> Value {
     json!({
         "type": "control_response",
-        "response": {
-            "subtype": "success",
-            "request_id": id,
-            "response": {"behavior": "allow", "updatedInput": input},
-        },
+        "response": {"subtype": "success", "request_id": id, "response": response},
     })
+}
+
+fn allow(id: &str, input: &Value) -> Value {
+    respond(id, &json!({"behavior": "allow", "updatedInput": input}))
+}
+
+fn mcp_message(id: &str, message: &Value) -> Effects {
+    let params = &message["params"];
+    let result = match message["method"].as_str() {
+        Some("initialize") => mcp_server(params),
+        Some("tools/list") => json!({"tools": mcp_tools()}),
+        Some("tools/call") => mcp_reply(params),
+        _ => json!({}),
+    };
+    let answer = json!({"jsonrpc": "2.0", "id": message["id"], "result": result});
+    Effects::send(respond(id, &json!({"mcp_response": answer})))
+}
+
+fn mcp_server(params: &Value) -> Value {
+    json!({
+        "protocolVersion": params["protocolVersion"],
+        "capabilities": {"tools": {}},
+        "serverInfo": {"name": NAMESPACE, "version": VERSION},
+    })
+}
+
+fn mcp_tools() -> Vec<Value> {
+    TOOLS
+        .iter()
+        .map(|tool| {
+            json!({
+                "name": tool.name,
+                "description": tool.description,
+                "inputSchema": (tool.input_schema)(),
+                "_meta": {"anthropic/alwaysLoad": true},
+            })
+        })
+        .collect()
+}
+
+fn mcp_reply(params: &Value) -> Value {
+    let name = params["name"].as_str().unwrap_or_default();
+    let call = ToolCall::parse(name, &params["arguments"]);
+    json!({
+        "content": [{"type": "text", "text": reply_to(call.as_ref())}],
+        "isError": call.is_none(),
+    })
+}
+
+fn mino_tool(name: &str) -> Option<&str> {
+    let (server, tool) = name.strip_prefix("mcp__")?.split_once("__")?;
+    (server == NAMESPACE).then_some(tool)
 }
 
 fn user_message(uuid: &str, content: &Value) -> Value {
@@ -769,6 +830,62 @@ mod tests {
         assert!(!title(
             &resumed.accept(Input::Message(message(1, "Fix it")))
         ));
+    }
+
+    fn mcp(method: &str, params: &Value) -> Value {
+        json!({
+            "type": "control_request",
+            "request_id": "r1",
+            "request": {
+                "subtype": "mcp_message",
+                "server_name": "mino",
+                "message": {"jsonrpc": "2.0", "id": 4, "method": method, "params": params},
+            },
+        })
+    }
+
+    fn mcp_result(effects: &Effects) -> &Value {
+        let response = &effects.send[0]["response"];
+        assert_eq!(response["request_id"], "r1");
+        let answer = &response["response"]["mcp_response"];
+        assert_eq!(answer["id"], 4);
+        &answer["result"]
+    }
+
+    #[test]
+    fn claude_is_offered_the_tools_of_mino() {
+        let mut claude = claude(None);
+        let opened = claude.open();
+        assert_eq!(opened.send[0]["request"]["sdkMcpServers"], json!(["mino"]));
+        let listed = claude.receive(&mcp("tools/list", &json!({})));
+        assert_eq!(mcp_result(&listed)["tools"][0]["name"], "suggest_archive");
+    }
+
+    #[test]
+    fn calls_to_the_tools_of_mino_are_answered_and_not_shown_as_steps() {
+        let mut claude = claude(None);
+        let used = claude.receive(&assistant(
+            "m1",
+            &json!({"type": "tool_use", "id": "t1", "name": "mcp__mino__suggest_archive", "input": {}}),
+        ));
+        let call = ToolCall::SuggestArchive {};
+        assert_eq!(
+            used.emit,
+            [
+                Output::Called { call },
+                Output::Anchored { at: "m1".into() }
+            ]
+        );
+        let params = json!({"name": "suggest_archive", "arguments": {}});
+        let answered = claude.receive(&mcp("tools/call", &params));
+        assert_eq!(mcp_result(&answered)["isError"], false);
+    }
+
+    #[test]
+    fn calls_to_unknown_tools_fail() {
+        let mut claude = claude(None);
+        let called = claude.receive(&mcp("tools/call", &json!({"name": "nope"})));
+        assert_eq!(mcp_result(&called)["isError"], true);
     }
 
     #[test]

@@ -2,6 +2,7 @@ mod claude;
 mod codex;
 mod installed;
 mod process;
+mod tools;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -16,6 +17,7 @@ use crate::daemon::tailscale::BoxFuture;
 
 pub use installed::InstalledAgents;
 pub use process::AgentProcess;
+pub use tools::ToolCall;
 
 const OUTPUT_MAX_BYTES: usize = 20_000;
 
@@ -111,6 +113,9 @@ pub enum Output {
         item: String,
         questions: Vec<Question>,
     },
+    Called {
+        call: ToolCall,
+    },
     Delegated {
         item: String,
         delegation: Delegation,
@@ -147,6 +152,7 @@ impl Output {
             | Self::Wrote { .. }
             | Self::Said { .. }
             | Self::Asked { .. }
+            | Self::Called { .. }
             | Self::Delegated { .. } => true,
             Self::Started { .. }
             | Self::Titled { .. }

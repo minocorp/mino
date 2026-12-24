@@ -103,7 +103,7 @@ export type TerminalsResizeParams = { id: string, size: TerminalSize, };
 
 export type TerminalEvent = { "kind": "snapshot", data: string, } | { "kind": "output", data: string, } | { "kind": "exited" };
 
-export type Session = { id: string, title: string, project?: string | null, worktree_branch?: string | null, pull_request?: PullRequest | null, status: SessionStatus, is_unread: boolean, is_archived?: boolean, is_pinned?: boolean, queued?: Array<QueuedMessage>, updated_at_ms: number, working_since_ms?: number | null, latest?: Latest | null, agent: Agent, model: string, effort?: string | null, };
+export type Session = { id: string, title: string, project?: string | null, worktree_branch?: string | null, pull_request?: PullRequest | null, status: SessionStatus, is_unread: boolean, is_archived?: boolean, is_archive_suggested?: boolean, is_pinned?: boolean, queued?: Array<QueuedMessage>, updated_at_ms: number, working_since_ms?: number | null, latest?: Latest | null, agent: Agent, model: string, effort?: string | null, };
 
 export type PullRequest = { number: number, url: string, state: PullRequestState, };
 

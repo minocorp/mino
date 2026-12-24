@@ -338,6 +338,7 @@ impl Conversation {
             Output::Anchored { at } => self.anchor(at),
             Output::Started { .. }
             | Output::Titled { .. }
+            | Output::Called { .. }
             | Output::Delegated { .. }
             | Output::Inside { .. }
             | Output::Returned { .. }

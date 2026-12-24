@@ -14,7 +14,7 @@ use mino_proto::{
     UndoScope,
 };
 
-use crate::daemon::agent::{self, AttachedFile, Input, Launch, Message, Output};
+use crate::daemon::agent::{self, AttachedFile, Input, Launch, Message, Output, ToolCall};
 use crate::daemon::git::{self, Restore, Snapshots};
 use crate::daemon::sessions::Shared;
 use crate::daemon::sessions::conversation::{Conversation, Ended, Reading};
@@ -236,6 +236,7 @@ impl LiveSession {
             .conversation
             .undo(turn)
             .context("there is nothing to undo")?;
+        state.summary.has_archive_suggestion = false;
         let agent = state.summary.session.choice.agent;
         let resume = state.summary.resume.take();
         state.summary.resume = resume.and_then(|resume| {
@@ -409,6 +410,7 @@ impl LiveSession {
     }
 
     async fn deliver(self: &Arc<Self>, state: &mut State, input: Input) {
+        state.summary.has_archive_suggestion = false;
         let is_sent = state
             .process
             .as_ref()
@@ -498,6 +500,9 @@ impl LiveSession {
                 if matches!(output, Output::Asked { .. }) {
                     state.summary.session.updated_at_ms = unix_now_ms();
                 }
+                if let Output::Called { call } = &output {
+                    perform(&mut state.summary, call);
+                }
                 if let Output::Delegated { delegation, .. } = &output {
                     self.recall_subagent(&mut state, &delegation.subagent).await;
                 }
@@ -543,11 +548,13 @@ impl LiveSession {
             Reading::Waiting
         };
         state.conversation.begin_turn(now, before, unread);
+        state.summary.has_archive_suggestion = false;
         state.summary.session.updated_at_ms = now;
     }
 
     async fn finish(&self, state: &mut State, outcome: Outcome) {
         state.summary.session.is_unread = outcome != Outcome::Stopped;
+        state.summary.has_archive_suggestion &= outcome == Outcome::Done;
         let after = self.snapshot(&state.summary).await;
         let changes = self.changes_since(state, after.as_deref()).await;
         let now = unix_now_ms();
@@ -667,6 +674,7 @@ impl LiveSession {
             .conversation
             .latest()
             .filter(|latest| session.is_unread || !matches!(latest, Latest::Reply { .. }));
+        state.summary.settle_archive_suggestion();
         if is_rewritten {
             self.store.rewrite(&state.conversation.records()).await?;
         } else {
@@ -710,6 +718,12 @@ fn receive(
             }
         }
     })
+}
+
+fn perform(summary: &mut Summary, call: &ToolCall) {
+    match call {
+        ToolCall::SuggestArchive {} => summary.has_archive_suggestion = true,
+    }
 }
 
 fn message_of(state: &State, id: u64, text: String, files: Vec<AttachedFile>) -> Message {

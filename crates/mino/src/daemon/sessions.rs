@@ -141,6 +141,7 @@ impl Sessions {
             status: SessionStatus::Idle,
             is_unread: false,
             is_archived: false,
+            is_archive_suggested: false,
             is_pinned: false,
             queued: Vec::new(),
             updated_at_ms: unix_now_ms(),
@@ -153,6 +154,7 @@ impl Sessions {
             folder: place.folder,
             last_branch: None,
             is_renamed: false,
+            has_archive_suggestion: false,
             resume: None,
         };
         let live = LiveSession::new(Arc::clone(&self.shared), summary);
@@ -285,6 +287,7 @@ impl Sessions {
                     return;
                 }
                 summary.session.pull_request = Some(pull_request);
+                summary.settle_archive_suggestion();
                 self.shared.publish(&summary.session);
                 if let Err(err) = Store::new(&self.shared.root, id).save(summary).await {
                     self.shared.log.line(format_args!("session {id}: {err:#}"));
@@ -430,7 +433,9 @@ mod tests {
     };
 
     use super::*;
-    use crate::daemon::agent::{AgentProcess, Catalog, Delegation, Input, Launch, Output, Resume};
+    use crate::daemon::agent::{
+        AgentProcess, Catalog, Delegation, Input, Launch, Output, Resume, ToolCall,
+    };
     use crate::daemon::tailscale::BoxFuture;
     use crate::daemon::tests::scratch_dir;
 
@@ -507,6 +512,11 @@ mod tests {
                 questions: vec![question],
             })
             .await;
+        }
+
+        async fn suggest_archive(&self) {
+            let call = ToolCall::SuggestArchive {};
+            self.emit(Output::Called { call }).await;
         }
 
         async fn finish(&self) {
@@ -1072,6 +1082,134 @@ mod tests {
             url: format!("https://github.com/shop/web/pull/{number}"),
             state,
         }
+    }
+
+    fn is_suggested(session: &Session) -> bool {
+        session.is_archive_suggested
+    }
+
+    #[tokio::test]
+    async fn an_archive_suggestion_shows_once_the_turn_is_done() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent) = harness.start("Fix it").await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        agent.suggest_archive().await;
+        agent
+            .emit(Output::Titled {
+                title: "Fix".into(),
+            })
+            .await;
+        let working = harness.until(&started.id, |session| session.title == "Fix");
+        assert!(!working.await.is_archive_suggested);
+        agent.finish().await;
+        harness.until(&started.id, is_suggested).await;
+
+        send(&session, "One more thing").await;
+        assert!(!session.session().await.is_archive_suggested);
+        agent.message().await;
+        agent.finish().await;
+        let idle = harness.until(&started.id, is_idle).await;
+        assert!(!idle.is_archive_suggested);
+    }
+
+    #[tokio::test]
+    async fn a_message_sent_after_the_suggestion_withdraws_it() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent) = harness.start("Fix it").await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        agent.suggest_archive().await;
+        agent
+            .emit(Output::Titled {
+                title: "Fix".into(),
+            })
+            .await;
+        harness
+            .until(&started.id, |session| session.title == "Fix")
+            .await;
+        send(&session, "Wait, also this").await;
+        let (message, _) = agent.message().await;
+        agent.emit(Output::Read { message }).await;
+        agent.finish().await;
+        let idle = harness.until(&started.id, is_idle).await;
+        assert!(!idle.is_archive_suggested);
+    }
+
+    #[tokio::test]
+    async fn a_subagent_cannot_suggest_archiving_the_session() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, agent) = harness.start("Fix it").await;
+        agent.emit(delegated("a1")).await;
+        let call = ToolCall::SuggestArchive {};
+        agent.emit(inside(Output::Called { call })).await;
+        agent.finish().await;
+        let idle = harness.until(&started.id, is_idle).await;
+        assert!(!idle.is_archive_suggested);
+    }
+
+    #[tokio::test]
+    async fn turns_that_do_not_finish_suggest_nothing() {
+        for outcome in [
+            Outcome::Stopped,
+            Outcome::Failed {
+                message: "overloaded".into(),
+            },
+        ] {
+            let mut harness = Harness::new(scratch_dir()).await;
+            let (started, agent) = harness.start("Fix it").await;
+            agent.suggest_archive().await;
+            agent.emit(Output::Finished { outcome }).await;
+            let ended = |session: &Session| session.status != SessionStatus::Working;
+            assert!(!harness.until(&started.id, ended).await.is_archive_suggested);
+        }
+    }
+
+    #[tokio::test]
+    async fn undoing_a_turn_withdraws_its_archive_suggestion() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, agent) = harness.start("Fix it").await;
+        agent.suggest_archive().await;
+        agent.finish().await;
+        harness.until(&started.id, is_suggested).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        session.undo(1, UndoScope::Messages).await.unwrap();
+        assert!(!session.session().await.is_archive_suggested);
+    }
+
+    #[tokio::test]
+    async fn archiving_hides_the_suggestion_and_unarchiving_brings_it_back() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, agent) = harness.start("Fix it").await;
+        agent.suggest_archive().await;
+        agent.finish().await;
+        harness.until(&started.id, is_suggested).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        session.archive().await;
+        assert!(!session.session().await.is_archive_suggested);
+        session.unarchive().await;
+        assert!(session.session().await.is_archive_suggested);
+    }
+
+    #[tokio::test]
+    async fn an_archive_suggestion_waits_for_the_pull_request_even_across_a_restart() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent, _) = project_session(&mut harness).await;
+        let open = pull_request(7, PullRequestState::Open);
+        harness.sessions.set_pull_request(&started.id, open).await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        send(&session, "Ship it").await;
+        agent.message().await;
+        agent.suggest_archive().await;
+        agent.finish().await;
+        let idle = harness.until(&started.id, is_idle).await;
+        assert!(!idle.is_archive_suggested);
+
+        let reopened = Harness::new(harness.root.clone()).await;
+        let merged = pull_request(7, PullRequestState::Merged);
+        reopened
+            .sessions
+            .set_pull_request(&started.id, merged)
+            .await;
+        reopened.until(&started.id, is_suggested).await;
     }
 
     #[tokio::test]
