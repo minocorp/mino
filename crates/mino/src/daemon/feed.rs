@@ -30,7 +30,7 @@ pub enum Feed {
 #[derive(Debug)]
 pub struct SessionList {
     receiver: watch::Receiver<Vec<Session>>,
-    sent: Vec<Session>,
+    sent: Option<Vec<Session>>,
     sent_at: Instant,
 }
 
@@ -111,28 +111,30 @@ impl SessionList {
     fn new(receiver: watch::Receiver<Vec<Session>>) -> Self {
         Self {
             receiver: from_now(receiver),
-            sent: Vec::new(),
+            sent: None,
             sent_at: Instant::now(),
         }
     }
 
     async fn next(&mut self) -> Option<&[Session]> {
         self.receiver.changed().await.ok()?;
-        loop {
+        let list = loop {
             let list = self.receiver.borrow_and_update().clone();
-            if !only_steps_differ(&self.sent, &list) {
-                self.sent = list;
-                break;
+            let is_urgent = self
+                .sent
+                .as_ref()
+                .is_none_or(|sent| !only_steps_differ(sent, &list));
+            if is_urgent {
+                break list;
             }
             let pause = self.sent_at + STEP_PAUSE;
             let Ok(changed) = tokio::time::timeout_at(pause, self.receiver.changed()).await else {
-                self.sent = list;
-                break;
+                break list;
             };
             changed.ok()?;
-        }
+        };
         self.sent_at = Instant::now();
-        Some(&self.sent)
+        Some(self.sent.insert(list))
     }
 }
 
@@ -249,6 +251,15 @@ mod tests {
                 },
             }),
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_empty_first_list_goes_at_once() {
+        let sender = watch::Sender::new(Vec::new());
+        let started = Instant::now();
+        let mut list = SessionList::new(sender.subscribe());
+        assert_eq!(list.next().await.unwrap(), []);
+        assert_eq!(started.elapsed(), Duration::ZERO);
     }
 
     #[tokio::test(start_paused = true)]
