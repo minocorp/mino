@@ -275,9 +275,7 @@ export class HostManager {
     if (!entry?.connection) {
       throw new Error(`host ${hostId} is offline`);
     }
-    const sub = await entry.connection.subscribe<TranscriptEvent>(topic, onEvent);
-    onEvent(sub.initial);
-    return sub.unsubscribe;
+    return entry.connection.subscribe<TranscriptEvent>(topic, onEvent);
   }
 
   async subscribeTerminal(
@@ -289,9 +287,7 @@ export class HostManager {
     if (!entry?.connection) {
       throw new Error(`host ${hostId} is offline`);
     }
-    const sub = await entry.connection.subscribe<TerminalEvent>({ terminal: terminalId }, onEvent);
-    onEvent(sub.initial);
-    return sub.unsubscribe;
+    return entry.connection.subscribe<TerminalEvent>({ terminal: terminalId }, onEvent);
   }
 
   dispose(): void {
@@ -395,7 +391,7 @@ export class HostManager {
         }
       });
 
-      const [daemonSub, projectsSub, sessionsSub, settingsSub] = await Promise.all([
+      await Promise.all([
         connection.subscribe<Status>("daemon", (status) => {
           entry.status = status;
           entry.meta.seenAtMs = Date.now();
@@ -417,12 +413,6 @@ export class HostManager {
         }),
       ]);
 
-      entry.status = daemonSub.initial;
-      entry.meta.projects = projectsSub.initial;
-      this.detectNotifications(entry.meta.id, entry.meta.sessions, sessionsSub.initial);
-      entry.meta.sessions = sessionsSub.initial;
-      entry.settings = settingsSub.initial;
-      this.scheduleEmit();
       this.keepStartingAtLogin(entry, connection);
       if (entry.meta.isLocal) void this.replaceOlderDaemon();
 

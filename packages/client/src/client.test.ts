@@ -158,12 +158,12 @@ describe("@mino/client inbox & outline", () => {
     const conn = new Connection(transport);
     expect(await conn.call("ping", null)).toBe("pong");
     const received: unknown[] = [];
-    const sub = await conn.subscribe<{ n: number }>("daemon", (v) => received.push(v));
-    expect(sub.initial).toEqual({ n: 1 });
+    await conn.subscribe<{ n: number }>("daemon", (v) => received.push(v));
+    expect(received).toEqual([{ n: 1 }]);
     emit.line?.(
       JSON.stringify({ jsonrpc: "2.0", method: "event", params: { subscription: 7, value: { n: 2 } } }),
     );
-    expect(received).toEqual([{ n: 2 }]);
+    expect(received).toEqual([{ n: 1 }, { n: 2 }]);
   });
 
   test("closes a connection that stops answering", async () => {
