@@ -123,7 +123,7 @@ function StepLabel({ step }: { step: Step }) {
 
 function Details({ children }: { children: ReactNode }) {
   return (
-    <div className="surface mt-2 max-h-80 overflow-auto px-3 py-2 font-mono text-xs/5 whitespace-pre select-text">
+    <div className="surface mt-2 max-h-80 overflow-auto px-3 py-2 font-mono text-xs/[20px] whitespace-pre select-text">
       {children}
     </div>
   );
@@ -133,7 +133,7 @@ function DetailLines({ lines }: { lines: string[] }) {
   return (
     <Details>
       {lines.map((line, index) => (
-        <div key={index} className={cn("min-h-5 text-muted-foreground", LINE_TONES[line[0]])}>
+        <div key={index} className={cn("min-h-[20px] text-muted-foreground", LINE_TONES[line[0]])}>
           {line}
         </div>
       ))}

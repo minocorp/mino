@@ -1,6 +1,9 @@
-import type { ComposerDraft, createMinoStore, MinoStoreState } from "@mino/state";
+import { type ComposerDraft, type createMinoStore, type MinoStoreState, PANEL_WIDTH, SIDEBAR_WIDTH } from "@mino/state";
 
-const PREFERENCES_KEY = "mino-desktop-prefs-v1";
+const PREFERENCES_KEY = "mino-desktop-prefs-v2";
+const FORMER_PREFERENCES_KEY = "mino-desktop-prefs-v1";
+const FORMER_SIDEBAR_WIDTH = 240;
+const FORMER_PANEL_WIDTH = 420;
 const DRAFTS_KEY = "mino-desktop-drafts-v1";
 const DRAFT_SAVE_DELAY_MS = 400;
 
@@ -47,6 +50,23 @@ function write(storage: Storage, key: string, value: unknown): void {
   } catch (error) {
     console.warn(`Could not save ${key}`, error);
   }
+}
+
+function chosenWidth(width: number | undefined, former: number, { min }: { min: number }): number | undefined {
+  return width === undefined || width === former ? undefined : Math.max(min, width);
+}
+
+function readPreferences(storage: Storage): Partial<Preferences> | null {
+  const saved = read<Partial<Preferences>>(storage, PREFERENCES_KEY);
+  if (saved) return saved;
+  const former = read<Partial<Preferences>>(storage, FORMER_PREFERENCES_KEY);
+  return (
+    former && {
+      ...former,
+      sidebarWidth: chosenWidth(former.sidebarWidth, FORMER_SIDEBAR_WIDTH, SIDEBAR_WIDTH),
+      panelWidth: chosenWidth(former.panelWidth, FORMER_PANEL_WIDTH, PANEL_WIDTH),
+    }
+  );
 }
 
 type Drafts = MinoStoreState["drafts"];
@@ -97,7 +117,7 @@ function persistDrafts(store: MinoStore, storage: Storage) {
 }
 
 export function persistStore(store: MinoStore, storage: Storage) {
-  const preferences = read<Partial<Preferences>>(storage, PREFERENCES_KEY);
+  const preferences = readPreferences(storage);
   if (preferences) store.setState(pickPreferences(preferences));
 
   store.subscribe((state, previous) => {

@@ -29,6 +29,7 @@ import { loadWindow, saveWindow } from "./window-bounds";
 import { WINDOW_BACKGROUND } from "./window-colors";
 
 const CRASH_LOOP_MS = 10_000;
+const DEFAULT_SIZE = { width: 1280, height: 840 };
 
 let hostManager: HostManager;
 const previewManager = new PreviewManager();
@@ -71,6 +72,11 @@ function reloadAfterCrash(win: BrowserWindow): void {
   });
 }
 
+function defaultSize(): { width: number; height: number } {
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize;
+  return { width: Math.min(DEFAULT_SIZE.width, width), height: Math.min(DEFAULT_SIZE.height, height) };
+}
+
 function createMainWindow(): BrowserWindow {
   const isMac = process.platform === "darwin";
   const saved =
@@ -81,13 +87,13 @@ function createMainWindow(): BrowserWindow {
         )
       : null;
   const win = new BrowserWindow({
-    ...(saved?.bounds ?? { width: 1120, height: 740 }),
+    ...(saved?.bounds ?? defaultSize()),
     minWidth: 760,
     minHeight: 520,
     show: false,
     backgroundColor: WINDOW_BACKGROUND.dark,
     titleBarStyle: isMac ? "hiddenInset" : "default",
-    ...(isMac ? { trafficLightPosition: { x: 14, y: 14 } } : {}),
+    ...(isMac ? { trafficLightPosition: { x: 14, y: 17 } } : {}),
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.cjs"),
       sandbox: true,

@@ -19,7 +19,7 @@ interface OpenTerminal {
 function createTerminal(container: HTMLElement): OpenTerminal {
   const terminal = new Terminal({
     fontFamily: '"SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace',
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 1.35,
     cursorBlink: true,
     allowProposedApi: true,

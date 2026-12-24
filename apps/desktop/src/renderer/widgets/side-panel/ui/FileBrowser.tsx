@@ -14,7 +14,7 @@ import { PanelNote } from "@/shared/ui/PanelNote";
 import { describeFailure } from "../lib/failure";
 import { buildTree, type FileRow, matchRows, treeRows } from "../model/fileRows";
 
-const ROW_HEIGHT = 28;
+const ROW_HEIGHT = 32;
 const INDENT = 14;
 const EDGE_PADDING = 8;
 const NO_PATHS: string[] = [];
@@ -166,8 +166,9 @@ function FileRows({
                 : { role: "treeitem", "aria-level": row.depth + 1 })}
               aria-expanded={row.kind === "folder" ? row.isOpen : undefined}
               onClick={() => onActivate(row)}
-              className="row absolute inset-x-0 top-0 h-7 gap-1.5 pr-2"
+              className="row absolute inset-x-0 top-0 gap-1.5 pr-2"
               style={{
+                height: ROW_HEIGHT,
                 transform: `translateY(${start}px)`,
                 paddingLeft: EDGE_PADDING + (row.kind === "match" ? 0 : row.depth * INDENT),
               }}

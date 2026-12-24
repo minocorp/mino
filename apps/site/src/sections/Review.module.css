@@ -10,7 +10,7 @@
   box-shadow:
     0 0 0 1px var(--input),
     0 32px 64px -36px var(--shadow);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .file {
@@ -73,7 +73,7 @@
   padding-right: 14px;
   color: var(--muted-foreground);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .number svg {

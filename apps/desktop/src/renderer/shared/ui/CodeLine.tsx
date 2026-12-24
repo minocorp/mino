@@ -3,6 +3,8 @@ import { Plus } from "lucide-react";
 
 import type { CodeSpan } from "@/shared/lib/render/types";
 
+export const CODE_LINE_HEIGHT = 20;
+
 export function CodeLine({
   number,
   sign,
@@ -19,7 +21,10 @@ export function CodeLine({
   onComment?: () => void;
 }) {
   return (
-    <div className={cn("group/line flex min-h-5 min-w-max font-mono text-xs/5 whitespace-pre", className)}>
+    <div
+      className={cn("group/line flex min-w-max font-mono text-xs whitespace-pre", className)}
+      style={{ minHeight: CODE_LINE_HEIGHT, lineHeight: `${CODE_LINE_HEIGHT}px` }}
+    >
       <div className="relative w-11 shrink-0 pr-3 text-right text-muted-foreground tabular-nums select-none">
         <span className={cn(onComment && "group-hover/line:invisible group-has-focus-visible/line:invisible")}>
           {number}

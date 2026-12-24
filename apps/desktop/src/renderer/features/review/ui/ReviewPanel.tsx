@@ -6,17 +6,16 @@ import { Spinner } from "@mino/ui/components/spinner";
 import { keyOf } from "@/entities/session";
 import type { ParsedFileDiff } from "@/shared/lib/render/types";
 import { minoStore, useMino } from "@/shared/model/store";
+import { CODE_LINE_HEIGHT } from "@/shared/ui/CodeLine";
 import { PanelNote } from "@/shared/ui/PanelNote";
 import { buildDiffRows, type CommentAnchor, type DiffRow } from "../model/diffRows";
 import { useDiffs } from "../model/useDiffs";
 import { CommentBox } from "./CommentBox";
-import { DiffFileHeader } from "./DiffFileHeader";
+import { DiffFileHeader, FILE_HEADER_HEIGHT } from "./DiffFileHeader";
 import { DiffLine, DiffLinePair } from "./DiffLine";
 import { ReviewPacket } from "./ReviewPacket";
 import { ReviewToolbar } from "./ReviewToolbar";
 
-const FILE_ROW_HEIGHT = 36;
-const LINE_HEIGHT = 20;
 const NO_FILES: ParsedFileDiff[] = [];
 
 export function ReviewPanel({ item }: { item: InboxItem }) {
@@ -64,7 +63,7 @@ function DiffList({ item, files }: { item: InboxItem; files: ParsedFileDiff[] })
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     getItemKey: (index) => rows[index].id,
-    estimateSize: (index) => (rows[index].kind === "file" ? FILE_ROW_HEIGHT : LINE_HEIGHT),
+    estimateSize: (index) => (rows[index].kind === "file" ? FILE_HEADER_HEIGHT : CODE_LINE_HEIGHT),
     overscan: 24,
   });
 
