@@ -13,6 +13,15 @@ impl Method for ProjectsAdd {
 }
 
 #[derive(Debug)]
+pub struct ProjectsRemove;
+
+impl Method for ProjectsRemove {
+    const NAME: &'static str = "projects/remove";
+    type Params = ProjectParams;
+    type Output = ();
+}
+
+#[derive(Debug)]
 pub struct ProjectsBranches;
 
 impl Method for ProjectsBranches {

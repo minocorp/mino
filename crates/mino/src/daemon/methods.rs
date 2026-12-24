@@ -6,13 +6,13 @@ use serde_json::Value;
 
 use mino_proto::{
     AgentsList, DaemonStatus, FilesList, FilesRead, FilesRoot, FilesSearch, FoldersCreate,
-    FoldersList, HostsList, Method, Ping, ProjectsAdd, ProjectsBranches, PullRequestsCheck,
-    RpcError, SessionsAnswer, SessionsArchive, SessionsChanges, SessionsDelete, SessionsHistory,
-    SessionsPin, SessionsQueueCancel, SessionsQueueEdit, SessionsRead, SessionsRename,
-    SessionsRevert, SessionsSend, SessionsStart, SessionsStep, SessionsStop, SessionsUncommitted,
-    SessionsUndo, SessionsUndoPreview, SessionsUnread, SettingsUpdate, TailscaleDisable,
-    TailscaleEnable, TerminalsClose, TerminalsList, TerminalsOpen, TerminalsResize, TerminalsWrite,
-    UploadsAdd, UploadsRead,
+    FoldersList, HostsList, Method, Ping, ProjectsAdd, ProjectsBranches, ProjectsRemove,
+    PullRequestsCheck, RpcError, SessionsAnswer, SessionsArchive, SessionsChanges, SessionsDelete,
+    SessionsHistory, SessionsPin, SessionsQueueCancel, SessionsQueueEdit, SessionsRead,
+    SessionsRename, SessionsRevert, SessionsSend, SessionsStart, SessionsStep, SessionsStop,
+    SessionsUncommitted, SessionsUndo, SessionsUndoPreview, SessionsUnread, SettingsUpdate,
+    TailscaleDisable, TailscaleEnable, TerminalsClose, TerminalsList, TerminalsOpen,
+    TerminalsResize, TerminalsWrite, UploadsAdd, UploadsRead,
 };
 
 use crate::daemon::{Daemon, files, git, projects, settings, tailnet};
@@ -215,6 +215,10 @@ async fn call_files(daemon: &Daemon, method: &str, params: Value) -> Result<Valu
         ProjectsAdd::NAME => {
             let params = params_of::<ProjectsAdd>(params)?;
             reply::<ProjectsAdd>(daemon.projects.add(&params.path).await)
+        }
+        ProjectsRemove::NAME => {
+            let params = params_of::<ProjectsRemove>(params)?;
+            reply::<ProjectsRemove>(daemon.sessions.remove_project(&params.id).await)
         }
         ProjectsBranches::NAME => {
             let params = params_of::<ProjectsBranches>(params)?;

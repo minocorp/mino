@@ -214,6 +214,7 @@ export interface MethodMap {
   "settings/update": { params: SettingsChange; output: MachineSettings };
   "agents/list": { params: AgentsListParams; output: Array<AgentCatalog> };
   "projects/add": { params: ProjectsAddParams; output: Project };
+  "projects/remove": { params: ProjectParams; output: null };
   "projects/branches": { params: ProjectParams; output: Array<string> };
   "folders/list": { params: FoldersListParams; output: Folder };
   "folders/create": { params: FoldersCreateParams; output: Folder };

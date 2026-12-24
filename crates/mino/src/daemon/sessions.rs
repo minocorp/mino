@@ -231,6 +231,19 @@ impl Sessions {
         }
     }
 
+    pub async fn remove_project(&self, id: &str) -> Result<()> {
+        let is_used = self
+            .shared
+            .list
+            .borrow()
+            .iter()
+            .any(|session| session.project.as_deref() == Some(id));
+        if is_used {
+            bail!("delete the project's sessions first, including archived ones");
+        }
+        self.shared.projects.remove(id).await
+    }
+
     pub fn request_pull_request_check(&self) {
         self.shared.pull_request_check.notify_one();
     }
@@ -955,6 +968,27 @@ mod tests {
             Some(edited_folder.display().to_string())
         );
         assert!(edited_folder.join("a.txt").is_file());
+    }
+
+    #[tokio::test]
+    async fn a_project_is_removed_only_after_its_last_session() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, _agent, folder) = project_session(&mut harness).await;
+        let project = started.project.unwrap();
+        let projects = Arc::clone(&harness.sessions.shared.projects);
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        session.archive().await;
+        assert!(harness.sessions.remove_project(&project).await.is_err());
+        let repository = projects.folder(&project).unwrap();
+
+        harness.sessions.delete(&started.id).await.unwrap();
+        harness.sessions.remove_project(&project).await.unwrap();
+        assert!(projects.folder(&project).is_err());
+        assert!(repository.is_dir());
+        assert!(!folder.exists());
+        let file = harness.root.join("projects.json");
+        let saved: Vec<projects::SavedProject> = crate::daemon::stored::load(&file).await.unwrap();
+        assert_eq!(saved.len(), 0);
     }
 
     #[tokio::test]
