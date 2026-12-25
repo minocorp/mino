@@ -238,6 +238,7 @@ pub struct ModelChoice {
 pub enum Agent {
     Claude,
     Codex,
+    Antigravity,
 }
 
 #[uniffi::remote(Record)]

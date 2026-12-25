@@ -8,7 +8,7 @@ import { afterAnswer, afterMessage, afterReview, firstSessions, IMAGES_ASK, SIGN
 const FIRST_FOLLOWED = "sign-in";
 const REVIEWED = "totals";
 const ASKS = { "sign-in": SIGN_IN_ASK, images: IMAGES_ASK };
-const AGENT_NAMES = { claude: "Claude Code", codex: "Codex" };
+const AGENT_NAMES = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" };
 
 export const sessions = signal<DemoSession[]>(firstSessions());
 export const clock = signal(0);

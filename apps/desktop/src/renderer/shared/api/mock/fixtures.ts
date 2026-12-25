@@ -41,6 +41,30 @@ export const MOCK_AGENTS: AgentCatalog[] = [
     ],
     commands: [{ name: "diff", description: "Inspect working tree diff" }],
   },
+  {
+    agent: "antigravity",
+    name: "Antigravity",
+    models: [
+      {
+        id: "gemini-4-neon",
+        name: "Gemini Neon",
+        efforts: ["low", "medium", "high", "xhigh"],
+        default_effort: "high",
+        is_default: true,
+      },
+      {
+        id: "gemini-4-hydrogen",
+        name: "Gemini Hydrogen",
+        efforts: ["low", "medium", "high", "xhigh"],
+        default_effort: "high",
+        is_default: false,
+      },
+    ],
+    commands: [
+      { name: "plan", description: "Plan before writing code" },
+      { name: "compact", description: "Compact conversation history" },
+    ],
+  },
 ];
 
 const MOCK_CONNECTION = Array.from({ length: 200 }, (_, index) => `const LINE_${index + 1}: usize = ${index + 1};`);

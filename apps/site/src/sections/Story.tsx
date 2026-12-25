@@ -15,7 +15,7 @@ import css from "./Story.module.css";
 const STEPS = [
   {
     title: "Give every job its own agent.",
-    text: "Start as many sessions as you like, with Claude Code or Codex. They all work at the same time.",
+    text: "Start as many sessions as you like, with Claude Code, Codex or Antigravity. They all work at the same time.",
   },
   {
     title: "Close the window. They keep going.",

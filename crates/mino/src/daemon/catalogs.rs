@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use futures_util::future::join_all;
 use tokio::sync::Mutex;
 
 use mino_proto::{Agent, AgentCatalog};
@@ -32,12 +33,12 @@ impl Catalogs {
     }
 
     pub async fn list(&self, folder: PathBuf) -> Vec<AgentCatalog> {
-        let [first, second] = Agent::ALL;
-        let (first, second) = tokio::join!(
-            self.catalog(first, folder.clone()),
-            self.catalog(second, folder)
-        );
-        vec![first, second]
+        join_all(
+            Agent::ALL
+                .into_iter()
+                .map(|agent| self.catalog(agent, folder.clone())),
+        )
+        .await
     }
 
     async fn catalog(&self, agent: Agent, folder: PathBuf) -> AgentCatalog {
