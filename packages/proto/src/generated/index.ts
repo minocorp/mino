@@ -3,7 +3,7 @@ export const MIN_REVISION = 2 as const;
 export const TAILNET_PORT = 6466 as const;
 export const EVENT = "event" as const;
 
-export type Agent = "claude" | "codex";
+export type Agent = "claude" | "codex" | "antigravity";
 
 export type AgentCatalog = { agent: Agent, name: string, models: Array<Model>, commands: Array<SlashCommand>, error?: string | null, };
 

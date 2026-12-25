@@ -19,6 +19,8 @@ struct AgentMark: View {
             Image(.agentClaude)
         case .codex:
             Image(.agentCodex)
+        case .antigravity:
+            Image(.agentAntigravity)
         }
     }
 
@@ -28,6 +30,8 @@ struct AgentMark: View {
             .agentNameClaude
         case .codex:
             .agentNameCodex
+        case .antigravity:
+            .agentNameAntigravity
         }
     }
 }
@@ -36,6 +40,7 @@ struct AgentMark: View {
     HStack {
         AgentMark(agent: .claude)
         AgentMark(agent: .codex)
+        AgentMark(agent: .antigravity)
     }
     .frame(height: Space.section)
 }

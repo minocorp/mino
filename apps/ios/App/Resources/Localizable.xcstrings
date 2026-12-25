@@ -222,6 +222,23 @@
         }
       }
     },
+    "agentNameAntigravity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity"
+          }
+        }
+      }
+    },
     "agentNameClaude": {
       "extractionState": "manual",
       "localizations": {

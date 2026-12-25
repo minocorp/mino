@@ -9,6 +9,7 @@ import { bridgeSync } from "@/shared/api/bridge";
 const SETUP_GUIDES: Record<AgentCatalog["agent"], string> = {
   claude: "https://code.claude.com/docs/en/setup",
   codex: "https://developers.openai.com/codex/cli",
+  antigravity: "https://antigravity.google/docs/install",
 };
 
 export function AgentNotice({ catalogs, onCheck }: { catalogs: AgentCatalog[]; onCheck: () => Promise<void> }) {
@@ -23,7 +24,7 @@ export function AgentNotice({ catalogs, onCheck }: { catalogs: AgentCatalog[]; o
   return (
     <div data-testid="agent-notice" className="surface-raised mb-2 flex flex-col gap-2 py-3 pr-3 pl-4">
       <div className="flex items-center gap-3">
-        <span className="flex-1 font-medium">Mino needs Claude Code or Codex on this computer.</span>
+        <span className="flex-1 font-medium">Mino needs Claude Code, Codex, or Antigravity on this computer.</span>
         <Button size="sm" disabled={isChecking} onClick={() => void check()}>
           {isChecking && <Spinner />}
           Check Again

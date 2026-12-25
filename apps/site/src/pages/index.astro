@@ -20,13 +20,13 @@ const features = [
   ["Get a second opinion", "On the iPhone, have Codex review what Claude Code changed, or the other way round."],
   ["Look at the result", "Open your local site in a tab beside the conversation."],
   ["Keep the computer awake", "Turn it on, and the computer won’t fall asleep while an agent is working."],
-  ["Use your own setup", "Mino starts the Claude Code and Codex you already have, with your login and your slash commands."],
+  ["Use your own setup", "Mino starts the Claude Code, Codex and Antigravity you already have, with your login and your slash commands."],
 ];
 ---
 
 <Page
   title="Mino: Leave your agents running"
-  description="Mino runs Claude Code and Codex on your own computers and tells you when one of them needs you. Free and open source for Mac, Windows and Linux."
+  description="Mino runs Claude Code, Codex and Antigravity on your own computers and tells you when one of them needs you. Free and open source for Mac, Windows and Linux."
 >
   <header>
     <div class="wrap bar">
@@ -43,7 +43,7 @@ const features = [
       <h1>Leave your agents running.</h1>
       <div class="intro">
         <p class="lead">
-          Mino runs Claude Code and Codex on your own computers. When one of them needs you, the dot lights up.
+          Mino runs Claude Code, Codex and Antigravity on your own computers. When one of them needs you, the dot lights up.
         </p>
         <a class="button" id="get" href="#download"><Icon name="download" size={18} /><span>Download</span></a>
         <p class="fine">Free and open source. Version {version}.</p>
@@ -74,7 +74,7 @@ const features = [
           <p class="lead">
             Your phone reaches your computers over your own Tailscale network, and only the ones where you turn on remote
             access. Only iPhone notifications pass through our server, encrypted so that just your phone can open them.
-            Claude Code and Codex still talk to Anthropic and OpenAI, as they always do.
+            Claude Code, Codex and Antigravity still talk to Anthropic, OpenAI and Google, as they always do.
           </p>
         </div>
         <Network client:load />
@@ -113,7 +113,7 @@ const features = [
       </ul>
       <div class="notes">
         <p>
-          <strong>Before you start.</strong> Install Claude Code or Codex on the computer and sign in. To use other devices,
+          <strong>Before you start.</strong> Install Claude Code, Codex or Antigravity on the computer and sign in. To use other devices,
           install Tailscale on each of them.
         </p>
         <p>

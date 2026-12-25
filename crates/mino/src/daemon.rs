@@ -98,7 +98,7 @@ pub async fn run(paths: &Paths, log: Log) -> Result<()> {
     let saved = Saved::load(paths, &log).await;
     let programs = Programs {
         tailscale: Box::new(TailscaleCli),
-        agents: Arc::new(InstalledAgents),
+        agents: Arc::new(InstalledAgents::default()),
         shell: Shell::Login,
         courier: Box::new(PushServer::default()),
     };
@@ -582,7 +582,7 @@ mod tests {
     ) -> Arc<Daemon> {
         let programs = Programs {
             tailscale: Box::new(tailscale),
-            agents: Arc::new(InstalledAgents),
+            agents: Arc::new(InstalledAgents::default()),
             shell: test_shell(),
             courier: Box::new(courier),
         };

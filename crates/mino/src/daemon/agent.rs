@@ -1,6 +1,9 @@
+mod acp;
+mod antigravity;
 mod claude;
 mod codex;
 mod installed;
+mod mcp;
 mod process;
 mod tools;
 
@@ -230,7 +233,7 @@ pub fn rewind(
 ) -> Option<Resume> {
     let last_kept = last_kept?;
     let rewind = match agent {
-        Agent::Claude => Some(last_kept),
+        Agent::Claude | Agent::Antigravity => Some(last_kept),
         Agent::Codex => first_removed,
     };
     Some(Resume { id, rewind })
@@ -331,9 +334,16 @@ mod tests {
     }
 
     #[test]
+    fn antigravity_rewinds_to_the_last_kept_point() {
+        let resume = rewound(Agent::Antigravity, Some("kept"), Some("removed")).unwrap();
+        assert_eq!(resume.rewind.as_deref(), Some("kept"));
+    }
+
+    #[test]
     fn undoing_every_turn_starts_over() {
         assert_eq!(rewound(Agent::Claude, None, Some("removed")), None);
         assert_eq!(rewound(Agent::Codex, None, Some("removed")), None);
+        assert_eq!(rewound(Agent::Antigravity, None, Some("removed")), None);
     }
 
     #[test]

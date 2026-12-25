@@ -10,8 +10,9 @@ export const COMPUTERS = [
 
 const CLAUDE = { agent: "claude", model: "Opus 5.6" } as const;
 const CODEX = { agent: "codex", model: "GPT-6.2 Sol" } as const;
+const ANTIGRAVITY = { agent: "antigravity", model: "Gemini Neon" } as const;
 
-export const MODELS = [CLAUDE, CODEX] as const;
+export const MODELS = [CLAUDE, CODEX, ANTIGRAVITY] as const;
 
 const SIGN_IN_QUESTION: Question = {
   text: "How long should a sign-in last?",

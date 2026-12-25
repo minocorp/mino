@@ -12,6 +12,7 @@ use tokio::time::Instant;
 
 use mino_proto::Outcome;
 
+use crate::daemon::agent::mcp::McpSession;
 use crate::daemon::agent::{Input, Output};
 
 const OUTPUT_CAPACITY: usize = 256;
@@ -77,6 +78,13 @@ impl FromIterator<Self> for Effects {
 }
 
 #[derive(Debug)]
+pub struct Sideband {
+    pub outputs: mpsc::UnboundedReceiver<Output>,
+    pub mcp: Option<McpSession>,
+    pub turn_done: Option<mpsc::UnboundedSender<()>>,
+}
+
+#[derive(Debug)]
 pub struct AgentProcess {
     pub input: mpsc::UnboundedSender<Input>,
     pub output: mpsc::Receiver<Output>,
@@ -85,10 +93,26 @@ pub struct AgentProcess {
 
 impl AgentProcess {
     pub fn start(cmd: Command, protocol: Box<dyn Protocol>) -> Result<Self> {
+        Self::spawn(cmd, protocol, None)
+    }
+
+    pub fn start_with_sideband(
+        cmd: Command,
+        protocol: Box<dyn Protocol>,
+        sideband: Sideband,
+    ) -> Result<Self> {
+        Self::spawn(cmd, protocol, Some(sideband))
+    }
+
+    fn spawn(
+        cmd: Command,
+        protocol: Box<dyn Protocol>,
+        sideband: Option<Sideband>,
+    ) -> Result<Self> {
         let pipes = Pipes::open(cmd)?;
         let (input, inputs) = mpsc::unbounded_channel();
         let (outputs, output) = mpsc::channel(OUTPUT_CAPACITY);
-        let task = tokio::spawn(run(pipes, protocol, inputs, outputs));
+        let task = tokio::spawn(run(pipes, protocol, inputs, outputs, sideband));
         Ok(Self {
             input,
             output,
@@ -182,12 +206,16 @@ async fn run(
     mut protocol: Box<dyn Protocol>,
     mut inputs: mpsc::UnboundedReceiver<Input>,
     outputs: mpsc::Sender<Output>,
+    mut sideband: Option<Sideband>,
 ) {
     let mut effects = protocol.open();
     let mut phase = Phase::Working;
     loop {
         if effects.is_finish() {
             phase = Phase::Idle(Instant::now() + IDLE_TIMEOUT);
+            if let Some(turn_done) = sideband.as_ref().and_then(|s| s.turn_done.as_ref()) {
+                let _ = turn_done.send(());
+            }
         }
         if perform(&mut pipes, &outputs, effects).await.is_err() {
             break;
@@ -201,8 +229,9 @@ async fn run(
                     Input::Message(_) | Input::Answer(_) => Phase::Working,
                     Input::Peek(_) | Input::StopTask { .. } | Input::Return { .. } => phase,
                 };
-                protocol.accept(input)
+                accept_input(&mut *protocol, sideband.as_ref(), input)
             }
+            output = next_sideband(&mut sideband) => Effects::emit(output),
             message = pipes.next() => {
                 let Ok(Some(message)) = message else { break };
                 protocol.receive(&message)
@@ -217,6 +246,7 @@ async fn run(
         };
     }
     inputs.close();
+    drop(sideband);
     for message in protocol.close().send {
         if pipes.send(&message).await.is_err() {
             break;
@@ -228,6 +258,29 @@ async fn run(
         let _ = outputs.send(Output::Finished { outcome }).await;
     }
     let _ = outputs.send(Output::Exited { error }).await;
+}
+
+fn accept_input(protocol: &mut dyn Protocol, sideband: Option<&Sideband>, input: Input) -> Effects {
+    if let Input::Return { id, result } = input {
+        if sideband
+            .and_then(|s| s.mcp.as_ref())
+            .is_some_and(|mcp| mcp.finish_call(&id, result.clone()))
+        {
+            return Effects::default();
+        }
+        return protocol.accept(Input::Return { id, result });
+    }
+    protocol.accept(input)
+}
+
+async fn next_sideband(sideband: &mut Option<Sideband>) -> Output {
+    let Some(sideband) = sideband.as_mut() else {
+        return std::future::pending().await;
+    };
+    match sideband.outputs.recv().await {
+        Some(output) => output,
+        None => std::future::pending().await,
+    }
 }
 
 async fn perform(
