@@ -62,6 +62,12 @@ function windowFile(): string {
   return path.join(app.getPath("userData"), "window.json");
 }
 
+function resetWindowResources(win: BrowserWindow, id = win.id): void {
+  views.delete(id);
+  windowStreams.get(id)?.closeAll();
+  previewManager.closeAllForWindow(win, id);
+}
+
 function reloadAfterCrash(win: BrowserWindow): void {
   let crashedAt = 0;
   win.webContents.on("render-process-gone", (_event, { reason }) => {
@@ -69,7 +75,10 @@ function reloadAfterCrash(win: BrowserWindow): void {
     console.error(`The window stopped: ${reason}`);
     const isLooping = Date.now() - crashedAt < CRASH_LOOP_MS;
     crashedAt = Date.now();
-    if (!isLooping) win.webContents.reload();
+    if (!isLooping) {
+      resetWindowResources(win);
+      win.webContents.reload();
+    }
   });
 }
 
@@ -83,7 +92,7 @@ function alignWindowButtons(win: BrowserWindow): void {
 }
 
 function zoom(step: ZoomStep): void {
-  const [win] = windows;
+  const win = BrowserWindow.getFocusedWindow() ?? windows.values().next().value;
   if (!win) return;
   win.webContents.setZoomFactor(nextZoom(win.webContents.getZoomFactor(), step));
   for (const each of windows) alignWindowButtons(each);
@@ -136,11 +145,13 @@ function createMainWindow(): BrowserWindow {
     saveWindow(windowFile(), { bounds: win.getNormalBounds(), isMaximized: win.isMaximized() });
   });
 
+  win.webContents.on("did-start-navigation", (_e, _url, isInPlace, isMainFrame) => {
+    if (isMainFrame && !isInPlace) resetWindowResources(win, id);
+  });
+
   win.on("closed", () => {
-    views.delete(id);
-    windowStreams.get(id)?.closeAll();
+    resetWindowResources(win, id);
     windowStreams.delete(id);
-    previewManager.closeAllForWindow(null, id);
     windows.delete(win);
   });
 

@@ -28,4 +28,13 @@ final class ComputerModel {
             failure = error
         }
     }
+
+    func removeProject(_ project: Project, home: HomeStore?) async {
+        guard let home else { return }
+        do throws(CoreError) {
+            try await home.removeProject(project.id, from: id)
+        } catch {
+            failure = error
+        }
+    }
 }

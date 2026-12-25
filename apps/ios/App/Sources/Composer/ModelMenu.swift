@@ -10,11 +10,19 @@ struct ModelMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(catalogs) { catalog in
+            ForEach(visibleCatalogs) { catalog in
                 Section {
-                    ForEach(catalog.models) { model in
-                        Toggle(isOn: chosen(model, of: catalog.agent)) {
-                            Text(verbatim: model.name)
+                    if catalog.models.isEmpty, let error = catalog.error {
+                        Button {
+                        } label: {
+                            Text(verbatim: error)
+                        }
+                        .disabled(true)
+                    } else {
+                        ForEach(catalog.models) { model in
+                            Toggle(isOn: chosen(model, of: catalog.agent)) {
+                                Text(verbatim: model.name)
+                            }
                         }
                     }
                 } header: {
@@ -37,6 +45,12 @@ struct ModelMenu: View {
             ModelChip(choice: choice, model: current)
         }
         .accessibilityIdentifier(AccessibilityID.composerModel)
+    }
+
+    private var visibleCatalogs: [AgentCatalog] {
+        catalogs.filter { catalog in
+            !catalog.models.isEmpty || !(catalog.error?.trimmed.isEmpty ?? true)
+        }
     }
 
     private var current: Model? {

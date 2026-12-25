@@ -84,8 +84,18 @@ struct SessionMenuPrompts: ViewModifier {
                 }
                 .accessibilityIdentifier(AccessibilityID.sessionDelete)
             } message: {
-                Text(.sessionDeleteMessage)
+                Text(deleteMessage)
             }
+    }
+
+    private var deleteMessage: LocalizedStringResource {
+        let isWorking = item.session.status == .working
+        if item.session.worktreeBranch != nil {
+            return isWorking
+                ? .sessionDeleteWorkingWorktreeMessage
+                : .sessionDeleteWorktreeMessage
+        }
+        return isWorking ? .sessionDeleteWorkingMessage : .sessionDeleteMessage
     }
 
     private var isRenaming: Binding<Bool> {

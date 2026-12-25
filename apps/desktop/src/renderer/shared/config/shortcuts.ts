@@ -26,11 +26,38 @@ export const SHORTCUTS = {
 
 export type ShortcutCommand = keyof typeof SHORTCUTS;
 
-type KeyPress = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey">;
+type KeyPress = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey"> & { altKey?: boolean };
 
-export function matchShortcut({ key, metaKey, ctrlKey, shiftKey }: KeyPress): ShortcutCommand | null {
-  if (!metaKey && !ctrlKey) return null;
+const NON_MAC_KEYS: Record<string, string> = {
+  "⇧": "Shift",
+  "⌘": "Ctrl",
+  "⌥": "Alt",
+  "↩": "Enter",
+};
+
+export function matchShortcut(
+  { key, metaKey, ctrlKey, shiftKey, altKey = false }: KeyPress,
+  platform = "darwin",
+): ShortcutCommand | null {
+  if (altKey) return null;
+  const isMac = platform === "darwin";
+  if (isMac ? !metaKey || ctrlKey : !ctrlKey || metaKey) return null;
   const pressed = `${shiftKey ? "⇧" : ""}⌘${key === "Enter" ? "↩" : key.toUpperCase()}`;
   const commands = Object.keys(SHORTCUTS) as ShortcutCommand[];
   return commands.find((command) => SHORTCUTS[command] === pressed) ?? null;
+}
+
+export function shortcutParts(keys: string | readonly string[], platform = "darwin"): string[] {
+  const tokens = typeof keys === "string" ? [...keys] : [...keys];
+  if (platform === "darwin") return tokens;
+  return tokens.map((token) => NON_MAC_KEYS[token] ?? token);
+}
+
+export function formatShortcutKeys(keys: string, platform = "darwin"): string {
+  const parts = shortcutParts(keys, platform);
+  return platform === "darwin" ? parts.join("") : parts.join("+");
+}
+
+export function formatShortcut(command: ShortcutCommand, platform = "darwin"): string {
+  return formatShortcutKeys(SHORTCUTS[command], platform);
 }

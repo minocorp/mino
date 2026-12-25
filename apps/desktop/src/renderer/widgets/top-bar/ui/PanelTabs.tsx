@@ -27,7 +27,8 @@ import {
 } from "@mino/ui/components/dropdown-menu";
 import { canViewFiles, keyOf } from "@/entities/session";
 import { closeTab, openPreview, openTerminal } from "@/features/panel-tabs";
-import { SHORTCUTS } from "@/shared/config/shortcuts";
+import { bridgeSync } from "@/shared/api/bridge";
+import { formatShortcut } from "@/shared/config/shortcuts";
 import { runCommand } from "@/shared/model/commands";
 import { setMenuOverPanel } from "@/shared/model/overlay";
 import { minoStore, useMino } from "@/shared/model/store";
@@ -81,7 +82,7 @@ export function PanelTabs({ item, width, pane }: { item: InboxItem; width: numbe
         )}
         <IconButton
           label={pane ? TOGGLE_LABELS[pane] : "Hide Panel"}
-          keys={SHORTCUTS["toggle-panel"]}
+          keys={formatShortcut("toggle-panel", bridgeSync().platform)}
           data-testid="btn-close-panel"
           onClick={() => runCommand("toggle-panel")}
         >

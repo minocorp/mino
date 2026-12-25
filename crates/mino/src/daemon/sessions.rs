@@ -3,7 +3,7 @@ mod live;
 mod store;
 mod subagents;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,6 +30,7 @@ pub use live::LiveSession;
 pub use store::{Summary, load_all};
 
 const TITLE_MAX_CHARS: usize = 80;
+const REMEMBERED_KEYS: usize = 64;
 const SETTLED_AFTER: Duration = Duration::from_hours(1);
 
 #[derive(Debug)]
@@ -37,7 +38,7 @@ pub struct Sessions {
     shared: Arc<Shared>,
     worktrees: PathBuf,
     known: Mutex<HashMap<String, Known>>,
-    started_keys: Mutex<HashMap<String, String>>,
+    started_keys: Mutex<VecDeque<(String, String)>>,
 }
 
 #[derive(Debug)]
@@ -124,11 +125,14 @@ impl Sessions {
             return self.start(params).await;
         };
         let mut started_keys = self.started_keys.lock().await;
-        if let Some(id) = started_keys.get(&key) {
+        if let Some((_, id)) = started_keys.iter().find(|(known, _)| known == &key) {
             return Ok(self.get(id).await?.session().await);
         }
         let session = self.start(params).await?;
-        started_keys.insert(key, session.id.clone());
+        if started_keys.len() == REMEMBERED_KEYS {
+            started_keys.pop_front();
+        }
+        started_keys.push_back((key, session.id.clone()));
         Ok(session)
     }
 
@@ -1863,5 +1867,257 @@ mod tests {
             std::fs::read_to_string(folder.join("b.txt")).unwrap(),
             "dirty b\n"
         );
+    }
+
+    #[tokio::test]
+    async fn failed_send_during_open_question_does_not_mutate_choice_or_keep_uploads() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let uploads = Arc::clone(&harness.sessions.shared.uploads);
+        let file = uploads
+            .add(UploadsAddParams {
+                name: "note.txt".into(),
+                media_type: "text/plain".into(),
+                data: String::new(),
+            })
+            .await
+            .unwrap();
+        let (started, agent) = harness.start("Start").await;
+        agent.ask("Which one?").await;
+        harness
+            .until(&started.id, |session| {
+                session.status == SessionStatus::Question
+            })
+            .await;
+
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        let rejected = session
+            .send(
+                Draft {
+                    text: "Should fail".into(),
+                    attachments: vec![file.clone()],
+                },
+                "sonnet".into(),
+                Some("high".into()),
+                SendDelivery::Steer,
+            )
+            .await;
+        assert!(rejected.is_err());
+        let current = session.session().await;
+        assert_eq!(current.choice.model, "opus");
+        assert_eq!(current.choice.effort, None);
+        assert!(
+            harness
+                .root
+                .join("uploads")
+                .join("pending")
+                .join(&file.id)
+                .exists()
+        );
+        assert!(!harness.root.join("uploads").join(&file.id).exists());
+    }
+
+    #[tokio::test]
+    async fn invalid_undo_bails_before_stopping_the_agent_process() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let (started, mut agent) = harness.start("One").await;
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        assert!(session.undo(99, UndoScope::Everything).await.is_err());
+
+        send(&session, "Two").await;
+        assert_eq!(agent.message().await.1, "Two");
+    }
+
+    async fn add_upload(uploads: &Uploads, name: &str) -> mino_proto::Attachment {
+        uploads
+            .add(UploadsAddParams {
+                name: name.into(),
+                media_type: "text/plain".into(),
+                data: String::new(),
+            })
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn queued_uploads_are_tracked_by_store_and_released_on_cancel_or_edit() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let uploads = Arc::clone(&harness.sessions.shared.uploads);
+        let f_cancel = add_upload(&uploads, "cancel.txt").await;
+        let f_edit_old = add_upload(&uploads, "edit_old.txt").await;
+        let f_edit_new = add_upload(&uploads, "edit_new.txt").await;
+
+        let (started, _agent) = harness.start("Turn 1").await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        session
+            .send(
+                Draft {
+                    text: "Queued 1".into(),
+                    attachments: vec![f_cancel.clone()],
+                },
+                "opus".into(),
+                None,
+                SendDelivery::Queue,
+            )
+            .await
+            .unwrap();
+        session
+            .send(
+                Draft {
+                    text: "Queued 2".into(),
+                    attachments: vec![f_edit_old.clone()],
+                },
+                "opus".into(),
+                None,
+                SendDelivery::Queue,
+            )
+            .await
+            .unwrap();
+
+        let queued = session.session().await.queued;
+        let store = Store::new(&harness.root.join("sessions"), &started.id);
+        let listed = store.uploads().await.unwrap();
+        assert!(listed.contains(&f_cancel.id));
+        assert!(listed.contains(&f_edit_old.id));
+
+        session.cancel_queued(&queued[0].id).await.unwrap();
+        assert!(
+            harness
+                .root
+                .join("uploads")
+                .join("pending")
+                .join(&f_cancel.id)
+                .exists()
+        );
+        assert!(!harness.root.join("uploads").join(&f_cancel.id).exists());
+
+        session
+            .edit_queued(
+                &queued[1].id,
+                Draft {
+                    text: "Queued 2 edited".into(),
+                    attachments: vec![f_edit_new.clone()],
+                },
+            )
+            .await
+            .unwrap();
+        assert!(
+            harness
+                .root
+                .join("uploads")
+                .join("pending")
+                .join(&f_edit_old.id)
+                .exists()
+        );
+        assert!(harness.root.join("uploads").join(&f_edit_new.id).exists());
+    }
+
+    #[tokio::test]
+    async fn undo_releases_draft_attachments_and_removes_dropped_turn_attachments() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let uploads = Arc::clone(&harness.sessions.shared.uploads);
+        let f_keep = add_upload(&uploads, "keep.txt").await;
+        let f_undo_draft = add_upload(&uploads, "undo_draft.txt").await;
+        let f_undo_drop = add_upload(&uploads, "undo_drop.txt").await;
+
+        let (started, mut agent) = harness.start("Turn 1").await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+
+        session
+            .send(
+                Draft {
+                    text: "Turn 2".into(),
+                    attachments: vec![f_keep.clone(), f_undo_draft.clone()],
+                },
+                "opus".into(),
+                None,
+                SendDelivery::Steer,
+            )
+            .await
+            .unwrap();
+        agent.message().await;
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+
+        session
+            .send(
+                Draft {
+                    text: "Turn 3".into(),
+                    attachments: vec![f_undo_drop.clone()],
+                },
+                "opus".into(),
+                None,
+                SendDelivery::Steer,
+            )
+            .await
+            .unwrap();
+        agent.message().await;
+        agent.finish().await;
+        harness.until(&started.id, is_idle).await;
+
+        let undone = session.undo(2, UndoScope::Messages).await.unwrap();
+        assert_eq!(undone.text, "Turn 2");
+        assert!(uploads.read(&f_undo_drop.id).await.is_err());
+        assert!(
+            harness
+                .root
+                .join("uploads")
+                .join("pending")
+                .join(&f_undo_draft.id)
+                .exists()
+        );
+        assert!(
+            harness
+                .root
+                .join("uploads")
+                .join("pending")
+                .join(&f_keep.id)
+                .exists()
+        );
+    }
+
+    #[tokio::test]
+    async fn failed_queued_flush_restores_the_message_at_the_front() {
+        let mut harness = Harness::new(scratch_dir()).await;
+        let uploads = Arc::clone(&harness.sessions.shared.uploads);
+        let file = uploads
+            .add(UploadsAddParams {
+                name: "gone.txt".into(),
+                media_type: "text/plain".into(),
+                data: String::new(),
+            })
+            .await
+            .unwrap();
+        let (started, agent) = harness.start("First").await;
+        let session = harness.sessions.get(&started.id).await.unwrap();
+        session
+            .send(
+                Draft {
+                    text: "Queued".into(),
+                    attachments: vec![file.clone()],
+                },
+                "opus".into(),
+                None,
+                SendDelivery::Queue,
+            )
+            .await
+            .unwrap();
+        uploads.remove(&file.id).await.unwrap();
+
+        agent.finish().await;
+        let restored = harness
+            .until(&started.id, |session| {
+                session.status == SessionStatus::Idle
+                    && session
+                        .queued
+                        .first()
+                        .is_some_and(|item| item.draft.text == "Queued")
+            })
+            .await;
+        assert_eq!(restored.queued.len(), 1);
     }
 }

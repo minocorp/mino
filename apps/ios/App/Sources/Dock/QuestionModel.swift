@@ -20,9 +20,10 @@ final class QuestionModel {
 
     var text: String {
         get {
-            typed[index]
+            typed.indices.contains(index) ? typed[index] : ""
         }
         set {
+            guard typed.indices.contains(index), questions.indices.contains(index) else { return }
             typed[index] = newValue
             if !newValue.trimmed.isEmpty, !questions[index].isMultiple {
                 picks[index] = []
@@ -47,7 +48,9 @@ final class QuestionModel {
     }
 
     func toggle(_ option: QuestionOption) {
-        guard let question else { return }
+        guard let question, picks.indices.contains(index), typed.indices.contains(index) else {
+            return
+        }
         let known = picks[index]
         if !question.isMultiple {
             picks[index] = known == [option.label] ? [] : [option.label]
@@ -65,7 +68,7 @@ final class QuestionModel {
     }
 
     func advance() {
-        index = min(index + 1, questions.count - 1)
+        index = min(index + 1, max(questions.count - 1, 0))
     }
 
     func goBack() {
@@ -73,7 +76,9 @@ final class QuestionModel {
     }
 
     private func answer(at index: Int) -> String {
-        guard questions.indices.contains(index) else { return "" }
+        guard questions.indices.contains(index), typed.indices.contains(index),
+            picks.indices.contains(index)
+        else { return "" }
         let own = typed[index].trimmed
         if !questions[index].isMultiple {
             return own.isEmpty ? (picks[index].first ?? "") : own

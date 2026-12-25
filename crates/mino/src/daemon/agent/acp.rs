@@ -4,7 +4,7 @@ mod meter;
 mod steps;
 mod subagents;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -22,7 +22,8 @@ use crate::daemon::agent::acp::steps::Steps;
 use crate::daemon::agent::acp::subagents::Subagents;
 use crate::daemon::agent::process::{Effects, Pipes, Protocol};
 use crate::daemon::agent::{
-    Answer, Catalog, Input, Launch, Message, Output, Resume, items, text, text_with_files,
+    Answer, Catalog, Input, Launch, Message, Output, Resume, answer_text, items, text,
+    text_with_files,
 };
 
 const PROTOCOL_VERSION: u64 = 1;
@@ -38,6 +39,56 @@ pub trait Vendor: fmt::Debug + Send + Sync {
     fn is_suppressed_tool(&self, name: &str) -> bool;
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveText {
+    pub item: String,
+    pub text: String,
+}
+
+impl ActiveText {
+    pub fn into_said(self) -> Output {
+        Output::Said {
+            item: self.item,
+            text: self.text,
+        }
+    }
+}
+
+pub fn append_chunk(
+    active: &mut Option<ActiveText>,
+    fallback: &mut u64,
+    prefix: &str,
+    update: &Value,
+    outputs: &mut Vec<Output>,
+) {
+    let text = update["content"]["text"].as_str().unwrap_or_default();
+    if text.is_empty() {
+        return;
+    }
+    let message_id = update["messageId"].as_str().filter(|id| !id.is_empty());
+    if let Some(id) = message_id
+        && active.as_ref().is_some_and(|current| current.item != id)
+        && let Some(said) = flush_text(active, fallback)
+    {
+        outputs.push(said);
+    }
+    let current = active.get_or_insert_with(|| ActiveText {
+        item: message_id.map_or_else(|| format!("{prefix}-{fallback}"), str::to_owned),
+        text: String::new(),
+    });
+    current.text.push_str(text);
+    outputs.push(Output::Wrote {
+        item: current.item.clone(),
+        text: text.to_owned(),
+    });
+}
+
+pub fn flush_text(active: &mut Option<ActiveText>, fallback: &mut u64) -> Option<Output> {
+    let current = active.take()?;
+    *fallback += 1;
+    Some(current.into_said())
+}
+
 #[derive(Debug)]
 pub struct CatalogProbe {
     pub catalog: Catalog,
@@ -50,42 +101,65 @@ pub async fn probe_catalog(
     vendor: &dyn Vendor,
 ) -> Result<CatalogProbe> {
     let mut pipes = Pipes::open(cmd)?;
-    let init = call(&mut pipes, 1, "initialize", &initialize_params(), vendor).await?;
+    let mut commands = Vec::new();
+    let init = call_with_commands(
+        &mut pipes,
+        1,
+        "initialize",
+        &initialize_params(),
+        vendor,
+        &mut commands,
+    )
+    .await?;
     let has_options = init["agentCapabilities"]["sessionCapabilities"]["options"].is_object();
     if has_options
-        && let Ok(options) = call(
+        && let Ok(options) = call_with_commands(
             &mut pipes,
             2,
             "session/options",
             &json!({"cwd": folder}),
             vendor,
+            &mut commands,
         )
         .await
     {
-        let catalog = parse_catalog(&options, Vec::new());
+        let from_response = commands_from_response(&options);
+        let commands = if from_response.is_empty() {
+            commands
+        } else {
+            from_response
+        };
+        let catalog = parse_catalog(&options, commands);
         pipes.close().await;
         return Ok(CatalogProbe {
             catalog,
             temp_session: None,
         });
     }
-    let opened = call(
+    let opened = call_with_commands(
         &mut pipes,
         2,
         "session/new",
         &json!({"cwd": folder, "mcpServers": []}),
         vendor,
+        &mut commands,
     )
     .await?;
     let temp_session = opened["sessionId"].as_str().map(str::to_owned);
-    let commands = collect_commands(&mut pipes).await;
+    if commands.is_empty() {
+        commands = commands_from_response(&opened);
+    }
+    if commands.is_empty() {
+        commands = collect_commands(&mut pipes).await;
+    }
     if let Some(session_id) = &temp_session {
-        let _ = call(
+        let _ = call_with_commands(
             &mut pipes,
             3,
             "session/close",
             &json!({"sessionId": session_id}),
             vendor,
+            &mut commands,
         )
         .await;
     }
@@ -109,11 +183,16 @@ pub struct Acp {
     current_effort: Option<String>,
     has_thought_option: bool,
     is_ready: bool,
+    is_stopping: bool,
     in_flight_prompts: usize,
+    pending_finish: Option<Outcome>,
+    pending_error: Option<String>,
     requests: HashMap<u64, Sent>,
     next_request: u64,
     waiting: Vec<Message>,
+    unread: VecDeque<u64>,
     last_anchor: Option<String>,
+    active_text: Option<ActiveText>,
     fallback_message: u64,
     steps: Steps,
     elicitations: Elicitations,
@@ -121,11 +200,23 @@ pub struct Acp {
     subagents: Subagents,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
+enum ConfigOption {
+    Model {
+        requested: String,
+        previous: Option<String>,
+    },
+    Effort {
+        requested: String,
+        previous: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone)]
 enum Sent {
     Initialize,
     Open,
-    Configure,
+    Configure(ConfigOption),
     Prompt,
 }
 
@@ -143,11 +234,16 @@ impl Acp {
             current_effort: None,
             has_thought_option: false,
             is_ready: false,
+            is_stopping: false,
             in_flight_prompts: 0,
+            pending_finish: None,
+            pending_error: None,
             requests: HashMap::new(),
             next_request: 1,
             waiting: Vec::new(),
+            unread: VecDeque::new(),
             last_anchor: None,
+            active_text: None,
             fallback_message: 0,
             steps: Steps::default(),
             elicitations: Elicitations::default(),
@@ -209,24 +305,36 @@ impl Acp {
         let id = result["sessionId"].as_str().unwrap_or_default().to_owned();
         self.session_id = Some(id.clone());
         self.read_config_options(&result["configOptions"]);
-        let mut effects = Effects::emit(Output::Started { id });
-        effects = effects.and(self.sync_choice(&self.model.clone(), self.effort.clone()));
         self.is_ready = true;
-        effects.and(self.flush_waiting())
+        let started = Effects::emit(Output::Started { id });
+        if self.is_stopping {
+            self.is_stopping = false;
+            return started.and(Effects::finished(Outcome::Stopped));
+        }
+        let synced = self.sync_choice(&self.model.clone(), self.effort.clone());
+        started.and(synced).and(self.flush_waiting())
     }
 
     fn read_config_options(&mut self, options: &Value) {
-        for option in items(options) {
+        let Some(list) = options.as_array() else {
+            return;
+        };
+        let mut has_thought = false;
+        for option in list {
             match option["id"].as_str() {
                 Some("model") => {
                     self.current_model = option["currentValue"].as_str().map(str::to_owned);
                 }
                 Some("thought_level") => {
-                    self.has_thought_option = true;
+                    has_thought = true;
                     self.current_effort = option["currentValue"].as_str().map(str::to_owned);
                 }
                 _ => {}
             }
+        }
+        self.has_thought_option = has_thought;
+        if !has_thought {
+            self.current_effort = None;
         }
     }
 
@@ -236,9 +344,12 @@ impl Acp {
         };
         let mut effects = Effects::default();
         if !model.is_empty() && self.current_model.as_deref() != Some(model) {
-            self.current_model = Some(model.to_owned());
+            let previous = self.current_model.replace(model.to_owned());
             effects = effects.and(self.request(
-                Sent::Configure,
+                Sent::Configure(ConfigOption::Model {
+                    requested: model.to_owned(),
+                    previous,
+                }),
                 "session/set_config_option",
                 &json!({"sessionId": session_id, "configId": "model", "value": model}),
             ));
@@ -247,9 +358,12 @@ impl Acp {
             && self.has_thought_option
             && self.current_effort.as_deref() != Some(effort.as_str())
         {
-            self.current_effort = Some(effort.clone());
+            let previous = self.current_effort.replace(effort.clone());
             effects = effects.and(self.request(
-                Sent::Configure,
+                Sent::Configure(ConfigOption::Effort {
+                    requested: effort.clone(),
+                    previous,
+                }),
                 "session/set_config_option",
                 &json!({"sessionId": session_id, "configId": "thought_level", "value": effort}),
             ));
@@ -268,11 +382,22 @@ impl Acp {
             .collect()
     }
 
+    fn accept_message(&mut self, message: Message) -> Effects {
+        if self.is_ready {
+            self.send_message(message)
+        } else {
+            self.waiting.push(message);
+            Effects::default()
+        }
+    }
+
     fn send_message(&mut self, message: Message) -> Effects {
         let Some(session_id) = self.session_id.clone() else {
             self.waiting.push(message);
             return Effects::default();
         };
+        self.is_stopping = false;
+        self.pending_finish = None;
         self.model.clone_from(&message.model);
         self.effort.clone_from(&message.effort);
         let mut effects = self.sync_choice(&message.model, message.effort.clone());
@@ -283,19 +408,32 @@ impl Acp {
             "session/prompt",
             &json!({"sessionId": session_id, "prompt": prompt}),
         ));
-        effects.and(Effects::emit(Output::Read {
-            message: message.id,
-        }))
-    }
-
-    fn answer(&mut self, answer: &Answer) -> Effects {
-        match self.elicitations.answer(answer) {
-            Some(response) => Effects::send(response),
-            None => Effects::default(),
+        if self.in_flight_prompts == 1 {
+            effects.and(Effects::emit(Output::Read {
+                message: message.id,
+            }))
+        } else {
+            self.unread.push_back(message.id);
+            effects
         }
     }
 
+    fn answer(&mut self, answer: &Answer) -> Effects {
+        if let Some(response) = self.elicitations.answer(answer) {
+            return Effects::send(response);
+        }
+        self.accept_message(Message {
+            id: answer.id,
+            text: answer_text(answer),
+            files: Vec::new(),
+            model: self.model.clone(),
+            effort: self.effort.clone(),
+        })
+    }
+
     fn stop(&mut self) -> Effects {
+        self.waiting.clear();
+        self.unread.clear();
         let mut send = self.elicitations.cancel_all();
         if let Some(session_id) = &self.session_id {
             send.push(cancel_notification(session_id));
@@ -303,10 +441,38 @@ impl Acp {
         for child_id in self.subagents.active_ids() {
             send.push(cancel_notification(&child_id));
         }
-        Effects {
-            send,
-            emit: Vec::new(),
+        self.is_stopping = true;
+        if self.in_flight_prompts > 0 || !self.is_ready {
+            return Effects {
+                send,
+                emit: Vec::new(),
+            };
         }
+        let emit = self.finish_turn(Outcome::Stopped);
+        Effects { send, emit }
+    }
+
+    fn finish_turn(&mut self, outcome: Outcome) -> Vec<Output> {
+        let mut emit = Vec::new();
+        if let Some(said) = self.flush_active_text() {
+            emit.push(said);
+        }
+        if let Some(cleared) = self.meter.clear_delay() {
+            emit.push(cleared);
+        }
+        if self.subagents.is_busy() {
+            self.pending_finish = Some(outcome);
+        } else {
+            self.is_stopping = false;
+            self.pending_finish = None;
+            self.pending_error = None;
+            emit.push(Output::Finished { outcome });
+        }
+        emit
+    }
+
+    fn flush_active_text(&mut self) -> Option<Output> {
+        flush_text(&mut self.active_text, &mut self.fallback_message)
     }
 
     fn response(&mut self, message: &Value) -> Effects {
@@ -323,7 +489,7 @@ impl Acp {
         match sent {
             Sent::Initialize => self.open_session(&result["agentCapabilities"]),
             Sent::Open => self.opened(result),
-            Sent::Configure => {
+            Sent::Configure(_) => {
                 self.read_config_options(&result["configOptions"]);
                 Effects::default()
             }
@@ -345,30 +511,69 @@ impl Acp {
         match sent {
             Sent::Prompt => {
                 self.in_flight_prompts = self.in_flight_prompts.saturating_sub(1);
-                if self.in_flight_prompts == 0 {
-                    let cleared = self.meter.clear_delay().into_iter().collect();
-                    Effects::emit_all(cleared).and(Effects::finished(Outcome::Failed { message }))
-                } else {
-                    Effects::default()
+                let mut emit: Vec<Output> = self.flush_active_text().into_iter().collect();
+                if self.in_flight_prompts > 0 {
+                    self.pending_error.get_or_insert(message);
+                    if let Some(next) = self.unread.pop_front() {
+                        emit.push(Output::Read { message: next });
+                    }
+                    return Effects::emit_all(emit);
                 }
+                let outcome = if self.is_stopping {
+                    Outcome::Stopped
+                } else {
+                    Outcome::Failed {
+                        message: self.pending_error.take().unwrap_or(message),
+                    }
+                };
+                emit.extend(self.finish_turn(outcome));
+                Effects::emit_all(emit)
             }
-            Sent::Initialize | Sent::Open => Effects::finished(Outcome::Failed { message }),
-            Sent::Configure => Effects::default(),
+            Sent::Initialize | Sent::Open => {
+                self.is_stopping = false;
+                self.waiting.clear();
+                self.unread.clear();
+                Effects::emit_all(self.finish_turn(Outcome::Failed { message }))
+            }
+            Sent::Configure(ConfigOption::Model {
+                requested,
+                previous,
+            }) => {
+                if self.current_model.as_deref() == Some(requested.as_str()) {
+                    self.current_model = previous;
+                }
+                Effects::default()
+            }
+            Sent::Configure(ConfigOption::Effort {
+                requested,
+                previous,
+            }) => {
+                if self.current_effort.as_deref() == Some(requested.as_str()) {
+                    self.current_effort = previous;
+                }
+                Effects::default()
+            }
         }
     }
 
     fn prompt_finished(&mut self, result: &Value) -> Effects {
         self.in_flight_prompts = self.in_flight_prompts.saturating_sub(1);
+        let mut emit: Vec<Output> = self.flush_active_text().into_iter().collect();
         if self.in_flight_prompts > 0 {
-            return Effects::default();
+            if let Some(next) = self.unread.pop_front() {
+                emit.push(Output::Read { message: next });
+            }
+            return Effects::emit_all(emit);
         }
-        self.fallback_message += 1;
-        let outcome = match result["stopReason"].as_str() {
-            Some("cancelled") => Outcome::Stopped,
-            _ => Outcome::Done,
+        let outcome = if self.is_stopping || result["stopReason"].as_str() == Some("cancelled") {
+            Outcome::Stopped
+        } else if let Some(message) = self.pending_error.take() {
+            Outcome::Failed { message }
+        } else {
+            Outcome::Done
         };
-        let cleared = self.meter.clear_delay().into_iter().collect();
-        Effects::emit_all(cleared).and(Effects::finished(outcome))
+        emit.extend(self.finish_turn(outcome));
+        Effects::emit_all(emit)
     }
 
     fn server_request(&mut self, message: &Value) -> Effects {
@@ -378,7 +583,9 @@ impl Acp {
             Some("session/request_permission") => Effects::send(allow_permission(id, params)),
             Some("elicitation/create") => {
                 if let Some((item, questions)) = self.elicitations.open(id.clone(), params) {
-                    Effects::emit(Output::Asked { item, questions })
+                    let mut emit: Vec<Output> = self.flush_active_text().into_iter().collect();
+                    emit.push(Output::Asked { item, questions });
+                    Effects::emit_all(emit)
                 } else {
                     Effects::send(decline_response(id))
                 }
@@ -416,8 +623,17 @@ impl Acp {
         match update["sessionUpdate"].as_str() {
             Some("agent_message_chunk") => self.message_chunk(update, &mut outputs),
             Some("agent_thought_chunk") => self.anchor_from(update, &mut outputs),
-            Some("tool_call" | "tool_call_update") => {
-                self.fallback_message += 1;
+            Some("tool_call") => {
+                if let Some(said) = self.flush_active_text() {
+                    outputs.push(said);
+                }
+                if let Some(stepped) = self.steps.apply(update, &self.folder, |name| {
+                    self.vendor.is_suppressed_tool(name)
+                }) {
+                    outputs.push(stepped);
+                }
+            }
+            Some("tool_call_update") => {
                 if let Some(stepped) = self.steps.apply(update, &self.folder, |name| {
                     self.vendor.is_suppressed_tool(name)
                 }) {
@@ -436,6 +652,14 @@ impl Acp {
             }
             Some("subagent_update") => {
                 outputs.extend(self.subagents.update(update));
+                if !self.subagents.is_busy()
+                    && self.in_flight_prompts == 0
+                    && let Some(outcome) = self.pending_finish.take()
+                {
+                    self.is_stopping = false;
+                    self.pending_error = None;
+                    outputs.push(Output::Finished { outcome });
+                }
             }
             _ => {}
         }
@@ -444,18 +668,13 @@ impl Acp {
 
     fn message_chunk(&mut self, update: &Value, outputs: &mut Vec<Output>) {
         self.anchor_from(update, outputs);
-        let text = update["content"]["text"].as_str().unwrap_or_default();
-        if text.is_empty() {
-            return;
-        }
-        let item = update["messageId"].as_str().map_or_else(
-            || format!("acp-msg-{}", self.fallback_message),
-            str::to_owned,
+        append_chunk(
+            &mut self.active_text,
+            &mut self.fallback_message,
+            "acp-msg",
+            update,
+            outputs,
         );
-        outputs.push(Output::Wrote {
-            item,
-            text: text.to_owned(),
-        });
     }
 
     fn anchor_from(&mut self, update: &Value, outputs: &mut Vec<Output>) {
@@ -478,14 +697,7 @@ impl Protocol for Acp {
 
     fn accept(&mut self, input: Input) -> Effects {
         match input {
-            Input::Message(message) => {
-                if self.is_ready {
-                    self.send_message(message)
-                } else {
-                    self.waiting.push(message);
-                    Effects::default()
-                }
-            }
+            Input::Message(message) => self.accept_message(message),
             Input::Answer(answer) => self.answer(&answer),
             Input::Stop => self.stop(),
             Input::Peek(_) | Input::StopTask { .. } | Input::Return { .. } => Effects::default(),
@@ -526,21 +738,34 @@ impl Protocol for Acp {
     fn is_busy(&self) -> bool {
         self.in_flight_prompts > 0 || self.subagents.is_busy()
     }
+
+    fn model(&self) -> Option<&str> {
+        self.current_model
+            .as_deref()
+            .or((!self.model.is_empty()).then_some(self.model.as_str()))
+    }
 }
 
-async fn call(
+async fn call_with_commands(
     pipes: &mut Pipes,
     id: u64,
     method: &str,
     params: &Value,
     vendor: &dyn Vendor,
+    commands: &mut Vec<SlashCommand>,
 ) -> Result<Value> {
     pipes
         .send(&rpc_request(id, method, params))
         .await
         .with_context(|| format!("failed to send {method} to {}", vendor.name()))?;
     while let Some(mut message) = pipes.next().await? {
-        if message["id"] != id || message["method"].is_string() {
+        if message["method"].is_string() {
+            if let Some(updated) = commands_from_notification(&message) {
+                *commands = updated;
+            }
+            continue;
+        }
+        if message["id"] != id {
             continue;
         }
         if let Some(error) = message["error"].as_object() {
@@ -561,12 +786,27 @@ async fn call(
 async fn collect_commands(pipes: &mut Pipes) -> Vec<SlashCommand> {
     let deadline = tokio::time::Instant::now() + COMMANDS_WAIT;
     while let Ok(Ok(Some(message))) = tokio::time::timeout_at(deadline, pipes.next()).await {
-        let update = &message["params"]["update"];
-        if update["sessionUpdate"] == "available_commands_update" {
-            return parse_commands(&update["availableCommands"]);
+        if let Some(commands) = commands_from_notification(&message) {
+            return commands;
         }
     }
     Vec::new()
+}
+
+fn commands_from_notification(message: &Value) -> Option<Vec<SlashCommand>> {
+    let update = &message["params"]["update"];
+    if update["sessionUpdate"] == "available_commands_update" {
+        return Some(parse_commands(&update["availableCommands"]));
+    }
+    None
+}
+
+fn commands_from_response(response: &Value) -> Vec<SlashCommand> {
+    let available = parse_commands(&response["availableCommands"]);
+    if !available.is_empty() {
+        return available;
+    }
+    parse_commands(&response["commands"])
 }
 
 fn initialize_params() -> Value {
@@ -713,8 +953,9 @@ fn efforts_for(
             .or_else(|| current_variant.and_then(|v| v.strip_prefix(&prefix)))
             .filter(|effort| matching.contains(effort))
             .map(str::to_owned)
+            .or_else(|| ordered.first().cloned())
     } else {
-        matching.first().map(|effort| (*effort).to_owned())
+        ordered.first().cloned()
     };
     (ordered, default_effort)
 }
@@ -963,5 +1204,481 @@ mod tests {
                 },
             }]
         );
+    }
+
+    fn ready_acp() -> Acp {
+        let mut acp = Acp::new(&launch(None), Box::new(TestVendor), None);
+        acp.open();
+        acp.receive(&init_ok(1));
+        acp.receive(&opened_ok(2, "s1"));
+        acp
+    }
+
+    fn text_chunk(session_id: &str, message_id: Option<&str>, text: &str) -> Value {
+        let mut update = json!({
+            "sessionUpdate": "agent_message_chunk",
+            "content": {"type": "text", "text": text},
+        });
+        if let Some(id) = message_id {
+            update["messageId"] = json!(id);
+        }
+        json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {"sessionId": session_id, "update": update},
+        })
+    }
+
+    fn prompt_message(id: u64, text: &str) -> Message {
+        Message {
+            id,
+            text: text.into(),
+            files: Vec::new(),
+            model: "gemini-4-hydrogen".into(),
+            effort: Some("low".into()),
+        }
+    }
+
+    #[test]
+    fn active_text_flushes_on_id_change_and_tool_call() {
+        let mut acp = ready_acp();
+        acp.accept(Input::Message(prompt_message(1, "go")));
+
+        let first = acp.receive(&text_chunk("s1", Some("m1"), "Hello "));
+        assert_eq!(
+            first.emit,
+            [
+                Output::Anchored { at: "m1".into() },
+                Output::Wrote {
+                    item: "m1".into(),
+                    text: "Hello ".into(),
+                },
+            ]
+        );
+        let second = acp.receive(&text_chunk("s1", Some("m1"), "world"));
+        assert_eq!(
+            second.emit,
+            [Output::Wrote {
+                item: "m1".into(),
+                text: "world".into(),
+            }]
+        );
+        let changed = acp.receive(&text_chunk("s1", Some("m2"), "Next"));
+        assert_eq!(
+            changed.emit,
+            [
+                Output::Anchored { at: "m2".into() },
+                Output::Said {
+                    item: "m1".into(),
+                    text: "Hello world".into(),
+                },
+                Output::Wrote {
+                    item: "m2".into(),
+                    text: "Next".into(),
+                },
+            ]
+        );
+
+        let tool = acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "s1",
+                "update": {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": "t1",
+                    "name": "read_file",
+                    "kind": "read",
+                    "status": "in_progress",
+                    "locations": [{"path": "/work/app/lib.rs"}],
+                },
+            },
+        }));
+        assert_eq!(
+            tool.emit[0],
+            Output::Said {
+                item: "m2".into(),
+                text: "Next".into(),
+            }
+        );
+        assert!(matches!(tool.emit[1], Output::Stepped { .. }));
+    }
+
+    #[test]
+    fn active_text_flushes_on_elicitation_and_prompt_finish() {
+        let mut acp = ready_acp();
+        let sent = acp.accept(Input::Message(prompt_message(1, "go")));
+        let prompt_id = sent.send[0]["id"].as_u64().unwrap();
+
+        acp.receive(&text_chunk("s1", None, "Before "));
+        acp.receive(&text_chunk("s1", None, "question"));
+        let elicit = acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "id": "e1",
+            "method": "elicitation/create",
+            "params": {
+                "toolCallId": "q1",
+                "mode": "form",
+                "requestedSchema": {
+                    "type": "object",
+                    "properties": {"a": {"type": "string", "title": "Choice?"}},
+                },
+            },
+        }));
+        assert_eq!(
+            elicit.emit[0],
+            Output::Said {
+                item: "acp-msg-0".into(),
+                text: "Before question".into(),
+            }
+        );
+        assert!(matches!(elicit.emit[1], Output::Asked { .. }));
+
+        acp.receive(&text_chunk("s1", None, "Done"));
+        let finished = acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "id": prompt_id,
+            "result": {"stopReason": "end_turn"},
+        }));
+        assert_eq!(
+            finished.emit,
+            [
+                Output::Said {
+                    item: "acp-msg-1".into(),
+                    text: "Done".into(),
+                },
+                Output::Finished {
+                    outcome: Outcome::Done,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn answer_without_matching_elicitation_falls_back_to_prompt_message() {
+        let mut acp = ready_acp();
+        let effects = acp.accept(Input::Answer(Answer {
+            id: 9,
+            item: "missing".into(),
+            questions: vec![mino_proto::Question {
+                text: "Which?".into(),
+                options: Vec::new(),
+                is_multiple: false,
+            }],
+            answers: vec!["Alpha".into()],
+        }));
+        assert_eq!(effects.send[0]["method"], "session/prompt");
+        assert_eq!(
+            effects.send[0]["params"]["prompt"][0]["text"],
+            "Which? Alpha"
+        );
+        assert_eq!(effects.emit, [Output::Read { message: 9 }]);
+    }
+
+    #[test]
+    fn stop_finishes_immediately_when_idle_and_waits_for_busy_subagents() {
+        let mut acp = ready_acp();
+        acp.receive(&text_chunk("s1", Some("m1"), "partial"));
+        let stopped = acp.accept(Input::Stop);
+        assert_eq!(stopped.send[0]["method"], "session/cancel");
+        assert_eq!(
+            stopped.emit,
+            [
+                Output::Said {
+                    item: "m1".into(),
+                    text: "partial".into(),
+                },
+                Output::Finished {
+                    outcome: Outcome::Stopped,
+                },
+            ]
+        );
+
+        acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "s1",
+                "update": {
+                    "sessionUpdate": "subagent_update",
+                    "sessionId": "child-1",
+                    "title": "Worker",
+                },
+            },
+        }));
+        let stopping = acp.accept(Input::Stop);
+        assert_eq!(stopping.send.len(), 2);
+        assert_eq!(stopping.emit, Vec::new());
+
+        let returned = acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "s1",
+                "update": {
+                    "sessionUpdate": "subagent_update",
+                    "sessionId": "child-1",
+                    "state": {"status": "cancelled"},
+                },
+            },
+        }));
+        assert_eq!(
+            returned.emit,
+            [
+                Output::Returned {
+                    subagent: "child-1".into(),
+                    outcome: Outcome::Stopped,
+                },
+                Output::Finished {
+                    outcome: Outcome::Stopped,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn stop_during_startup_prevents_flushing_waiting_and_finishes_on_open() {
+        let mut acp = Acp::new(&launch(None), Box::new(TestVendor), None);
+        acp.open();
+        acp.accept(Input::Message(prompt_message(1, "early")));
+        let stopped = acp.accept(Input::Stop);
+        assert_eq!(stopped.emit, Vec::new());
+
+        acp.receive(&init_ok(1));
+        let opened = acp.receive(&opened_ok(2, "s1"));
+        assert_eq!(opened.send, Vec::<Value>::new());
+        assert_eq!(
+            opened.emit,
+            [
+                Output::Started { id: "s1".into() },
+                Output::Finished {
+                    outcome: Outcome::Stopped,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn prompt_finish_waits_for_active_subagent_before_emitting_finished() {
+        let mut acp = ready_acp();
+        let sent = acp.accept(Input::Message(prompt_message(1, "delegate")));
+        let prompt_id = sent.send[0]["id"].as_u64().unwrap();
+        acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "s1",
+                "update": {
+                    "sessionUpdate": "subagent_update",
+                    "sessionId": "child-1",
+                    "title": "Researcher",
+                },
+            },
+        }));
+
+        let prompt_done = acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "id": prompt_id,
+            "result": {"stopReason": "end_turn"},
+        }));
+        assert_eq!(prompt_done.emit, Vec::new());
+
+        let child_done = acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "s1",
+                "update": {
+                    "sessionUpdate": "subagent_update",
+                    "sessionId": "child-1",
+                    "state": {"status": "completed"},
+                },
+            },
+        }));
+        assert_eq!(
+            child_done.emit,
+            [
+                Output::Returned {
+                    subagent: "child-1".into(),
+                    outcome: Outcome::Done,
+                },
+                Output::Finished {
+                    outcome: Outcome::Done,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn steered_messages_defer_read_until_previous_prompt_finishes_or_stay_unread_on_stop() {
+        let mut acp = ready_acp();
+        let first = acp.accept(Input::Message(prompt_message(1, "first")));
+        let first_id = first.send[0]["id"].as_u64().unwrap();
+        assert_eq!(first.emit, [Output::Read { message: 1 }]);
+
+        let second = acp.accept(Input::Message(prompt_message(2, "second")));
+        let second_id = second.send[0]["id"].as_u64().unwrap();
+        assert_eq!(second.emit, Vec::new());
+
+        let after_first = acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "id": first_id,
+            "result": {"stopReason": "end_turn"},
+        }));
+        assert_eq!(after_first.emit, [Output::Read { message: 2 }]);
+
+        let third = acp.accept(Input::Message(prompt_message(3, "third")));
+        let third_id = third.send[0]["id"].as_u64().unwrap();
+        assert_eq!(third.emit, Vec::new());
+
+        acp.accept(Input::Stop);
+        let after_second = acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "id": second_id,
+            "result": {"stopReason": "cancelled"},
+        }));
+        assert_eq!(after_second.emit, Vec::new());
+        let after_third = acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "id": third_id,
+            "result": {"stopReason": "cancelled"},
+        }));
+        assert_eq!(
+            after_third.emit,
+            [Output::Finished {
+                outcome: Outcome::Stopped,
+            }]
+        );
+    }
+
+    #[test]
+    fn earlier_prompt_failure_is_preserved_until_remaining_prompts_complete() {
+        let mut acp = ready_acp();
+        let first = acp.accept(Input::Message(prompt_message(1, "first")));
+        let first_id = first.send[0]["id"].as_u64().unwrap();
+        let second = acp.accept(Input::Message(prompt_message(2, "second")));
+        let second_id = second.send[0]["id"].as_u64().unwrap();
+
+        let failed = acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "id": first_id,
+            "error": {"code": -32001, "message": "rate limited"},
+        }));
+        assert_eq!(failed.emit, [Output::Read { message: 2 }]);
+
+        let finished = acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "id": second_id,
+            "result": {"stopReason": "end_turn"},
+        }));
+        assert_eq!(
+            finished.emit,
+            [Output::Finished {
+                outcome: Outcome::Failed {
+                    message: "rate limited".into(),
+                },
+            }]
+        );
+    }
+
+    #[test]
+    fn config_option_failure_reverts_optimistic_choice_and_resets_thought_flag() {
+        let mut acp = ready_acp();
+        assert_eq!(acp.model(), Some("gemini-4-hydrogen"));
+        let sent = acp.accept(Input::Message(Message {
+            id: 1,
+            text: "hi".into(),
+            files: Vec::new(),
+            model: "claude-opus".into(),
+            effort: Some("high".into()),
+        }));
+        let model_req_id = sent.send[0]["id"].as_u64().unwrap();
+        assert_eq!(acp.model(), Some("claude-opus"));
+
+        acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "id": model_req_id,
+            "error": {"code": -1, "message": "unsupported model"},
+        }));
+        assert_eq!(acp.model(), Some("gemini-4-hydrogen"));
+
+        acp.receive(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "s1",
+                "update": {
+                    "sessionUpdate": "config_option_update",
+                    "configOptions": [
+                        {"id": "model", "currentValue": "gemini-4-hydrogen", "options": []},
+                    ],
+                },
+            },
+        }));
+        assert!(!acp.has_thought_option);
+        let next = acp.accept(Input::Message(Message {
+            id: 2,
+            text: "next".into(),
+            files: Vec::new(),
+            model: "gemini-4-hydrogen".into(),
+            effort: Some("max".into()),
+        }));
+        assert_eq!(next.send.len(), 1);
+        assert_eq!(next.send[0]["method"], "session/prompt");
+    }
+
+    #[test]
+    fn non_default_model_effort_fallback_uses_deterministic_effort_order() {
+        let response = json!({
+            "models": {
+                "currentModelId": "gemini-4-neon-high",
+                "availableModels": [
+                    {"modelId": "gemini-4-carbon-max", "name": "Carbon (Max)"},
+                    {"modelId": "gemini-4-carbon-low", "name": "Carbon (Low)"},
+                    {"modelId": "gemini-4-carbon-high", "name": "Carbon (High)"},
+                ],
+            },
+            "configOptions": [
+                {
+                    "id": "model",
+                    "currentValue": "gemini-4-neon",
+                    "options": [
+                        {"value": "gemini-4-carbon", "name": "Gemini Carbon"},
+                    ],
+                },
+            ],
+        });
+        let catalog = parse_catalog(&response, Vec::new());
+        assert_eq!(catalog.models[0].efforts, ["low", "high", "max"]);
+        assert_eq!(catalog.models[0].default_effort.as_deref(), Some("low"));
+    }
+
+    #[test]
+    fn catalog_commands_parse_from_options_response_and_notifications() {
+        let from_available = commands_from_response(&json!({
+            "availableCommands": [{"name": "review", "description": "Review diff"}],
+        }));
+        assert_eq!(from_available.len(), 1);
+        assert_eq!(from_available[0].name, "review");
+
+        let from_commands = commands_from_response(&json!({
+            "commands": [{"name": "commit", "description": "Commit changes"}],
+        }));
+        assert_eq!(from_commands.len(), 1);
+        assert_eq!(from_commands[0].name, "commit");
+
+        let from_note = commands_from_notification(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "update": {
+                    "sessionUpdate": "available_commands_update",
+                    "availableCommands": [{"name": "plan", "description": "Plan work"}],
+                },
+            },
+        }))
+        .unwrap();
+        assert_eq!(from_note.len(), 1);
+        assert_eq!(from_note[0].name, "plan");
     }
 }

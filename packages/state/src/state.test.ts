@@ -60,4 +60,41 @@ describe("@mino/state store", () => {
     navigate({ kind: "session", host: "local", sessionId: "s1" });
     expect(store.getState().panelTabs.find((tab) => tab.kind === "files")?.fileTrail).toHaveLength(1);
   });
+
+  test("goBack and goForward restore diffTurnFilter and diffFocusPath per session", () => {
+    const store = createMinoStore();
+    const { navigate, goBack, goForward, focusDiffFile } = store.getState();
+
+    navigate({ kind: "session", host: "local", sessionId: "s1" });
+    focusDiffFile("src/a.ts", 2);
+    expect(store.getState().diffTurnFilter).toBe(2);
+    expect(store.getState().diffFocusPath).toBe("src/a.ts");
+
+    navigate({ kind: "session", host: "local", sessionId: "s2" });
+    expect(store.getState().diffTurnFilter).toBeNull();
+    expect(store.getState().diffFocusPath).toBeNull();
+    focusDiffFile("src/b.ts", 5);
+    expect(store.getState().diffTurnFilter).toBe(5);
+    expect(store.getState().diffFocusPath).toBe("src/b.ts");
+
+    goBack();
+    expect(store.getState().route).toEqual({ kind: "session", host: "local", sessionId: "s1" });
+    expect(store.getState().diffTurnFilter).toBe(2);
+    expect(store.getState().diffFocusPath).toBe("src/a.ts");
+
+    goBack();
+    expect(store.getState().route).toEqual({ kind: "newSession" });
+    expect(store.getState().diffTurnFilter).toBeNull();
+    expect(store.getState().diffFocusPath).toBeNull();
+
+    goForward();
+    expect(store.getState().route).toEqual({ kind: "session", host: "local", sessionId: "s1" });
+    expect(store.getState().diffTurnFilter).toBe(2);
+    expect(store.getState().diffFocusPath).toBe("src/a.ts");
+
+    goForward();
+    expect(store.getState().route).toEqual({ kind: "session", host: "local", sessionId: "s2" });
+    expect(store.getState().diffTurnFilter).toBe(5);
+    expect(store.getState().diffFocusPath).toBe("src/b.ts");
+  });
 });

@@ -13,6 +13,10 @@ struct SessionLine: View {
                 .foregroundStyle(item.isOffline ? .mino.mutedForeground : .mino.foreground)
                 .lineLimit(1)
             Spacer(minLength: Space.medium)
+            if let pullRequest = item.session.pullRequest {
+                PullRequestMark(pullRequest: pullRequest)
+                    .fixedSize()
+            }
             SessionLineTrailing(item: item)
                 .font(.mino.footnote)
                 .foregroundStyle(.mino.mutedForeground)

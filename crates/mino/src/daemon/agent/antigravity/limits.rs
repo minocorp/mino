@@ -13,19 +13,19 @@ const SEVEN_DAYS_MINS: u32 = 7 * 24 * 60;
 const REFRESH_MIN_INTERVAL: Duration = Duration::from_secs(60);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 
-pub fn spawn_refresher(
-    model: String,
-    outputs: mpsc::UnboundedSender<Output>,
-) -> mpsc::UnboundedSender<()> {
-    let (tx, mut rx) = mpsc::unbounded_channel();
+pub fn spawn_refresher(outputs: mpsc::UnboundedSender<Output>) -> mpsc::UnboundedSender<String> {
+    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     tokio::spawn(async move {
-        let mut last_checked: Option<Instant> = None;
-        while rx.recv().await.is_some() {
-            while rx.try_recv().is_ok() {}
-            if last_checked.is_some_and(|at| at.elapsed() < REFRESH_MIN_INTERVAL) {
+        let mut last_checked: Option<(Instant, bool)> = None;
+        while let Some(mut model) = rx.recv().await {
+            while let Ok(newer) = rx.try_recv() {
+                model = newer;
+            }
+            let is_third_party = is_third_party_model(&model);
+            if should_skip_refresh(last_checked, is_third_party, Instant::now()) {
                 continue;
             }
-            last_checked = Some(Instant::now());
+            last_checked = Some((Instant::now(), is_third_party));
             if let Some(limits) = fetch_limits(&model).await
                 && !limits.is_empty()
                 && outputs.send(Output::Limited { limits }).is_err()
@@ -35,6 +35,17 @@ pub fn spawn_refresher(
         }
     });
     tx
+}
+
+fn should_skip_refresh(
+    last_checked: Option<(Instant, bool)>,
+    is_third_party: bool,
+    now: Instant,
+) -> bool {
+    last_checked.is_some_and(|(at, last_third_party)| {
+        last_third_party == is_third_party
+            && now.saturating_duration_since(at) < REFRESH_MIN_INTERVAL
+    })
 }
 
 async fn fetch_limits(model: &str) -> Option<Vec<UsageLimit>> {
@@ -235,5 +246,17 @@ mod tests {
     fn rfc3339_timestamps_with_offsets_parse_to_unix_ms() {
         assert_eq!(parse_rfc3339_ms("1970-01-01T00:00:00Z"), Some(0));
         assert_eq!(parse_rfc3339_ms("1970-01-01T09:00:00+09:00"), Some(0));
+    }
+
+    #[test]
+    fn switching_quota_groups_bypasses_the_refresh_cooldown() {
+        let start = Instant::now();
+        let soon = start + Duration::from_secs(5);
+        let later = start + REFRESH_MIN_INTERVAL;
+        assert!(!should_skip_refresh(None, false, start));
+        assert!(should_skip_refresh(Some((start, false)), false, soon));
+        assert!(!should_skip_refresh(Some((start, false)), true, soon));
+        assert!(!should_skip_refresh(Some((start, true)), false, soon));
+        assert!(!should_skip_refresh(Some((start, false)), false, later));
     }
 }

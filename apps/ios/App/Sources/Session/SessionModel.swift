@@ -1,5 +1,6 @@
 import Foundation
 import MinoCore
+import OSLog
 
 @Observable
 final class SessionModel {
@@ -88,6 +89,22 @@ final class SessionModel {
         } != nil
     }
 
+    var parsedTextCount: Int {
+        parsed.count
+    }
+
+    func previewUndo(_ turn: UInt64) async -> UndoPreview? {
+        guard let store else { return nil }
+        do throws(CoreError) {
+            return try await store.previewUndo(turn)
+        } catch {
+            Logger.app.error(
+                "undo preview failed: \(String(describing: error), privacy: .private)"
+            )
+            return nil
+        }
+    }
+
     func undo(_ turn: UInt64, scope: UndoScope) async -> Draft? {
         await perform { store throws(CoreError) in
             try await store.undo(turn, scope: scope)
@@ -154,11 +171,12 @@ final class SessionModel {
         }
     }
 
-    private func apply(_ update: TranscriptUpdate) async {
-        let sources = update.turns.flatMap(\.textSources)
-            .filter { parsed[$0.id]?.source != $0.text }
-        let fresh = await Self.parse(sources)
-        parsed.merge(fresh) { $1 }
+    func apply(_ update: TranscriptUpdate) async {
+        let jobs = parseJobs(in: update)
+        if !jobs.isEmpty {
+            let fresh = await Self.parse(jobs)
+            parsed.merge(fresh) { $1 }
+        }
         var known = Dictionary(uniqueKeysWithValues: (isFresh ? [] : turns).map { ($0.id, $0) })
         isFresh = false
         for id in update.removed {
@@ -173,18 +191,86 @@ final class SessionModel {
             known[outline.id] = TurnContent(outline: outline, texts: texts)
         }
         turns = known.values.sorted { $0.id < $1.id }
+        pruneParsed()
         hasEarlier = update.hasEarlier
         isLoaded = true
     }
 
+    private func parseJobs(in update: TranscriptUpdate) -> [ParseJob] {
+        update.turns.flatMap(\.textSources)
+            .compactMap { source -> ParseJob? in
+                let existing = parsed[source.id]
+                if let existing, existing.source == source.text,
+                    existing.isFinished || !source.isFinal
+                {
+                    return nil
+                }
+                return ParseJob(source: source, existing: existing)
+            }
+    }
+
+    private func pruneParsed() {
+        let activeIDs = Set(turns.flatMap(\.outline.textSources).map(\.id))
+        parsed = parsed.filter { activeIDs.contains($0.key) }
+    }
+
     @concurrent
-    private static func parse(_ sources: [TextSource]) async -> [UInt64: ParsedText] {
-        let parser = MarkdownParser()
-        return sources.reduce(into: [:]) { parsed, source in
-            parsed[source.id] = ParsedText(
-                source: source.text,
-                blocks: parser.blocks(in: source.text),
-            )
+    private static func parse(_ jobs: [ParseJob]) async -> [UInt64: ParsedText] {
+        jobs.reduce(into: [:]) { parsed, job in
+            parsed[job.source.id] = parseOne(job)
         }
     }
+
+    nonisolated private static func parseOne(_ job: ParseJob) -> ParsedText {
+        let source = job.source
+        if let existing = job.existing, !existing.isFinished,
+            source.text.hasPrefix(existing.source)
+        {
+            return advance(existing, with: source)
+        }
+        return parseFresh(source)
+    }
+
+    nonisolated private static func advance(
+        _ existing: ParsedText,
+        with source: TextSource,
+    ) -> ParsedText {
+        let delta = String(source.text.dropFirst(existing.source.count))
+        var settled = existing.settled
+        var tail = existing.tail
+        if !delta.isEmpty {
+            let update = existing.parser.push(delta)
+            settled += update.finished
+            tail = update.tail
+        }
+        if source.isFinal {
+            settled += existing.parser.finish()
+            tail = nil
+        }
+        return ParsedText(
+            source: source.text,
+            parser: existing.parser,
+            settled: settled,
+            tail: tail,
+            isFinished: source.isFinal,
+        )
+    }
+
+    nonisolated private static func parseFresh(_ source: TextSource) -> ParsedText {
+        let parser = MarkdownStreamParser()
+        let update = parser.push(source.text)
+        let settled = source.isFinal ? update.finished + parser.finish() : update.finished
+        return ParsedText(
+            source: source.text,
+            parser: parser,
+            settled: settled,
+            tail: source.isFinal ? nil : update.tail,
+            isFinished: source.isFinal,
+        )
+    }
+}
+
+nonisolated private struct ParseJob: Sendable {
+    let source: TextSource
+    let existing: ParsedText?
 }

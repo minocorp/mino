@@ -31,6 +31,13 @@ extension InboxItem {
         [project, hostName].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    var sessionSubtitle: String {
+        [project, session.worktreeBranch, hostName]
+            .compactMap(\.self)
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+
     var updatedAt: Date {
         Date(milliseconds: session.updatedAtMs)
     }

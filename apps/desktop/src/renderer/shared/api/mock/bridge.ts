@@ -1,6 +1,7 @@
 import type { KnownHost } from "@mino/client";
 import type {
   FileContent,
+  FileDiff,
   FileList,
   Folder,
   Host,
@@ -33,6 +34,16 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
   const sessionListeners = new Map<string, Set<(ev: TranscriptEvent) => void>>();
   const transcripts = createMockTranscripts();
   const terminals = new Map<string, Terminal[]>();
+  const uncommittedDiffs = new Map<string, FileDiff[]>();
+
+  const getUncommittedDiffs = (sessionId: string): FileDiff[] => {
+    let diffs = uncommittedDiffs.get(sessionId);
+    if (!diffs) {
+      diffs = [...MOCK_DIFFS];
+      uncommittedDiffs.set(sessionId, diffs);
+    }
+    return diffs;
+  };
 
   const emitHosts = () => {
     const snap = hosts.map((h) => ({ ...h, sessions: [...h.sessions], projects: [...h.projects] }));
@@ -324,9 +335,21 @@ export function createMockBridge(): MinoBridgeApi & { seedStress: (sessions: num
           }
           return null as MethodMap[M]["output"];
         }
-        case "sessions/uncommitted":
+        case "sessions/uncommitted": {
+          const p = params as MethodMap["sessions/uncommitted"]["params"];
+          return [...getUncommittedDiffs(p.id)] as MethodMap[M]["output"];
+        }
         case "sessions/changes":
           return MOCK_DIFFS as MethodMap[M]["output"];
+        case "sessions/revert": {
+          const p = params as MethodMap["sessions/revert"]["params"];
+          const reverted = new Set(p.paths);
+          uncommittedDiffs.set(
+            p.id,
+            getUncommittedDiffs(p.id).filter((diff) => !reverted.has(diff.path)),
+          );
+          return null as MethodMap[M]["output"];
+        }
         case "sessions/undo/preview":
           return {
             restored: ["crates/mino/src/daemon/connection.rs"],

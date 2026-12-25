@@ -17,7 +17,12 @@ const HOSTS: Record<Environment, string> = {
 };
 const DEAD_TOKEN_REASONS = ["BadDeviceToken", "DeviceTokenNotForTopic", "ExpiredToken", "Unregistered"];
 
-const tokens = new Map<string, Promise<string>>();
+interface CachedToken {
+  issuedAt: number;
+  token: Promise<string>;
+}
+
+const tokens = new Map<Environment, CachedToken>();
 
 export async function deliver(push: Push, keys: AppleKeys): Promise<number> {
   try {
@@ -56,14 +61,17 @@ async function statusOf(answer: Response): Promise<number> {
 
 function providerToken(environment: Environment, keys: AppleKeys): Promise<string> {
   const issuedAt = Math.floor(nowSeconds() / TOKEN_SECONDS) * TOKEN_SECONDS;
-  const name = `${environment} ${issuedAt}`;
-  const known = tokens.get(name);
-  if (known) return known;
+  const known = tokens.get(environment);
+  if (known && known.issuedAt === issuedAt) return known.token;
   const token =
     environment === "production"
       ? signToken(keys.APNS_PRODUCTION_KEY, keys.APNS_PRODUCTION_KEY_ID, issuedAt)
       : signToken(keys.APNS_DEVELOPMENT_KEY, keys.APNS_DEVELOPMENT_KEY_ID, issuedAt);
-  tokens.set(name, token);
+  const entry: CachedToken = { issuedAt, token };
+  tokens.set(environment, entry);
+  token.catch(() => {
+    if (tokens.get(environment) === entry) tokens.delete(environment);
+  });
   return token;
 }
 

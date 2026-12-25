@@ -75,6 +75,17 @@ impl EntryRecord {
             _ => Vec::new(),
         }
     }
+
+    fn attachments(&self) -> Vec<String> {
+        match &self.entry.body {
+            EntryBody::Message { draft, .. } => draft
+                .attachments
+                .iter()
+                .map(|file| file.id.clone())
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -114,6 +125,7 @@ pub struct Gap {
 pub struct Undone {
     pub draft: Draft,
     pub images: Vec<String>,
+    pub dropped_attachments: Vec<String>,
     pub last_kept: Option<String>,
     pub first_removed: Option<String>,
 }
@@ -531,6 +543,17 @@ impl Conversation {
         gaps
     }
 
+    pub fn can_undo(&self, turn: u64) -> bool {
+        self.turns.iter().any(|record| record.turn.id == turn)
+            && self.entries.iter().any(|record| {
+                record.entry.turn == turn && matches!(record.entry.body, EntryBody::Message { .. })
+            })
+    }
+
+    pub fn uploads(&self) -> HashSet<String> {
+        self.entries.iter().flat_map(EntryRecord::uploads).collect()
+    }
+
     pub fn undo(&mut self, turn: u64) -> Option<Undone> {
         let position = self
             .turns
@@ -542,15 +565,27 @@ impl Conversation {
                 _ => None,
             }
         })?;
+        let draft_ids: HashSet<&str> = draft
+            .attachments
+            .iter()
+            .map(|file| file.id.as_str())
+            .collect();
         let removed = self.turns.split_off(position);
-        let undone = self
+        let undone: Vec<EntryRecord> = self
             .entries
-            .extract_if(.., |record| record.entry.turn >= turn);
-        let images = undone.flat_map(|record| record.shown()).collect();
+            .extract_if(.., |record| record.entry.turn >= turn)
+            .collect();
+        let images = undone.iter().flat_map(EntryRecord::shown).collect();
+        let dropped_attachments = undone
+            .iter()
+            .flat_map(EntryRecord::attachments)
+            .filter(|id| !draft_ids.contains(id.as_str()))
+            .collect();
         self.events.push(self.snapshot());
         Some(Undone {
             draft,
             images,
+            dropped_attachments,
             last_kept: self
                 .turns
                 .iter()

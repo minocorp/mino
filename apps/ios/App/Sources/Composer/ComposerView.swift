@@ -39,7 +39,7 @@ struct ComposerView<Tools: View>: View {
             }
             HStack(spacing: 0) {
                 if !isOpen {
-                    AttachMenu(source: $source, begin: begin)
+                    AttachMenu(source: $source, canCommand: composer.text.isEmpty, begin: begin)
                 }
                 ComposerField(prompt: prompt, text: $composer.text)
                     .focused($isFocused)
@@ -48,7 +48,7 @@ struct ComposerView<Tools: View>: View {
             }
             if isOpen {
                 HStack(spacing: 0) {
-                    AttachMenu(source: $source, begin: begin)
+                    AttachMenu(source: $source, canCommand: composer.text.isEmpty, begin: begin)
                     tools
                     Spacer(minLength: 0)
                     SendButton(isSending: isSending, send: finish)
@@ -60,9 +60,14 @@ struct ComposerView<Tools: View>: View {
         .buttonStyle(.plain)
         .padding(Space.extraSmall)
         .animation(.snappy(duration: 0.28), value: isOpen)
-        .attachments(from: $source) { uploads in
-            guard let target else { return }
-            await composer.attach(uploads, to: target, store: home.store)
+        .attachments(from: $source) { loaded in
+            if let name = loaded.oversized.first {
+                composer.failure = .Rejected(
+                    message: String(localized: .composerFileTooLarge(name))
+                )
+            }
+            guard let target, !loaded.uploads.isEmpty else { return }
+            await composer.attach(loaded.uploads, to: target, store: home.store)
         }
         .failureAlert($composer.failure)
     }

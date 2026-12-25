@@ -14,6 +14,14 @@ let package = Package(
                 .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
                 .enableUpcomingFeature("InferIsolatedConformances"),
             ],
-        )
+        ),
+        .testTarget(
+            name: "SealedAlertsTests",
+            dependencies: ["SealedAlerts"],
+            swiftSettings: [
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+                .enableUpcomingFeature("InferIsolatedConformances"),
+            ],
+        ),
     ],
 )

@@ -38,7 +38,7 @@ struct SessionView: View {
         }
         .background(.mino.background)
         .navigationTitle(Text(verbatim: item?.session.title ?? ""))
-        .navigationSubtitle(Text(verbatim: item?.place ?? ""))
+        .navigationSubtitle(Text(verbatim: item?.sessionSubtitle ?? ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let item {
@@ -86,6 +86,8 @@ private struct SessionToolbarMenu: View {
     let item: InboxItem
     @State private var renaming: String?
     @State private var isDeleting = false
+    @Environment(HomeModel.self) private var home
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Menu {
@@ -94,6 +96,23 @@ private struct SessionToolbarMenu: View {
             }
             NavigationLink(value: Route.terminal) {
                 Label(.terminalTitle, systemImage: "terminal")
+            }
+            if let pullRequest = item.session.pullRequest, let url = URL(string: pullRequest.url) {
+                Button(
+                    .sessionOpenPullRequest(Int(pullRequest.number)),
+                    systemImage: "arrow.up.right.square",
+                ) {
+                    openURL(url)
+                }
+                .accessibilityIdentifier(AccessibilityID.sessionPullRequest)
+            }
+            if item.session.project != nil {
+                Button(.sessionRefreshPullRequests, systemImage: "arrow.clockwise") {
+                    Task {
+                        await home.checkPullRequests(on: item.id.computer)
+                    }
+                }
+                .accessibilityIdentifier(AccessibilityID.sessionRefreshPullRequests)
             }
             SessionMenuItems(item: item, renaming: $renaming, isDeleting: $isDeleting)
         } label: {

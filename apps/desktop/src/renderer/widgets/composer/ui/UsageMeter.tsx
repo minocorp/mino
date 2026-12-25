@@ -9,21 +9,40 @@ import { useLimits } from "../model/useLimits";
 const RING_RADIUS = 5.5;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
-export function UsageMeter({ host, agent, context }: { host: string; agent: Agent; context: ContextUsage }) {
+export function UsageMeter({
+  host,
+  agent,
+  context,
+}: {
+  host: string;
+  agent: Agent;
+  context?: ContextUsage | null;
+}) {
   const { limits, nowMs } = useLimits(host, agent);
-  const percent = contextPercent(context);
+  if (!context && limits.length === 0) return null;
+
+  const fullestLimit = limits.reduce<(typeof limits)[number] | null>(
+    (best, limit) => (!best || limit.used_percent > best.used_percent ? limit : best),
+    null,
+  );
+  const percent = context ? contextPercent(context) : (fullestLimit?.used_percent ?? 0);
+  const label = context
+    ? `Context ${percent}% used`
+    : fullestLimit
+      ? `${limitName(fullestLimit)} ${fullestLimit.used_percent}% used`
+      : "Usage";
 
   return (
     <Popover>
       <PopoverTrigger
         render={
-          <IconButton label={`Context ${percent}% used`} data-testid="btn-usage">
+          <IconButton label={label} data-testid="btn-usage">
             <Ring percent={percent} />
           </IconButton>
         }
       />
       <PopoverContent side="top" align="start" data-testid="usage-details" className="w-64 gap-3 p-3">
-        <Usage name="Context" percent={percent} detail={describeContext(context)} />
+        {context && <Usage name="Context" percent={contextPercent(context)} detail={describeContext(context)} />}
         {limits.map((limit) => (
           <Usage
             key={limit.window_mins}
@@ -38,6 +57,7 @@ export function UsageMeter({ host, agent, context }: { host: string; agent: Agen
 }
 
 function Ring({ percent }: { percent: number }) {
+  const clamped = Math.min(100, Math.max(0, percent));
   return (
     <svg
       viewBox="0 0 14 14"
@@ -52,13 +72,14 @@ function Ring({ percent }: { percent: number }) {
         cy={7}
         r={RING_RADIUS}
         stroke="currentColor"
-        strokeDasharray={`${(percent / 100) * RING_LENGTH} ${RING_LENGTH}`}
+        strokeDasharray={`${(clamped / 100) * RING_LENGTH} ${RING_LENGTH}`}
       />
     </svg>
   );
 }
 
 function Usage({ name, percent, detail }: { name: string; percent: number; detail: string | null }) {
+  const clamped = Math.min(100, Math.max(0, percent));
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
@@ -68,7 +89,7 @@ function Usage({ name, percent, detail }: { name: string; percent: number; detai
       <div className="h-1 overflow-hidden rounded-full bg-state-selected">
         <div
           className={cn("h-full rounded-full bg-foreground", isNearFull(percent) && "bg-warning")}
-          style={{ width: `${percent}%` }}
+          style={{ width: `${clamped}%` }}
         />
       </div>
       {detail && <span className="text-xs text-muted-foreground">{detail}</span>}

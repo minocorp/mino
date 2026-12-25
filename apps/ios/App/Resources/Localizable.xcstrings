@@ -1086,6 +1086,23 @@
         }
       }
     },
+    "composerFileTooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" is too large to attach (max 10 MB)."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" 파일이 너무 커서 첨부할 수 없어요 (최대 10 MB)."
+          }
+        }
+      }
+    },
     "composerFiles": {
       "extractionState": "manual",
       "localizations": {
@@ -1320,6 +1337,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "세션은 컴퓨터에 그대로 남아요. 다시 추가할 수 있어요."
+          }
+        }
+      }
+    },
+    "computerRemoveProject": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제거"
           }
         }
       }
@@ -2475,6 +2509,81 @@
         }
       }
     },
+    "messageUndoDetailKept": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The message goes back to the composer. %lld file changed outside this session will be kept."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The message goes back to the composer. %lld files changed outside this session will be kept."
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메시지는 입력창으로 돌아와요. 이 세션 밖에서 바뀐 파일 %lld개는 그대로 유지돼요."
+          }
+        }
+      }
+    },
+    "messageUndoDetailRestored": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The message goes back to the composer. Restores %@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메시지는 입력창으로 돌아와요. %@ 파일을 되돌려요."
+          }
+        }
+      }
+    },
+    "messageUndoDetailRestoredAndKept": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The message goes back to the composer. Restores %1$@. %2$lld file changed outside this session will be kept."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The message goes back to the composer. Restores %1$@. %2$lld files changed outside this session will be kept."
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메시지는 입력창으로 돌아와요. %1$@ 파일을 되돌리고, 이 세션 밖에서 바뀐 파일 %2$lld개는 그대로 유지돼요."
+          }
+        }
+      }
+    },
     "messageUndoEverything": {
       "extractionState": "manual",
       "localizations": {
@@ -2946,6 +3055,74 @@
         }
       }
     },
+    "pullRequestClosed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request #%lld, closed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "풀 리퀘스트 #%lld, 닫힘"
+          }
+        }
+      }
+    },
+    "pullRequestDraft": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request #%lld, draft"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "풀 리퀘스트 #%lld, 초안"
+          }
+        }
+      }
+    },
+    "pullRequestMerged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request #%lld, merged"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "풀 리퀘스트 #%lld, 병합됨"
+          }
+        }
+      }
+    },
+    "pullRequestOpen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request #%lld, open"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "풀 리퀘스트 #%lld, 열림"
+          }
+        }
+      }
+    },
     "questionBack": {
       "extractionState": "manual",
       "localizations": {
@@ -3061,6 +3238,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "질문을 펼쳐요"
+          }
+        }
+      }
+    },
+    "queuedAttachments": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld attachment"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld attachments"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "첨부파일 %lld개"
           }
         }
       }
@@ -3337,6 +3543,57 @@
         }
       }
     },
+    "sessionDeleteWorkingMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This session is working. Deleting it stops the agent and removes its history."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 세션이 작업 중이에요. 삭제하면 에이전트를 멈추고 대화 기록을 지워요."
+          }
+        }
+      }
+    },
+    "sessionDeleteWorkingWorktreeMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This session is working in a worktree. Deleting it stops the agent and cleans up the worktree. Uncommitted changes stay on disk."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 세션이 워크트리에서 작업 중이에요. 삭제하면 에이전트를 멈추고 워크트리를 정리해요. 커밋하지 않은 변경 사항은 그대로 남아요."
+          }
+        }
+      }
+    },
+    "sessionDeleteWorktreeMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This deletes the session and cleans up its worktree. Uncommitted changes stay on disk."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 세션을 삭제하고 워크트리를 정리해요. 커밋하지 않은 변경 사항은 그대로 남아요."
+          }
+        }
+      }
+    },
     "sessionKeptMessage": {
       "extractionState": "manual",
       "localizations": {
@@ -3456,6 +3713,23 @@
         }
       }
     },
+    "sessionOpenPullRequest": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open pull request #%lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "풀 리퀘스트 #%lld 열기"
+          }
+        }
+      }
+    },
     "sessionPin": {
       "extractionState": "manual",
       "localizations": {
@@ -3486,6 +3760,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "고정됨"
+          }
+        }
+      }
+    },
+    "sessionRefreshPullRequests": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh pull requests"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "풀 리퀘스트 새로고침"
           }
         }
       }
@@ -4043,6 +4334,57 @@
         }
       }
     },
+    "terminalEmptyMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a new terminal in this session."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 세션에서 새 터미널을 열 수 있어요."
+          }
+        }
+      }
+    },
+    "terminalEmptyTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No terminals open"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "열린 터미널이 없어요"
+          }
+        }
+      }
+    },
+    "terminalFailedTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t open terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "터미널을 열지 못했어요"
+          }
+        }
+      }
+    },
     "terminalMenu": {
       "extractionState": "manual",
       "localizations": {
@@ -4090,6 +4432,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "터미널 %lld"
+          }
+        }
+      }
+    },
+    "terminalRetry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 시도"
           }
         }
       }

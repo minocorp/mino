@@ -186,6 +186,7 @@ async fn read_request(
     let method = parts.next().unwrap_or_default().to_owned();
     let path = parts.next().unwrap_or_default().to_owned();
     let mut content_length = 0usize;
+    let mut is_chunked = false;
     let mut auth = None;
     let mut close = false;
     loop {
@@ -205,6 +206,10 @@ async fn read_request(
             let value = value.trim();
             if name.eq_ignore_ascii_case("content-length") {
                 content_length = value.parse().unwrap_or(0);
+            } else if name.eq_ignore_ascii_case("transfer-encoding") {
+                is_chunked = value
+                    .split(',')
+                    .any(|part| part.trim().eq_ignore_ascii_case("chunked"));
             } else if name.eq_ignore_ascii_case("authorization") {
                 auth = Some(value.to_owned());
             } else if name.eq_ignore_ascii_case("connection") && value.eq_ignore_ascii_case("close")
@@ -213,13 +218,18 @@ async fn read_request(
             }
         }
     }
-    if content_length > MAX_BODY_BYTES {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "body too large"));
-    }
-    let mut body = vec![0u8; content_length];
-    if content_length > 0 {
-        reader.read_exact(&mut body).await?;
-    }
+    let body = if is_chunked {
+        read_chunked_body(reader).await?
+    } else {
+        if content_length > MAX_BODY_BYTES {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "body too large"));
+        }
+        let mut body = vec![0u8; content_length];
+        if content_length > 0 {
+            reader.read_exact(&mut body).await?;
+        }
+        body
+    };
     Ok(Some(HttpRequest {
         method,
         path,
@@ -227,6 +237,67 @@ async fn read_request(
         close,
         body,
     }))
+}
+
+async fn read_chunked_body(
+    reader: &mut BufReader<tokio::net::tcp::OwnedReadHalf>,
+) -> io::Result<Vec<u8>> {
+    let mut body = Vec::new();
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if reader.read_line(&mut line).await? == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "truncated chunked body",
+            ));
+        }
+        let size_hex = line.trim().split(';').next().unwrap_or_default().trim();
+        let size = usize::from_str_radix(size_hex, 16)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid chunk size"))?;
+        if size == 0 {
+            discard_trailers(reader).await?;
+            return Ok(body);
+        }
+        let next_len = body
+            .len()
+            .checked_add(size)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "body too large"))?;
+        if next_len > MAX_BODY_BYTES {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "body too large"));
+        }
+        let start = body.len();
+        body.resize(next_len, 0);
+        reader.read_exact(&mut body[start..]).await?;
+        line.clear();
+        if reader.read_line(&mut line).await? == 0 || (line != "\r\n" && line != "\n") {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid chunk terminator",
+            ));
+        }
+    }
+}
+
+async fn discard_trailers(
+    reader: &mut BufReader<tokio::net::tcp::OwnedReadHalf>,
+) -> io::Result<()> {
+    let mut line = String::new();
+    let mut trailer_bytes = 0usize;
+    loop {
+        line.clear();
+        let read = reader.read_line(&mut line).await?;
+        if read == 0 || line == "\r\n" || line == "\n" {
+            return Ok(());
+        }
+        trailer_bytes = trailer_bytes.saturating_add(read);
+        if trailer_bytes > MAX_HEADER_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "trailers too large",
+            ));
+        }
+    }
 }
 
 async fn route(request: HttpRequest, sessions: &Sessions) -> Vec<u8> {
@@ -501,5 +572,50 @@ mod tests {
         let reply: Value = serde_json::from_str(&body).unwrap();
         assert_eq!(reply["result"]["isError"], true);
         assert!(rx.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn chunked_requests_are_decoded_and_bounded() {
+        let server = McpServer::start().await.unwrap();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let session = server.register(tx);
+        let addr = session
+            .url()
+            .strip_prefix("http://")
+            .unwrap()
+            .strip_suffix(MCP_PATH)
+            .unwrap();
+        let payload =
+            json!({"jsonrpc": "2.0", "id": 6, "method": "tools/list", "params": {}}).to_string();
+        let (first, second) = payload.split_at(payload.len() / 2);
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        let request = format!(
+            "POST {MCP_PATH} HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{:x};ext=1\r\n{first}\r\n{:x}\r\n{second}\r\n0\r\n\r\n",
+            session.token(),
+            first.len(),
+            second.len(),
+        );
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut raw = String::new();
+        stream.read_to_string(&mut raw).await.unwrap();
+        let (head, body) = raw.split_once("\r\n\r\n").unwrap();
+        assert!(head.starts_with("HTTP/1.1 200 OK"));
+        let reply: Value = serde_json::from_str(body).unwrap();
+        assert_eq!(reply["id"], 6);
+        assert_eq!(
+            reply["result"]["tools"].as_array().unwrap().len(),
+            TOOLS.len()
+        );
+
+        let mut oversized = TcpStream::connect(addr).await.unwrap();
+        let bad = format!(
+            "POST {MCP_PATH} HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{:x}\r\n",
+            session.token(),
+            MAX_BODY_BYTES + 1,
+        );
+        oversized.write_all(bad.as_bytes()).await.unwrap();
+        let mut reply = String::new();
+        oversized.read_to_string(&mut reply).await.unwrap();
+        assert_eq!(reply, "");
     }
 }

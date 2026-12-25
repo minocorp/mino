@@ -1,7 +1,8 @@
 import type { ThemePreference, ViewDensity } from "@mino/state";
 
 import { Switch } from "@mino/ui/components/switch";
-import { EDITOR_NAMES, type ExternalEditor } from "@/shared/config/editors";
+import { bridgeSync } from "@/shared/api/bridge";
+import { editorName, EXTERNAL_EDITORS } from "@/shared/config/editors";
 import { minoStore, useMino } from "@/shared/model/store";
 import { Segmented } from "@/shared/ui/Segmented";
 import { SettingField, SettingGroup } from "./SettingGroup";
@@ -18,11 +19,6 @@ const DENSITIES: Array<{ value: ViewDensity; label: string }> = [
   { value: "verbose", label: "Verbose" },
 ];
 
-const EDITORS = (Object.keys(EDITOR_NAMES) as ExternalEditor[]).map((value) => ({
-  value,
-  label: EDITOR_NAMES[value],
-}));
-
 const NOTIFICATIONS = [
   { key: "notifyOnQuestion", title: "When a session asks a question" },
   { key: "notifyOnFailed", title: "When a session fails" },
@@ -34,6 +30,8 @@ export function AppearanceSettings() {
   const isHighContrast = useMino((s) => s.highContrast);
   const density = useMino((s) => s.density);
   const editor = useMino((s) => s.externalEditor);
+  const { platform } = bridgeSync();
+  const editors = EXTERNAL_EDITORS.map((value) => ({ value, label: editorName(value, platform) }));
   const { setTheme, setHighContrast, setDensity, setExternalEditor } = minoStore.getState();
 
   return (
@@ -49,7 +47,7 @@ export function AppearanceSettings() {
           <Segmented ariaLabel="Transcript density" value={density} options={DENSITIES} onChange={setDensity} />
         </SettingField>
         <SettingField title="External editor">
-          <Segmented ariaLabel="External editor" value={editor} options={EDITORS} onChange={setExternalEditor} />
+          <Segmented ariaLabel="External editor" value={editor} options={editors} onChange={setExternalEditor} />
         </SettingField>
       </SettingGroup>
       <SettingGroup title="Notifications">

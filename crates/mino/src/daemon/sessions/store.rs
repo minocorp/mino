@@ -82,7 +82,20 @@ impl Store {
 
     pub async fn uploads(&self) -> Result<Vec<String>> {
         let records = self.records().await?;
-        Ok(records.iter().flat_map(Record::uploads).collect())
+        let mut ids: Vec<String> = records.iter().flat_map(Record::uploads).collect();
+        if let Ok(bytes) = tokio::fs::read(self.dir.join(SUMMARY_FILE)).await
+            && let Ok(summary) = serde_json::from_slice::<Summary>(&bytes)
+        {
+            ids.extend(
+                summary
+                    .session
+                    .queued
+                    .into_iter()
+                    .flat_map(|item| item.draft.attachments)
+                    .map(|file| file.id),
+            );
+        }
+        Ok(ids)
     }
 
     pub async fn save(&self, summary: &Summary) -> Result<()> {

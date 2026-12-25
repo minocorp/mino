@@ -33,11 +33,24 @@ impl Steps {
         is_suppressed: impl Fn(&str) -> bool,
     ) -> Option<Output> {
         let id = update["toolCallId"].as_str()?;
-        let state = self.known.entry(id.to_owned()).or_default();
-        merge(state, update);
-        if is_suppressed(&state.name) {
+        if update["name"].as_str().is_some_and(&is_suppressed) {
+            self.known.remove(id);
             return None;
         }
+        if let Some(existing) = self.known.get(id)
+            && is_suppressed(&existing.name)
+        {
+            self.known.remove(id);
+            return None;
+        }
+        if update["sessionUpdate"] == "tool_call_update"
+            && !self.known.contains_key(id)
+            && is_nameless_update(update)
+        {
+            return None;
+        }
+        let state = self.known.entry(id.to_owned()).or_default();
+        merge(state, update);
         let action = action_of(&state.kind, &state.name);
         let status = status_of(update, action);
         let target = target_of(state, action, folder);
@@ -68,6 +81,12 @@ impl Steps {
             detail,
         })
     }
+}
+
+fn is_nameless_update(update: &Value) -> bool {
+    update["name"].as_str().is_none_or(str::is_empty)
+        && update["kind"].as_str().is_none_or(str::is_empty)
+        && update["title"].as_str().is_none_or(str::is_empty)
 }
 
 fn merge(state: &mut ToolState, update: &Value) {
@@ -311,5 +330,19 @@ mod tests {
                     .starts_with("mcp_mino_"))
                 .is_none()
         );
+        assert!(steps.known.is_empty());
+
+        let finish = json!({
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "c3",
+            "status": "completed",
+        });
+        assert!(
+            steps
+                .apply(&finish, Path::new("/work"), |name| name
+                    .starts_with("mcp_mino_"))
+                .is_none()
+        );
+        assert!(steps.known.is_empty());
     }
 }

@@ -253,7 +253,31 @@ function updateFilesTab(state: MinoStoreState, update: (tab: PanelTab) => Partia
 }
 
 export function createMinoStore() {
-  return createStore<MinoStoreState>((set, get) => ({
+  return createStore<MinoStoreState>((set, get) => {
+    const applyRoute = (
+      route: Route,
+      historyUpdate: Pick<MinoStoreState, "historyIndex"> & Partial<Pick<MinoStoreState, "history">>,
+    ) => {
+      const state = get();
+      const key = routeSessionKey(route);
+      const panel = route.kind === "session" ? getPanelFor(state, key) : defaultClosedPanel();
+      const reviewTab = panel.tabs.find((t) => t.kind === "review");
+      set({
+        route,
+        ...historyUpdate,
+        panelOpen: panel.isOpen,
+        panelTabs: panel.tabs,
+        activePanelTabId: panel.activeTabId,
+        panelMaximized: false,
+        diffTurnFilter: reviewTab?.turn ?? null,
+        diffFocusPath: reviewTab?.path ?? null,
+      });
+      if (route.kind === "session") {
+        get().evictSessionCache(key);
+      }
+    };
+
+    return {
     hosts: [],
     route: { kind: "newSession" },
     history: [{ kind: "newSession" }],
@@ -309,57 +333,21 @@ export function createMinoStore() {
       const nextHistory = state.history.slice(0, state.historyIndex + 1);
       nextHistory.push(route);
       if (nextHistory.length > 50) nextHistory.shift();
-      const key = routeSessionKey(route);
-      const panel = route.kind === "session" ? getPanelFor(state, key) : defaultClosedPanel();
-      const reviewTab = panel.tabs.find((t) => t.kind === "review");
-      set({
-        route,
-        history: nextHistory,
-        historyIndex: nextHistory.length - 1,
-        panelOpen: panel.isOpen,
-        panelTabs: panel.tabs,
-        activePanelTabId: panel.activeTabId,
-        panelMaximized: false,
-        diffTurnFilter: reviewTab?.turn ?? null,
-        diffFocusPath: reviewTab?.path ?? null,
-      });
-      if (route.kind === "session") {
-        get().evictSessionCache(key);
-      }
+      applyRoute(route, { history: nextHistory, historyIndex: nextHistory.length - 1 });
     },
 
     goBack: () => {
       const state = get();
       if (state.historyIndex <= 0) return;
-      const idx = state.historyIndex - 1;
-      const route = state.history[idx];
-      const key = routeSessionKey(route);
-      const panel = route.kind === "session" ? getPanelFor(state, key) : defaultClosedPanel();
-      set({
-        historyIndex: idx,
-        route,
-        panelOpen: panel.isOpen,
-        panelTabs: panel.tabs,
-        activePanelTabId: panel.activeTabId,
-        panelMaximized: false,
-      });
+      const historyIndex = state.historyIndex - 1;
+      applyRoute(state.history[historyIndex], { historyIndex });
     },
 
     goForward: () => {
       const state = get();
       if (state.historyIndex >= state.history.length - 1) return;
-      const idx = state.historyIndex + 1;
-      const route = state.history[idx];
-      const key = routeSessionKey(route);
-      const panel = route.kind === "session" ? getPanelFor(state, key) : defaultClosedPanel();
-      set({
-        historyIndex: idx,
-        route,
-        panelOpen: panel.isOpen,
-        panelTabs: panel.tabs,
-        activePanelTabId: panel.activeTabId,
-        panelMaximized: false,
-      });
+      const historyIndex = state.historyIndex + 1;
+      applyRoute(state.history[historyIndex], { historyIndex });
     },
 
     startBeside: (host, project) => {
@@ -638,7 +626,8 @@ export function createMinoStore() {
         const nextActive = current.activeTabId === tabId ? remaining[remaining.length - 1].id : current.activeTabId;
         return updatePanelMap(state, sKey, { ...current, tabs: remaining, activeTabId: nextActive });
       }),
-  }));
+    };
+  });
 }
 
 function pruneLru(map: Record<string, SessionCacheEntry>, pinnedKey: string): Record<string, SessionCacheEntry> {

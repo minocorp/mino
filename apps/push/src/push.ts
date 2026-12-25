@@ -7,7 +7,7 @@ export interface Push {
   message: string;
 }
 
-const MAX_LENGTH = 4096;
+export const MAX_LENGTH = 4096;
 const DEVICE = /^[0-9a-f]{1,200}$/i;
 const COLLAPSE = /^[\w-]{1,64}$/;
 const MESSAGE = /^[A-Za-z0-9+/]{1,3600}={0,2}$/;
@@ -17,7 +17,7 @@ export function parsePush(text: string): Push | null {
   const { device, environment, collapse, message } = parseObject(text);
   if (environment !== "development" && environment !== "production") return null;
   if (!matches(device, DEVICE) || !matches(collapse, COLLAPSE) || !matches(message, MESSAGE)) return null;
-  return { device, environment, collapse, message };
+  return { device: device.toLowerCase(), environment, collapse, message };
 }
 
 function parseObject(text: string): Record<string, unknown> {

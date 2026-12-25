@@ -17,12 +17,12 @@ use mino_proto::{
     AgentCatalog, AgentsList, AgentsListParams, AlertsDisable, AlertsDisableParams, AlertsEnable,
     Attachment, DaemonStop, Deleted, FileMatch, FilesRoot, FilesSearch, FilesSearchParams, Folder,
     FoldersCreate, FoldersCreateParams, FoldersList, FoldersListParams, MachineSettings, Method,
-    Peer, Phone, Project, ProjectParams, ProjectsAdd, ProjectsAddParams, ProjectsBranches, Session,
-    SessionParams, SessionStatus, SessionsArchive, SessionsArchiveParams, SessionsDelete,
-    SessionsPin, SessionsPinParams, SessionsRead, SessionsRename, SessionsRenameParams,
-    SessionsStart, SessionsStartParams, SessionsUnread, SessionsUnreadParams, SettingsChange,
-    SettingsUpdate, TailscaleDisable, TailscaleEnable, TailscaleEnableParams, UploadsAdd,
-    UploadsAddParams,
+    Peer, Phone, Project, ProjectParams, ProjectsAdd, ProjectsAddParams, ProjectsBranches,
+    ProjectsRemove, PullRequestsCheck, Session, SessionParams, SessionStatus, SessionsArchive,
+    SessionsArchiveParams, SessionsDelete, SessionsPin, SessionsPinParams, SessionsRead,
+    SessionsRename, SessionsRenameParams, SessionsStart, SessionsStartParams, SessionsUnread,
+    SessionsUnreadParams, SettingsChange, SettingsUpdate, TailscaleDisable, TailscaleEnable,
+    TailscaleEnableParams, UploadsAdd, UploadsAddParams,
 };
 
 use crate::error::CoreError;
@@ -252,6 +252,15 @@ impl Core {
     pub async fn add_project(&self, host: String, path: String) -> Result<Project, CoreError> {
         self.request::<ProjectsAdd>(&host, ProjectsAddParams { path })
             .await
+    }
+
+    pub async fn remove_project(&self, computer: String, project: String) -> Result<(), CoreError> {
+        self.request::<ProjectsRemove>(&computer, ProjectParams { id: project })
+            .await
+    }
+
+    pub async fn check_pull_requests(&self, computer: String) -> Result<(), CoreError> {
+        self.request::<PullRequestsCheck>(&computer, ()).await
     }
 
     pub async fn home_folder(&self, host: String) -> Result<Folder, CoreError> {

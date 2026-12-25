@@ -29,6 +29,10 @@ test("the page opens with agents working, then one asks", () => {
   expect(tone.value).toBe("question");
 });
 
+test("initial sessions include Claude Code, Codex, and Antigravity", () => {
+  expect(new Set(sessions.value.map(({ agent }) => agent))).toEqual(new Set(["claude", "codex", "antigravity"]));
+});
+
 test("an answer sends the agent back to work until it finishes unread", () => {
   waitForQuestion();
   answer("sign-in", "30 days");

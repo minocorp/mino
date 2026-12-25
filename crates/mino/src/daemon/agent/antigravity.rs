@@ -63,11 +63,8 @@ pub async fn catalog(folder: &Path) -> Result<Catalog> {
     Ok(probe.catalog)
 }
 
-pub fn spawn_limits(
-    model: String,
-    outputs: mpsc::UnboundedSender<Output>,
-) -> mpsc::UnboundedSender<()> {
-    limits::spawn_refresher(model, outputs)
+pub fn spawn_limits(outputs: mpsc::UnboundedSender<Output>) -> mpsc::UnboundedSender<String> {
+    limits::spawn_refresher(outputs)
 }
 
 async fn clean_temp_session(session_id: String) {

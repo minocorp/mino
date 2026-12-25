@@ -20,9 +20,17 @@ struct ComputerView: View {
                 if let settings = model.settings {
                     SleepSection(model: model, settings: settings)
                 }
-                ProjectsSection(computer: computer) {
-                    isAddingProject = true
-                }
+                ProjectsSection(
+                    computer: computer,
+                    add: {
+                        isAddingProject = true
+                    },
+                    remove: { project in
+                        Task {
+                            await model.removeProject(project, home: home.store)
+                        }
+                    },
+                )
                 Section {
                     LabeledContent {
                         ComputerStatusText(computer: computer)
@@ -123,6 +131,7 @@ private struct SleepSection: View {
 private struct ProjectsSection: View {
     let computer: Computer
     let add: () -> Void
+    let remove: (Project) -> Void
 
     var body: some View {
         Section {
@@ -134,6 +143,14 @@ private struct ProjectsSection: View {
                         .foregroundStyle(.mino.mutedForeground)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    if !computer.isOffline {
+                        Button(.computerRemoveProject, systemImage: "trash", role: .destructive) {
+                            remove(project)
+                        }
+                        .accessibilityIdentifier(AccessibilityID.computerRemoveProject)
+                    }
                 }
             }
             if !computer.isOffline {

@@ -1,8 +1,9 @@
 import { Kbd, KbdGroup } from "@mino/ui/components/kbd";
-import { SHORTCUTS } from "@/shared/config/shortcuts";
+import { bridgeSync } from "@/shared/api/bridge";
+import { SHORTCUTS, shortcutParts } from "@/shared/config/shortcuts";
 import { SettingField, SettingGroup } from "./SettingGroup";
 
-const GROUPS: Array<{ title: string; rows: Array<[label: string, keys: Iterable<string>]> }> = [
+const GROUPS: Array<{ title: string; rows: Array<[label: string, keys: string | readonly string[]]> }> = [
   {
     title: "Sessions",
     rows: [
@@ -41,12 +42,13 @@ const GROUPS: Array<{ title: string; rows: Array<[label: string, keys: Iterable<
 ];
 
 export function ShortcutSettings() {
+  const { platform } = bridgeSync();
   return GROUPS.map(({ title, rows }) => (
     <SettingGroup key={title} title={title}>
       {rows.map(([label, keys]) => (
         <SettingField key={label} title={label}>
           <KbdGroup>
-            {[...keys].map((key) => (
+            {shortcutParts(keys, platform).map((key) => (
               <Kbd key={key}>{key}</Kbd>
             ))}
           </KbdGroup>

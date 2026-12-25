@@ -52,6 +52,19 @@ extension HomeModel {
         }
     }
 
+    func checkPullRequests() async {
+        let connected = computers.filter { $0.state == .connected }.map(\.computerID)
+        for computer in connected {
+            await checkPullRequests(on: computer)
+        }
+    }
+
+    func checkPullRequests(on computer: ComputerID) async {
+        await perform { store throws(CoreError) in
+            try await store.checkPullRequests(on: computer)
+        }
+    }
+
     private func run(_ work: @escaping (HomeStore) async throws(CoreError) -> Void) {
         Task {
             await perform(work)
