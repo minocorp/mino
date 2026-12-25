@@ -44,7 +44,7 @@ let project = Project(
             "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
             "SWIFT_TREAT_WARNINGS_AS_ERRORS": "YES",
             "EXCLUDED_ARCHS[sdk=iphonesimulator*]": "x86_64",
-            "MARKETING_VERSION": "0.1.4",
+            "MARKETING_VERSION": "0.1.5",
             "CURRENT_PROJECT_VERSION": "1",
         ]
     ),
