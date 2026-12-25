@@ -13,7 +13,7 @@ export function useShortcuts(): void {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isCommandKey(event) && !event.repeat) freezeNumbers();
-      const command = matchShortcut(event);
+      const command = matchShortcut(event, bridgeSync().platform);
       if (!command) return;
       event.preventDefault();
       runCommand(command);

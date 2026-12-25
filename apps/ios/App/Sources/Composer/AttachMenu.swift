@@ -12,6 +12,7 @@ enum AttachSource {
 
 struct AttachMenu: View {
     @Binding var source: AttachSource?
+    let canCommand: Bool
     let begin: (String) -> Void
 
     var body: some View {
@@ -34,6 +35,7 @@ struct AttachMenu: View {
             Button(.composerCommand, systemImage: "slash.circle") {
                 begin("/")
             }
+            .disabled(!canCommand)
         } label: {
             RoundIcon(symbol: "plus")
         }
@@ -44,7 +46,7 @@ struct AttachMenu: View {
 
 private struct AttachmentPickers: ViewModifier {
     @Binding var source: AttachSource?
-    let add: ([Upload]) async -> Void
+    let add: (LoadedUploads) async -> Void
     @State private var photos: [PhotosPickerItem] = []
 
     func body(content: Content) -> some View {
@@ -66,7 +68,7 @@ private struct AttachmentPickers: ViewModifier {
                     guard let data else { return }
                     Task {
                         guard let photo = await UploadSource.photo(data) else { return }
-                        await add([photo])
+                        await add(LoadedUploads(uploads: [photo], oversized: []))
                     }
                 }
                 .ignoresSafeArea()
@@ -75,7 +77,8 @@ private struct AttachmentPickers: ViewModifier {
                 guard !picked.isEmpty else { return }
                 photos = []
                 Task {
-                    await add(UploadSource.photos(picked))
+                    let uploads = await UploadSource.photos(picked)
+                    await add(LoadedUploads(uploads: uploads, oversized: []))
                 }
             }
     }
@@ -94,7 +97,7 @@ private struct AttachmentPickers: ViewModifier {
 extension View {
     func attachments(
         from source: Binding<AttachSource?>,
-        add: @escaping ([Upload]) async -> Void,
+        add: @escaping (LoadedUploads) async -> Void,
     ) -> some View {
         modifier(AttachmentPickers(source: source, add: add))
     }
@@ -102,5 +105,5 @@ extension View {
 
 #Preview {
     @Previewable @State var source: AttachSource?
-    AttachMenu(source: $source) { _ in }
+    AttachMenu(source: $source, canCommand: true) { _ in }
 }

@@ -153,3 +153,79 @@ test("the largest push fits in what apple accepts", async () => {
   await send({ ...PUSH, message: "a".repeat(3600) });
   expect(JSON.stringify(sent().body).length).toBeLessThanOrEqual(4096);
 });
+
+test("mixed-case device tokens normalize to one rate-limit bucket", async () => {
+  expect(await send({ ...PUSH, device: "Ab12" })).toBe(204);
+  expect(sent().url).toBe("https://api.push.apple.com/3/device/ab12");
+
+  limited.add("ab12");
+  answer(200);
+  expect(await send({ ...PUSH, device: "AB12" })).toBe(429);
+  expect(apple).not.toHaveBeenCalled();
+});
+
+test("oversized content-length is rejected before reading the body", async () => {
+  let pulls = 0;
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        pulls += 1;
+        controller.enqueue(new TextEncoder().encode(JSON.stringify(PUSH)));
+        controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const request = new Request("https://push.test/v1/push", {
+    method: "POST",
+    headers: { "cf-connecting-ip": "192.0.2.1", "content-length": "4097" },
+    body,
+  });
+  expect((await worker.fetch(request as Parameters<typeof worker.fetch>[0], env)).status).toBe(400);
+  expect(request.bodyUsed).toBe(false);
+  expect(pulls).toBe(0);
+  expect(apple).not.toHaveBeenCalled();
+});
+
+test("oversized streaming bodies are cancelled without buffering the entire stream", async () => {
+  let pulls = 0;
+  let cancelled = false;
+  const chunk = new Uint8Array(1024).fill(97);
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        pulls += 1;
+        if (pulls <= 100) controller.enqueue(chunk);
+        else controller.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const request = new Request("https://push.test/v1/push", {
+    method: "POST",
+    headers: { "cf-connecting-ip": "192.0.2.1" },
+    body,
+  });
+  expect((await worker.fetch(request as Parameters<typeof worker.fetch>[0], env)).status).toBe(400);
+  expect(pulls).toBe(5);
+  expect(cancelled).toBe(true);
+  expect(apple).not.toHaveBeenCalled();
+});
+
+test("a failed provider token signing does not poison the cache window", async () => {
+  setSystemTime(new Date("2031-06-01T12:00:00Z"));
+  const badEnv: Env = { ...env, APNS_PRODUCTION_KEY: "not-a-valid-pem" };
+  const badRequest = new Request("https://push.test/v1/push", {
+    method: "POST",
+    headers: { "cf-connecting-ip": "192.0.2.1" },
+    body: JSON.stringify(PUSH),
+  });
+  expect((await worker.fetch(badRequest as Parameters<typeof worker.fetch>[0], badEnv)).status).toBe(502);
+
+  answer(200);
+  expect(await send(PUSH)).toBe(204);
+  expect(apple).toHaveBeenCalledTimes(1);
+});

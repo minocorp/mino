@@ -50,22 +50,25 @@ jobs:
           IOS_PROVISIONING_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
           IOS_NOTIFICATIONS_PROVISIONING_PROFILE: ${{ secrets.IOS_NOTIFICATIONS_PROVISIONING_PROFILE }}
         run: |
+          cert="$RUNNER_TEMP/certificate.p12"
+          tmp_profile="$RUNNER_TEMP/profile.mobileprovision"
+          trap 'rm -f "$cert" "$tmp_profile"' EXIT
           keychain="$RUNNER_TEMP/signing.keychain-db"
           password=$(openssl rand -hex 16)
           security create-keychain -p "$password" "$keychain"
           security set-keychain-settings -lut 3600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
-          printf '%s' "$IOS_DISTRIBUTION_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$IOS_DISTRIBUTION_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          rm "$RUNNER_TEMP/certificate.p12"
+          (umask 077 && printf '%s' "$IOS_DISTRIBUTION_CERTIFICATE" | base64 --decode > "$cert")
+          security import "$cert" -k "$keychain" -P "$IOS_DISTRIBUTION_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm -f "$cert"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" "$(security default-keychain -d user | tr -d '" ')"
           profiles="$HOME/Library/MobileDevice/Provisioning Profiles"
           mkdir -p "$profiles"
           for profile in "$IOS_PROVISIONING_PROFILE" "$IOS_NOTIFICATIONS_PROVISIONING_PROFILE"; do
-            printf '%s' "$profile" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
-            uuid=$(security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" | plutil -extract UUID raw -)
-            mv "$RUNNER_TEMP/profile.mobileprovision" "$profiles/$uuid.mobileprovision"
+            (umask 077 && printf '%s' "$profile" | base64 --decode > "$tmp_profile")
+            uuid=$(security cms -D -i "$tmp_profile" | plutil -extract UUID raw -)
+            mv "$tmp_profile" "$profiles/$uuid.mobileprovision"
           done
 
       - name: archive the app
@@ -78,7 +81,8 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           key="$RUNNER_TEMP/AuthKey.p8"
-          printf '%s\n' "$APPLE_API_KEY" > "$key"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$APPLE_API_KEY" > "$key")
           xcodebuild -exportArchive \
             -archivePath apps/ios/build/Mino.xcarchive \
             -exportOptionsPlist apps/ios/ExportOptions.plist \
@@ -86,7 +90,6 @@ jobs:
             -authenticationKeyPath "$key" \
             -authenticationKeyID "$APPLE_API_KEY_ID" \
             -authenticationKeyIssuerID "$APPLE_API_ISSUER"
-          rm "$key"
 
       - name: remove the signing keychain
         if: always()

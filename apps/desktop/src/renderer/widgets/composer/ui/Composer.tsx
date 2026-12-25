@@ -20,6 +20,7 @@ import { attachmentKeyOf, composerKeyOf, type ComposerTarget, projectIdOf } from
 import { useAgentChoice } from "../model/useAgentChoice";
 import { useComposerEditor } from "../model/useComposerEditor";
 import { useFileDrop } from "../model/useFileDrop";
+import { useLimits } from "../model/useLimits";
 import { composeAnswer, type QuestionFlow, useQuestionFlow } from "../model/useQuestionFlow";
 import { useSuggestions } from "../model/useSuggestions";
 import { useTypeAnywhere } from "../model/useTypeAnywhere";
@@ -52,6 +53,8 @@ export function Composer({ target }: { target: ComposerTarget }) {
 
   const [isSending, setIsSending] = useState(false);
   const { catalogs, choice, setChoice, commands, missing } = useAgentChoice(target);
+  const usageAgent = session?.agent ?? choice?.agent;
+  const { limits } = useLimits(host, usageAgent);
   const attachments = useAttachments(attachmentKey);
   const flow = useQuestionFlow(target);
   const isAnswering = flow !== null;
@@ -197,7 +200,9 @@ export function Composer({ target }: { target: ComposerTarget }) {
                   finalFocus={() => editor.view.dom}
                 />
               )}
-              {session?.context && <UsageMeter host={host} agent={session.agent} context={session.context} />}
+              {(session?.context || limits.length > 0) && usageAgent && (
+                <UsageMeter host={host} agent={usageAgent} context={session?.context} />
+              )}
             </>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-1.5">

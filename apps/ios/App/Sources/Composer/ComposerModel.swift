@@ -23,7 +23,7 @@ final class ComposerModel {
     }
 
     var canSend: Bool {
-        !text.trimmed.isEmpty && choice != nil && attachments.allSatisfy { $0.uploaded != nil }
+        !isEmpty && choice != nil && attachments.allSatisfy { $0.uploaded != nil }
     }
 
     func adopt(_ choice: ModelChoice?, catalogs: [AgentCatalog]) {
@@ -38,10 +38,16 @@ final class ComposerModel {
         return draft
     }
 
-    func restore(_ draft: Draft) {
-        guard !draft.text.isEmpty || !draft.attachments.isEmpty else { return }
+    func restore(_ draft: Draft, attachments preserved: [ComposerAttachment] = []) {
+        guard !draft.text.isEmpty || !draft.attachments.isEmpty || !preserved.isEmpty else {
+            return
+        }
         text = text.isEmpty ? draft.text : draft.text + "\n\n" + text
-        attachments = draft.attachments.map(ComposerAttachment.init(uploaded:)) + attachments
+        let restored =
+            preserved.isEmpty
+            ? draft.attachments.map(ComposerAttachment.init(uploaded:))
+            : preserved
+        attachments = restored + attachments
     }
 
     func remove(_ attachment: ComposerAttachment) {

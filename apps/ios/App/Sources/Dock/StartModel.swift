@@ -67,6 +67,7 @@ final class StartModel {
         isStarting = true
         defer { isStarting = false }
         LastStart.choice = choice
+        let preserved = composer.attachments
         let request = request(composer.take(), choice: choice)
         do throws(CoreError) {
             let ref = try await store.startSession(request, on: computer)
@@ -75,7 +76,7 @@ final class StartModel {
             return ref
         } catch {
             failed = request
-            composer.restore(request.draft)
+            composer.restore(request.draft, attachments: preserved)
             composer.failure = error
             return nil
         }

@@ -6,6 +6,7 @@ use serde_json::Value;
 use mino_proto::Outcome;
 
 use crate::daemon::agent::acp::steps::Steps;
+use crate::daemon::agent::acp::{ActiveText, append_chunk, flush_text};
 use crate::daemon::agent::{Delegation, Output};
 
 #[derive(Debug, Default)]
@@ -17,6 +18,7 @@ pub struct Subagents {
 struct Child {
     steps: Steps,
     is_active: bool,
+    active_text: Option<ActiveText>,
     fallback_text: u64,
 }
 
@@ -53,6 +55,12 @@ impl Subagents {
             && child.is_active
         {
             child.is_active = false;
+            if let Some(said) = flush_text(&mut child.active_text, &mut child.fallback_text) {
+                outputs.push(Output::Inside {
+                    subagent: id.to_owned(),
+                    output: Box::new(said),
+                });
+            }
             outputs.push(Output::Returned {
                 subagent: id.to_owned(),
                 outcome,
@@ -71,36 +79,38 @@ impl Subagents {
         let Some(child) = self.children.get_mut(session_id) else {
             return Vec::new();
         };
-        let inner = match update["sessionUpdate"].as_str() {
+        let mut inner = Vec::new();
+        match update["sessionUpdate"].as_str() {
             Some("agent_message_chunk") => {
-                let text = update["content"]["text"].as_str().unwrap_or_default();
-                if text.is_empty() {
-                    None
-                } else {
-                    let item = update["messageId"].as_str().map_or_else(
-                        || {
-                            child.fallback_text += 1;
-                            format!("sub-msg-{}", child.fallback_text)
-                        },
-                        str::to_owned,
-                    );
-                    Some(Output::Wrote {
-                        item,
-                        text: text.to_owned(),
-                    })
+                append_chunk(
+                    &mut child.active_text,
+                    &mut child.fallback_text,
+                    "sub-msg",
+                    update,
+                    &mut inner,
+                );
+            }
+            Some("tool_call") => {
+                if let Some(said) = flush_text(&mut child.active_text, &mut child.fallback_text) {
+                    inner.push(said);
+                }
+                if let Some(stepped) = child.steps.apply(update, folder, is_suppressed) {
+                    inner.push(stepped);
                 }
             }
-            Some("tool_call" | "tool_call_update") => {
-                child.steps.apply(update, folder, is_suppressed)
+            Some("tool_call_update") => {
+                if let Some(stepped) = child.steps.apply(update, folder, is_suppressed) {
+                    inner.push(stepped);
+                }
             }
-            _ => None,
-        };
+            _ => {}
+        }
         inner
+            .into_iter()
             .map(|output| Output::Inside {
                 subagent: session_id.to_owned(),
                 output: Box::new(output),
             })
-            .into_iter()
             .collect()
     }
 
@@ -187,11 +197,117 @@ mod tests {
         }));
         assert_eq!(
             finished,
-            [Output::Returned {
-                subagent: "child-1".into(),
-                outcome: Outcome::Done,
-            }]
+            [
+                Output::Inside {
+                    subagent: "child-1".into(),
+                    output: Box::new(Output::Said {
+                        item: "m1".into(),
+                        text: "Found it".into(),
+                    }),
+                },
+                Output::Returned {
+                    subagent: "child-1".into(),
+                    outcome: Outcome::Done,
+                },
+            ]
         );
         assert!(!subagents.is_busy());
+    }
+
+    #[test]
+    fn child_chunks_without_message_id_stay_in_one_block_until_boundary() {
+        let mut subagents = Subagents::default();
+        subagents.update(&json!({
+            "sessionUpdate": "subagent_update",
+            "sessionId": "child-1",
+            "title": "Worker",
+        }));
+
+        let first = subagents.inside(
+            "child-1",
+            &json!({
+                "sessionUpdate": "agent_message_chunk",
+                "content": {"type": "text", "text": "Part 1 "},
+            }),
+            Path::new("/work"),
+            |_| false,
+        );
+        let second = subagents.inside(
+            "child-1",
+            &json!({
+                "sessionUpdate": "agent_message_chunk",
+                "content": {"type": "text", "text": "Part 2"},
+            }),
+            Path::new("/work"),
+            |_| false,
+        );
+        assert_eq!(
+            first,
+            [Output::Inside {
+                subagent: "child-1".into(),
+                output: Box::new(Output::Wrote {
+                    item: "sub-msg-0".into(),
+                    text: "Part 1 ".into(),
+                }),
+            }]
+        );
+        assert_eq!(
+            second,
+            [Output::Inside {
+                subagent: "child-1".into(),
+                output: Box::new(Output::Wrote {
+                    item: "sub-msg-0".into(),
+                    text: "Part 2".into(),
+                }),
+            }]
+        );
+
+        let tool = subagents.inside(
+            "child-1",
+            &json!({
+                "sessionUpdate": "tool_call",
+                "toolCallId": "t1",
+                "name": "read_file",
+                "kind": "read",
+                "status": "in_progress",
+                "locations": [{"path": "/work/a.rs"}],
+            }),
+            Path::new("/work"),
+            |_| false,
+        );
+        assert_eq!(
+            tool[0],
+            Output::Inside {
+                subagent: "child-1".into(),
+                output: Box::new(Output::Said {
+                    item: "sub-msg-0".into(),
+                    text: "Part 1 Part 2".into(),
+                }),
+            }
+        );
+        assert!(matches!(
+            &tool[1],
+            Output::Inside { output, .. } if matches!(output.as_ref(), Output::Stepped { .. })
+        ));
+
+        let next = subagents.inside(
+            "child-1",
+            &json!({
+                "sessionUpdate": "agent_message_chunk",
+                "content": {"type": "text", "text": "After"},
+            }),
+            Path::new("/work"),
+            |_| false,
+        );
+        assert_eq!(
+            next,
+            [Output::Inside {
+                subagent: "child-1".into(),
+                output: Box::new(Output::Wrote {
+                    item: "sub-msg-1".into(),
+                    text: "After".into(),
+                }),
+            }]
+        );
     }
 }

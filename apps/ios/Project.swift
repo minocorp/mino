@@ -44,7 +44,7 @@ let project = Project(
             "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
             "SWIFT_TREAT_WARNINGS_AS_ERRORS": "YES",
             "EXCLUDED_ARCHS[sdk=iphonesimulator*]": "x86_64",
-            "MARKETING_VERSION": "0.1.5",
+            "MARKETING_VERSION": "0.1.6",
             "CURRENT_PROJECT_VERSION": "1",
         ]
     ),
@@ -66,6 +66,13 @@ let project = Project(
                     "ITSAppUsesNonExemptEncryption": false,
                     "NSCameraUsageDescription":
                         "Scan the code mino shows on your computer, and take photos to send.",
+                    "CFBundleURLTypes": [
+                        [
+                            "CFBundleTypeRole": "Editor",
+                            "CFBundleURLName": "ai.minocorp.mino",
+                            "CFBundleURLSchemes": ["mino"],
+                        ]
+                    ],
                     "UIAppFonts": .array(fontNames.map { .string($0) }),
                 ]
             ),
@@ -140,6 +147,18 @@ let project = Project(
                 .package(product: "DesignSystem"),
                 .package(product: "MinoCore"),
                 .package(product: "TranscriptUI"),
+            ],
+        ),
+        .target(
+            name: "MinoTests",
+            destinations: [.iPhone],
+            product: .unitTests,
+            bundleId: "ai.minocorp.mino.tests",
+            deploymentTargets: .iOS("26.0"),
+            infoPlist: .default,
+            buildableFolders: ["Tests/UnitTests"],
+            dependencies: [
+                .target(name: "Mino")
             ],
         ),
     ],

@@ -40,6 +40,7 @@ jobs:
           APNS_PRODUCTION_KEY: ${{ secrets.APNS_PRODUCTION_KEY }}
           APNS_PRODUCTION_KEY_ID: ${{ secrets.APNS_PRODUCTION_KEY_ID }}
         run: |
-          jq -n '$ENV | with_entries(select(.key | startswith("APNS_")))' > "$RUNNER_TEMP/keys.json"
-          bunx wrangler@4.80.0 deploy --config apps/push/wrangler.jsonc --secrets-file "$RUNNER_TEMP/keys.json"
-          rm "$RUNNER_TEMP/keys.json"
+          keys="$RUNNER_TEMP/keys.json"
+          trap 'rm -f "$keys"' EXIT
+          (umask 077 && jq -n '$ENV | with_entries(select(.key | startswith("APNS_")))' > "$keys")
+          bunx wrangler@4.80.0 deploy --config apps/push/wrangler.jsonc --secrets-file "$keys"

@@ -4,9 +4,12 @@ import type { InboxItem } from "@mino/client";
 
 import { Spinner } from "@mino/ui/components/spinner";
 import { keyOf } from "@/entities/session";
+import { rpc } from "@/shared/api/bridge";
 import type { ParsedFileDiff } from "@/shared/lib/render/types";
+import { showError } from "@/shared/lib/toast";
 import { minoStore, useMino } from "@/shared/model/store";
 import { CODE_LINE_HEIGHT } from "@/shared/ui/CodeLine";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { PanelNote } from "@/shared/ui/PanelNote";
 import { buildDiffRows, type CommentAnchor, type DiffRow } from "../model/diffRows";
 import { useDiffs } from "../model/useDiffs";
@@ -24,13 +27,26 @@ export function ReviewPanel({ item }: { item: InboxItem }) {
 }
 
 function Review({ item, turn }: { item: InboxItem; turn: number | null }) {
-  const diffs = useDiffs(item.host, item.session, turn);
+  const { diffs, reload } = useDiffs(item.host, item.session, turn);
   const files = diffs.kind === "loaded" ? diffs.files : NO_FILES;
+  const canRevert = turn === null && !item.isOffline && item.session.status !== "working";
+  const [revertPath, setRevertPath] = useState<string | null>(null);
+  const shownPath = useRef<string | null>(null);
+  if (revertPath) shownPath.current = revertPath;
+
+  const confirmRevert = () => {
+    if (!revertPath) return;
+    const target = revertPath;
+    setRevertPath(null);
+    void rpc(item.host, "sessions/revert", { id: item.session.id, paths: [target] })
+      .then(reload)
+      .catch(showError);
+  };
 
   return (
     <div data-testid="review-panel" className="flex min-h-0 flex-1 flex-col bg-background">
       <ReviewToolbar item={item} files={files} turn={turn} />
-      {files.length > 0 && <DiffList item={item} files={files} />}
+      {files.length > 0 && <DiffList item={item} files={files} onRevert={canRevert ? setRevertPath : undefined} />}
       {diffs.kind === "loading" && (
         <PanelNote>
           <Spinner />
@@ -41,11 +57,31 @@ function Review({ item, turn }: { item: InboxItem; turn: number | null }) {
         <PanelNote>{turn === null ? "No uncommitted changes" : "No changes in this turn"}</PanelNote>
       )}
       <ReviewPacket item={item} />
+      <ConfirmDialog
+        open={revertPath !== null}
+        title="Revert File?"
+        message={
+          shownPath.current
+            ? `Discard uncommitted changes to ${shownPath.current}? This cannot be undone.`
+            : "Discard uncommitted changes to this file? This cannot be undone."
+        }
+        confirmLabel="Revert"
+        onConfirm={confirmRevert}
+        onCancel={() => setRevertPath(null)}
+      />
     </div>
   );
 }
 
-function DiffList({ item, files }: { item: InboxItem; files: ParsedFileDiff[] }) {
+function DiffList({
+  item,
+  files,
+  onRevert,
+}: {
+  item: InboxItem;
+  files: ParsedFileDiff[];
+  onRevert?: (path: string) => void;
+}) {
   const mode = useMino((s) => s.diffMode);
   const focusPath = useMino((s) => s.diffFocusPath);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
@@ -93,6 +129,7 @@ function DiffList({ item, files }: { item: InboxItem; files: ParsedFileDiff[] })
             file={row.file}
             isOpen={row.isOpen}
             onToggle={() => setToggled((current) => ({ ...current, [row.file.path]: !row.isOpen }))}
+            onRevert={onRevert ? () => onRevert(row.file.path) : undefined}
           />
         );
       case "gap":

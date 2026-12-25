@@ -25,16 +25,17 @@ struct TerminalsView: View {
                 .id(terminal.id)
                 .padding(.horizontal, Space.small)
             } else {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                TerminalPlaceholder(model: model)
             }
         }
         .background(.mino.background)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            KeyRow(keys: keys)
+            if model.current != nil {
+                KeyRow(keys: keys)
+            }
         }
         .navigationTitle(title)
-        .navigationSubtitle(Text(verbatim: home.item(model.ref)?.place ?? ""))
+        .navigationSubtitle(Text(verbatim: home.item(model.ref)?.sessionSubtitle ?? ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -53,9 +54,49 @@ struct TerminalsView: View {
     }
 }
 
+private struct TerminalPlaceholder: View {
+    let model: TerminalsModel
+    @Environment(HomeModel.self) private var home
+
+    var body: some View {
+        switch model.phase {
+        case .loading:
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .ready:
+            ContentUnavailableView {
+                Label(.terminalEmptyTitle, systemImage: "terminal")
+            } description: {
+                Text(.terminalEmptyMessage)
+            } actions: {
+                Button(.terminalNew) {
+                    Task {
+                        await model.open(home.store)
+                    }
+                }
+                .buttonStyle(.minoPrimary)
+                .accessibilityIdentifier(AccessibilityID.terminalNew)
+            }
+        case .failed:
+            ContentUnavailableView {
+                Label(.terminalFailedTitle, systemImage: "exclamationmark.triangle")
+            } actions: {
+                Button(.terminalRetry) {
+                    Task {
+                        await model.load(home.store)
+                    }
+                }
+                .buttonStyle(.minoPrimary)
+                .accessibilityIdentifier(AccessibilityID.terminalRetry)
+            }
+        }
+    }
+}
+
 private struct TerminalMenu: View {
     let model: TerminalsModel
     @Environment(HomeModel.self) private var home
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Menu {
@@ -73,7 +114,9 @@ private struct TerminalMenu: View {
             if let current = model.current {
                 Button(.terminalClose, systemImage: "xmark", role: .destructive) {
                     Task {
-                        await model.close(current, store: home.store)
+                        if await model.close(current, store: home.store) {
+                            dismiss()
+                        }
                     }
                 }
             }

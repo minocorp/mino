@@ -100,6 +100,7 @@ dir = "{{config_root}}/apps/ios"
 run = [
   "swift format lint --strict --parallel $(git ls-files -co --exclude-standard '*.swift')",
   "swiftlint lint --strict --quiet",
-  "xcodebuild -workspace Mino.xcworkspace -scheme Mino -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation -quiet build",
+  "swift test --package-path Packages/SealedAlerts",
+  "xcodebuild -workspace Mino.xcworkspace -scheme Mino -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation -quiet build-for-testing",
   "xcodebuild -workspace Mino.xcworkspace -scheme MinoGallery -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation -quiet build",
 ]

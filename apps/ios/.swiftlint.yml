@@ -5,6 +5,7 @@ included:
   - Gallery
   - Notifications
   - Packages
+  - Tests
 
 excluded:
   - "**/.build"

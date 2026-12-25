@@ -67,7 +67,7 @@ export function firstSessions(): DemoSession[] {
       ],
     },
     {
-      ...CLAUDE,
+      ...ANTIGRAVITY,
       id: "images",
       title: "Move the images",
       project: "shop",

@@ -1,7 +1,9 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
-use ratatui::crossterm::event::{Event as TerminalEvent, KeyCode, KeyEventKind};
+use ratatui::crossterm::event::{
+    Event as TerminalEvent, KeyCode, KeyEvent, KeyEventKind, KeyModifiers,
+};
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
@@ -85,12 +87,21 @@ fn quit_requested() -> Result<bool> {
     if !ratatui::crossterm::event::poll(TICK)? {
         return Ok(false);
     }
-    if let TerminalEvent::Key(key) = ratatui::crossterm::event::read()?
-        && key.kind == KeyEventKind::Press
-    {
-        return Ok(matches!(key.code, KeyCode::Char('q') | KeyCode::Esc));
+    if let TerminalEvent::Key(key) = ratatui::crossterm::event::read()? {
+        return Ok(is_quit_key(key));
     }
     Ok(false)
+}
+
+fn is_quit_key(key: KeyEvent) -> bool {
+    if key.kind != KeyEventKind::Press {
+        return false;
+    }
+    match key.code {
+        KeyCode::Char('q') | KeyCode::Esc => true,
+        KeyCode::Char('c') => key.modifiers.contains(KeyModifiers::CONTROL),
+        _ => false,
+    }
 }
 
 fn draw(frame: &mut Frame<'_>, status: Option<&Status>) {
@@ -199,5 +210,20 @@ mod tests {
         };
         assert_eq!(view.status_from(event(2)), None);
         assert_eq!(view.status_from(event(1)), Some(sample_status()));
+    }
+
+    #[test]
+    fn quit_keys_include_q_escape_and_ctrl_c() {
+        let press = |code, modifiers| KeyEvent::new(code, modifiers);
+        assert!(is_quit_key(press(KeyCode::Char('q'), KeyModifiers::NONE)));
+        assert!(is_quit_key(press(KeyCode::Esc, KeyModifiers::NONE)));
+        assert!(is_quit_key(press(
+            KeyCode::Char('c'),
+            KeyModifiers::CONTROL
+        )));
+        assert!(!is_quit_key(press(KeyCode::Char('c'), KeyModifiers::NONE)));
+        let mut release = press(KeyCode::Char('c'), KeyModifiers::CONTROL);
+        release.kind = KeyEventKind::Release;
+        assert!(!is_quit_key(release));
     }
 }

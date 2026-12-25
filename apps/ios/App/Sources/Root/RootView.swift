@@ -4,20 +4,69 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(HomeModel.self) private var home
+    @State private var pendingURL: URL?
+    @State private var isAddingLink = false
 
     var body: some View {
-        if let failure = home.startFailure {
-            ContentUnavailableView {
-                Label(.coreFailureTitle, systemImage: "exclamationmark.triangle")
-            } description: {
-                Text(verbatim: failure.message)
+        @Bindable var home = home
+        Group {
+            if let failure = home.startFailure {
+                ContentUnavailableView {
+                    Label(.coreFailureTitle, systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(verbatim: failure.message)
+                }
+            } else if home.isLoaded, home.computers.isEmpty {
+                WelcomeView()
+            } else {
+                MainView()
             }
-        } else if home.isLoaded, home.computers.isEmpty {
-            WelcomeView()
-        } else {
-            MainView()
+        }
+        .failureAlert($home.failure)
+        .overlay {
+            if isAddingLink {
+                ProgressView()
+                    .padding(Space.large)
+                    .glassEffect(.regular, in: .rect(cornerRadius: Radius.extraLarge))
+            }
+        }
+        .onOpenURL { url in
+            pendingURL = url
+        }
+        .task(id: linkKey) {
+            await openPendingLink()
         }
     }
+
+    private var linkKey: LinkFollowKey {
+        LinkFollowKey(url: pendingURL, hasStore: home.store != nil)
+    }
+
+    private func openPendingLink() async {
+        guard let url = pendingURL, let store = home.store else { return }
+        pendingURL = nil
+        guard let address = ScannedCode.address(in: url) else {
+            home.failure = .InvalidAddress
+            return
+        }
+        isAddingLink = true
+        defer { isAddingLink = false }
+        do throws(CoreError) {
+            _ = try await store.addComputer(address: address)
+        } catch {
+            home.failure = error
+        }
+    }
+}
+
+private struct LinkFollowKey: Equatable {
+    let url: URL?
+    let hasStore: Bool
+}
+
+private struct SessionFollowKey: Equatable {
+    let ref: SessionRef?
+    let hasStore: Bool
 }
 
 private struct MainView: View {
@@ -27,14 +76,12 @@ private struct MainView: View {
 
     var body: some View {
         @Bindable var navigation = navigation
-        @Bindable var home = home
         NavigationStack(path: $navigation.path) {
             HomeView(space: space)
                 .navigationDestination(for: Route.self) { route in
                     Destination(route: route, space: space)
                 }
         }
-        .failureAlert($home.failure)
         .alert(
             Text(.sessionKeptTitle),
             isPresented: isShowingKept,
@@ -44,7 +91,7 @@ private struct MainView: View {
         } message: { folder in
             Text(.sessionKeptMessage(folder))
         }
-        .task(id: navigation.session?.ref) {
+        .task(id: followKey) {
             await navigation.session?.follow(home.store)
         }
         .onChange(of: navigation.session?.ref) { left, _ in
@@ -55,6 +102,10 @@ private struct MainView: View {
             guard let shown, current == nil else { return }
             navigation.close(shown)
         }
+    }
+
+    private var followKey: SessionFollowKey {
+        SessionFollowKey(ref: navigation.session?.ref, hasStore: home.store != nil)
     }
 
     private var openItem: SessionRef? {

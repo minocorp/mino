@@ -2,6 +2,7 @@ import { Plus, RefreshCw, Settings } from "lucide-react";
 
 import { useUpdate } from "@/entities/update";
 import { bridgeSync } from "@/shared/api/bridge";
+import { formatShortcut } from "@/shared/config/shortcuts";
 import { runCommand } from "@/shared/model/commands";
 import { useOverlay } from "@/shared/model/overlay";
 import { useMino } from "@/shared/model/store";
@@ -23,7 +24,7 @@ export function Sidebar({ width }: { width: number }) {
       <NavButton
         icon={<Plus />}
         label="New Session"
-        hint={<Kbd>⌘N</Kbd>}
+        hint={<Kbd>{formatShortcut("new-session", bridgeSync().platform)}</Kbd>}
         isCurrent={isNewSession}
         data-testid="btn-new-session"
         onClick={() => runCommand("new-session")}

@@ -1,11 +1,12 @@
 import { cn } from "cn";
-import { ChevronRight, ExternalLink } from "lucide-react";
+import { ChevronRight, ExternalLink, Undo2 } from "lucide-react";
 import type { InboxItem } from "@mino/client";
 
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@mino/ui/components/context-menu";
-import { DropdownMenuItem } from "@mino/ui/components/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@mino/ui/components/dropdown-menu";
 import { canOpenInEditor, canViewFiles, openInEditor, viewFile } from "@/entities/session";
-import { EDITOR_NAMES } from "@/shared/config/editors";
+import { bridgeSync } from "@/shared/api/bridge";
+import { editorName } from "@/shared/config/editors";
 import { copyText } from "@/shared/lib/clipboard";
 import type { ParsedFileDiff } from "@/shared/lib/render/types";
 import { useMino } from "@/shared/model/store";
@@ -20,21 +21,32 @@ export function DiffFileHeader({
   file,
   isOpen,
   onToggle,
+  onRevert,
 }: {
   item: InboxItem;
   file: ParsedFileDiff;
   isOpen: boolean;
   onToggle: () => void;
+  onRevert?: () => void;
 }) {
   const editor = useMino((s) => s.externalEditor);
-  const openLabel = `Open in ${EDITOR_NAMES[editor]}`;
+  const openLabel = `Open in ${editorName(editor, bridgeSync().platform)}`;
   const open = canOpenInEditor(item) ? () => void openInEditor(item, file.path) : undefined;
+  const hasActions = Boolean(open || onRevert);
 
   const items = (
     <>
       {canViewFiles(item) && <DropdownMenuItem onClick={() => viewFile(file.path)}>View File</DropdownMenuItem>}
       <DropdownMenuItem onClick={() => copyText(file.path)}>Copy Path</DropdownMenuItem>
       {open && <DropdownMenuItem onClick={open}>{openLabel}</DropdownMenuItem>}
+      {onRevert && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onClick={onRevert}>
+            Revert File…
+          </DropdownMenuItem>
+        </>
+      )}
     </>
   );
 
@@ -60,7 +72,7 @@ export function DiffFileHeader({
                 added={file.added}
                 removed={file.removed}
                 className={cn(
-                  open && "group-hover/file:invisible group-has-[[data-actions]:focus-within]/file:invisible",
+                  hasActions && "group-hover/file:invisible group-has-[[data-actions]:focus-within]/file:invisible",
                 )}
               />
             </button>
@@ -68,6 +80,11 @@ export function DiffFileHeader({
               data-actions
               className="absolute right-2 flex items-center gap-0.5 opacity-0 transition-opacity group-hover/file:opacity-100 focus-within:opacity-100"
             >
+              {onRevert && (
+                <IconButton label="Revert File" size="icon-xs" data-testid="btn-revert-file" onClick={onRevert}>
+                  <Undo2 />
+                </IconButton>
+              )}
               {open && (
                 <IconButton label={openLabel} size="icon-xs" onClick={open}>
                   <ExternalLink />

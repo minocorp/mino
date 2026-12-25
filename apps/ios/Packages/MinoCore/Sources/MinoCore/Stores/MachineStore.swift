@@ -22,14 +22,6 @@ public struct MachineStore: Sendable {
             try await core.updateSettings(host: computer.rawValue, change: change)
         }
     }
-
-    public func enableTailnet() async throws(CoreError) -> Tailnet {
-        try await CoreCall.run { try await core.enableTailscale(host: computer.rawValue) }
-    }
-
-    public func disableTailnet() async throws(CoreError) -> Tailnet {
-        try await CoreCall.run { try await core.disableTailscale(host: computer.rawValue) }
-    }
 }
 
 private final class MachineFeed: MachineListener {

@@ -19,7 +19,7 @@ struct QueuedLine: View {
                 Text(isHeld ? .queuedHeld : .deliveryLater)
                     .font(.mino.footnote)
                     .foregroundStyle(.mino.mutedForeground)
-                Text(verbatim: message.draft.text)
+                QueuedSummary(draft: message.draft)
                     .font(.mino.callout)
                     .lineLimit(1)
             }
@@ -44,6 +44,28 @@ struct QueuedLine: View {
         .padding(.leading, Space.large)
         .padding(.trailing, Space.extraSmall)
         .padding(.vertical, Space.small)
+    }
+}
+
+private struct QueuedSummary: View {
+    let draft: Draft
+
+    var body: some View {
+        if !draft.text.isEmpty {
+            Text(verbatim: draft.text)
+        } else if draft.attachments.count == 1, let first = draft.attachments.first {
+            Label {
+                Text(verbatim: first.name)
+            } icon: {
+                Image(systemName: first.mediaType.hasPrefix("image/") ? "photo" : "doc")
+            }
+        } else if !draft.attachments.isEmpty {
+            Label {
+                Text(.queuedAttachments(draft.attachments.count))
+            } icon: {
+                Image(systemName: "paperclip")
+            }
+        }
     }
 }
 

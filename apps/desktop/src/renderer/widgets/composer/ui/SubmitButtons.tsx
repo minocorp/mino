@@ -2,7 +2,8 @@ import { ArrowUp, Square } from "lucide-react";
 
 import { Button } from "@mino/ui/components/button";
 import { Spinner } from "@mino/ui/components/spinner";
-import { SHORTCUTS } from "@/shared/config/shortcuts";
+import { bridgeSync } from "@/shared/api/bridge";
+import { formatShortcut, formatShortcutKeys } from "@/shared/config/shortcuts";
 import { IconButton } from "@/shared/ui/IconButton";
 import type { Delivery } from "../api/sendMessage";
 
@@ -23,11 +24,12 @@ export function SubmitButtons({
   onSubmit: (delivery: Delivery) => void;
   onStop: () => void;
 }) {
+  const { platform } = bridgeSync();
   if (canStop) {
     return (
       <IconButton
         label="Stop"
-        keys={SHORTCUTS["stop-session"]}
+        keys={formatShortcut("stop-session", platform)}
         variant="default"
         className="rounded-full bg-foreground text-background hover:bg-foreground/85"
         data-testid="btn-send"
@@ -42,12 +44,14 @@ export function SubmitButtons({
       {canQueue && (
         <Button variant="ghost" size="sm" data-testid="btn-queue-send" onClick={() => onSubmit("queue")}>
           Queue
-          <span className="font-normal text-muted-foreground @max-sm:hidden">⌥↩</span>
+          <span className="font-normal text-muted-foreground @max-sm:hidden">
+            {formatShortcutKeys("⌥↩", platform)}
+          </span>
         </Button>
       )}
       <IconButton
         label="Send"
-        keys="↩"
+        keys={formatShortcutKeys("↩", platform)}
         variant="default"
         className="rounded-full disabled:bg-state-selected disabled:text-muted-foreground disabled:opacity-100"
         data-testid="btn-send"

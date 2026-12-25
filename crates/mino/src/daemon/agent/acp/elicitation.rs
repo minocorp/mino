@@ -282,16 +282,16 @@ fn write_multi_answer(content: &mut Map<String, Value>, field: &Field, reply: &s
             extras.push(part);
         }
     }
-    if !selected.is_empty() {
-        content.insert(field.key.clone(), Value::Array(selected));
-    }
     if !extras.is_empty() {
         let combined = extras.join(", ");
         if let Some(other_key) = &field.other_key {
             content.insert(other_key.clone(), Value::from(combined));
         } else {
-            content.insert(field.key.clone(), Value::Array(vec![Value::from(combined)]));
+            selected.push(Value::from(combined));
         }
+    }
+    if !selected.is_empty() {
+        content.insert(field.key.clone(), Value::Array(selected));
     }
 }
 
@@ -394,5 +394,39 @@ mod tests {
                 )
                 .is_none()
         );
+    }
+
+    #[test]
+    fn multi_answer_without_other_field_keeps_selected_and_extra_values() {
+        let mut elicitations = Elicitations::default();
+        let params = json!({
+            "toolCallId": "call_multi",
+            "mode": "form",
+            "requestedSchema": {
+                "type": "object",
+                "properties": {
+                    "q1": {
+                        "type": "array",
+                        "title": "Pick many",
+                        "items": {
+                            "oneOf": [
+                                {"const": "a", "title": "Alpha"},
+                                {"const": "b", "title": "Beta"},
+                            ],
+                        },
+                    },
+                },
+            },
+        });
+        let (item, questions) = elicitations.open(json!("3"), &params).unwrap();
+        let reply = elicitations
+            .answer(&Answer {
+                id: 1,
+                item,
+                questions,
+                answers: vec!["Alpha, Custom".into()],
+            })
+            .unwrap();
+        assert_eq!(reply["result"]["content"], json!({"q1": ["a", "Custom"]}));
     }
 }

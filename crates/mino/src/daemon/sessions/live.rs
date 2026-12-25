@@ -67,6 +67,14 @@ impl State {
         self.tasks.iter().map(|task| self.placed(task)).collect()
     }
 
+    fn referenced_uploads(&self) -> HashSet<String> {
+        let mut ids = self.conversation.uploads();
+        for item in &self.summary.session.queued {
+            ids.extend(item.draft.attachments.iter().map(|file| file.id.clone()));
+        }
+        ids
+    }
+
     fn placed(&self, task: &RunningTask) -> BackgroundTask {
         let item = task.item.as_deref();
         let entry = item.and_then(|item| self.conversation.entry_of(item));
@@ -210,14 +218,17 @@ impl LiveSession {
         effort: Option<String>,
         delivery: SendDelivery,
     ) -> Result<()> {
-        let files = self.attach(&draft).await?;
         let mut state = self.state.lock().await;
         if state.is_deleted {
             bail!("this session was deleted");
         }
+        let status = state.conversation.status();
+        if status == SessionStatus::Question {
+            bail!("answer the question first");
+        }
         self.restore_folder(&mut state).await?;
-        if delivery == SendDelivery::Queue && state.conversation.status() == SessionStatus::Working
-        {
+        let files = self.attach(&draft).await?;
+        if delivery == SendDelivery::Queue && status == SessionStatus::Working {
             state.summary.session.queued.push(QueuedMessage {
                 id: Uuid::new_v4().to_string(),
                 model,
@@ -230,10 +241,8 @@ impl LiveSession {
         let choice = &mut state.summary.session.choice;
         choice.model = model;
         choice.effort = effort;
-        match state.conversation.status() {
-            SessionStatus::Question => bail!("answer the question first"),
-            SessionStatus::Working => {}
-            SessionStatus::Idle | SessionStatus::Failed => self.begin_turn(&mut state).await,
+        if status != SessionStatus::Working {
+            self.begin_turn(&mut state).await;
         }
         let id = state.conversation.say(draft.clone());
         self.publish(&mut state).await;
@@ -276,6 +285,9 @@ impl LiveSession {
         if state.conversation.working_since_ms().is_some() {
             bail!("stop the agent first");
         }
+        if !state.conversation.can_undo(turn) {
+            bail!("there is nothing to undo");
+        }
         state.end_process().await;
         if scope == UndoScope::Everything {
             self.restore_folder(&mut state).await?;
@@ -292,9 +304,24 @@ impl LiveSession {
         state.summary.resume = resume.and_then(|resume| {
             agent::rewind(agent, resume.id, undone.last_kept, undone.first_removed)
         });
+        let referenced = state.referenced_uploads();
         self.publish(&mut state).await;
-        for image in &undone.images {
-            let _ = self.shared.uploads.remove(image).await;
+        drop(state);
+        for id in undone
+            .images
+            .iter()
+            .chain(&undone.dropped_attachments)
+            .filter(|id| !referenced.contains(id.as_str()))
+        {
+            let _ = self.shared.uploads.remove(id).await;
+        }
+        for file in undone
+            .draft
+            .attachments
+            .iter()
+            .filter(|file| !referenced.contains(&file.id))
+        {
+            let _ = self.shared.uploads.release(&file.id).await;
         }
         Ok(undone.draft)
     }
@@ -372,31 +399,63 @@ impl LiveSession {
 
     pub async fn cancel_queued(&self, queued_id: &str) -> Result<()> {
         let mut state = self.state.lock().await;
-        let before = state.summary.session.queued.len();
-        state
+        let position = state
             .summary
             .session
             .queued
-            .retain(|item| item.id != queued_id);
-        if state.summary.session.queued.len() == before {
-            bail!("queued message not found");
-        }
+            .iter()
+            .position(|item| item.id == queued_id)
+            .context("queued message not found")?;
+        let removed = state.summary.session.queued.remove(position);
+        let referenced = state.referenced_uploads();
+        let released: Vec<String> = removed
+            .draft
+            .attachments
+            .into_iter()
+            .map(|file| file.id)
+            .filter(|id| !referenced.contains(id))
+            .collect();
         self.publish(&mut state).await;
+        drop(state);
+        for id in &released {
+            let _ = self.shared.uploads.release(id).await;
+        }
         Ok(())
     }
 
     pub async fn edit_queued(&self, queued_id: &str, draft: Draft) -> Result<()> {
         let mut state = self.state.lock().await;
-        let queued = state
+        let position = state
             .summary
             .session
             .queued
-            .iter_mut()
-            .find(|item| item.id == queued_id)
+            .iter()
+            .position(|item| item.id == queued_id)
             .context("queued message not found")?;
-        queued.draft = draft;
+        self.attach(&draft).await?;
+        let previous = std::mem::replace(&mut state.summary.session.queued[position].draft, draft);
+        let referenced = state.referenced_uploads();
+        let released: Vec<String> = previous
+            .attachments
+            .into_iter()
+            .map(|file| file.id)
+            .filter(|id| !referenced.contains(id))
+            .collect();
         self.publish(&mut state).await;
+        drop(state);
+        for id in &released {
+            let _ = self.shared.uploads.release(id).await;
+        }
         Ok(())
+    }
+
+    async fn restore_queued(&self, queued: QueuedMessage) {
+        let mut state = self.state.lock().await;
+        if state.is_deleted {
+            return;
+        }
+        state.summary.session.queued.insert(0, queued);
+        self.publish(&mut state).await;
     }
 
     pub async fn revert(&self, paths: &[String]) -> Result<()> {
@@ -872,14 +931,18 @@ fn receive(
             if let Some(queued) = session.receive(output).await {
                 let next = Arc::clone(&session);
                 tokio::spawn(async move {
-                    let _ = next
+                    if let Err(err) = next
                         .send(
-                            queued.draft,
-                            queued.model,
-                            queued.effort,
+                            queued.draft.clone(),
+                            queued.model.clone(),
+                            queued.effort.clone(),
                             SendDelivery::Steer,
                         )
-                        .await;
+                        .await
+                    {
+                        eprintln!("failed to send queued message {}: {err:#}", queued.id);
+                        next.restore_queued(queued).await;
+                    }
                 });
             }
             if is_last {

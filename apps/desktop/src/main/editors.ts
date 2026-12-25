@@ -15,7 +15,11 @@ export async function openInEditor(editor: string, target: string): Promise<void
   }
   const command = EDITOR_COMMANDS.get(editor);
   if (!command) throw new Error(`Unknown editor “${editor}”`);
-  const child = spawn(command, [target], { detached: true, stdio: "ignore" });
+  const child = spawn(command, [target], {
+    detached: true,
+    stdio: "ignore",
+    shell: process.platform === "win32",
+  });
   child.unref();
   try {
     await once(child, "spawn");

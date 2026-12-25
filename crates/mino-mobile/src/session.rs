@@ -15,7 +15,8 @@ use mino_proto::{
     SessionsHistory, SessionsHistoryParams, SessionsQueueCancel, SessionsQueueCancelParams,
     SessionsRead, SessionsRevert, SessionsRevertParams, SessionsSend, SessionsSendParams,
     SessionsStep, SessionsStepParams, SessionsStop, SessionsUncommitted, SessionsUndo,
-    SessionsUndoParams, Topic, TranscriptEvent, UndoScope, UploadsRead, UploadsReadParams,
+    SessionsUndoParams, SessionsUndoPreview, SessionsUndoPreviewParams, Topic, TranscriptEvent,
+    UndoPreview, UndoScope, UploadsRead, UploadsReadParams,
 };
 
 use crate::diff::{self, DiffFile};
@@ -141,6 +142,14 @@ impl SessionLink {
             scope,
         };
         self.call::<SessionsUndo>(params).await
+    }
+
+    pub async fn preview_undo(&self, turn: u64) -> Result<UndoPreview, CoreError> {
+        let params = SessionsUndoPreviewParams {
+            id: self.id.clone(),
+            turn,
+        };
+        self.call::<SessionsUndoPreview>(params).await
     }
 
     pub async fn cancel_queued(&self, queued: String) -> Result<(), CoreError> {

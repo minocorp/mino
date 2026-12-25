@@ -25,7 +25,7 @@ mino --host mac         # open the TUI of another machine by its Tailscale name 
 ## Development
 
 ```sh
-mise run check                                   # Rust, proto, token, and desktop checks
+mise run check                                   # Rust, proto, tokens, UI, desktop, push, and site checks
 MINO_HOME=$(mktemp -d) cargo run -p mino -- daemon run
 mise run desktop:dev                             # start the Electron desktop app
 mise run check:desktop:e2e                       # run real Electron + daemon Playwright E2E tests
@@ -48,8 +48,9 @@ Its secrets live in the repository's `release` environment:
 - `APPLE_API_KEY`, `APPLE_API_KEY_ID`, and `APPLE_API_ISSUER`: an App Store Connect key with Developer access.
 - `IOS_DISTRIBUTION_CERTIFICATE` and `IOS_DISTRIBUTION_CERTIFICATE_PASSWORD`: the Apple Distribution certificate as a base64 `.p12`.
 - `IOS_PROVISIONING_PROFILE`: the base64 App Store profile named `ai.minocorp.mino App Store`, which Release builds sign with.
+- `IOS_NOTIFICATIONS_PROVISIONING_PROFILE`: the base64 App Store profile named `ai.minocorp.mino.notifications App Store`, which Release builds sign the notification service extension with.
 
-The certificate and the profile both expire on 2027-12-20; renew them together.
+The certificate and the profiles expire on 2027-12-20; renew them together.
 
 ## License
 

@@ -6,7 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@mino/ui
 import { keyOf, renameSession, TitleField } from "@/entities/session";
 import { SessionMenuItems } from "@/features/session-menu";
 import { bridgeSync } from "@/shared/api/bridge";
-import { SHORTCUTS } from "@/shared/config/shortcuts";
+import { formatShortcut } from "@/shared/config/shortcuts";
 import { runCommand } from "@/shared/model/commands";
 import { useMino } from "@/shared/model/store";
 import { useWindowLayout } from "@/shared/model/windowView";
@@ -51,7 +51,8 @@ function WindowControls({ isFullscreen }: { isFullscreen: boolean }) {
   const { dockedSidebarWidth, isSidebarVisible, zoom } = useWindowLayout();
   const canGoBack = useMino((s) => s.historyIndex > 0);
   const canGoForward = useMino((s) => s.historyIndex < s.history.length - 1);
-  const hasTrafficLights = bridgeSync().platform === "darwin" && !isFullscreen;
+  const { platform } = bridgeSync();
+  const hasTrafficLights = platform === "darwin" && !isFullscreen;
 
   return (
     <div
@@ -64,7 +65,7 @@ function WindowControls({ isFullscreen }: { isFullscreen: boolean }) {
       <div className="app-no-drag flex items-center gap-0.5">
         <IconButton
           label={isSidebarVisible ? "Hide Sidebar" : "Show Sidebar"}
-          keys={SHORTCUTS["toggle-sidebar"]}
+          keys={formatShortcut("toggle-sidebar", platform)}
           onClick={() => runCommand("toggle-sidebar")}
         >
           <PanelLeft />
@@ -72,7 +73,7 @@ function WindowControls({ isFullscreen }: { isFullscreen: boolean }) {
         <IconButton
           label="Back"
           className="max-[35rem]:hidden"
-          keys={SHORTCUTS["nav-back"]}
+          keys={formatShortcut("nav-back", platform)}
           disabled={!canGoBack}
           onClick={() => runCommand("nav-back")}
         >
@@ -81,7 +82,7 @@ function WindowControls({ isFullscreen }: { isFullscreen: boolean }) {
         <IconButton
           label="Forward"
           className="max-[35rem]:hidden"
-          keys={SHORTCUTS["nav-forward"]}
+          keys={formatShortcut("nav-forward", platform)}
           disabled={!canGoForward}
           onClick={() => runCommand("nav-forward")}
         >
@@ -89,7 +90,7 @@ function WindowControls({ isFullscreen }: { isFullscreen: boolean }) {
         </IconButton>
         <IconButton
           label="Search"
-          keys={SHORTCUTS["open-search"]}
+          keys={formatShortcut("open-search", platform)}
           data-testid="btn-open-cmdk"
           onClick={() => runCommand("open-search")}
         >
@@ -129,7 +130,7 @@ function SessionTitleBar({ item, isPanelOpen }: { item: InboxItem; isPanelOpen: 
         {!isPanelOpen && (
           <IconButton
             label="Show Panel"
-            keys={SHORTCUTS["toggle-panel"]}
+            keys={formatShortcut("toggle-panel", bridgeSync().platform)}
             data-testid="btn-open-panel"
             onClick={() => runCommand("toggle-panel")}
           >

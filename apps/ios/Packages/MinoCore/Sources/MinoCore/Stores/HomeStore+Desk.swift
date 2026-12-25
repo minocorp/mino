@@ -1,20 +1,6 @@
-import Foundation
-
 extension HomeStore {
-    public static var coreVersion: String {
-        MinoCore.coreVersion()
-    }
-
-    public var logFile: URL {
-        URL(filePath: core.logFile())
-    }
-
     public func machine(on computer: ComputerID) -> MachineStore {
         MachineStore(core: core, computer: computer)
-    }
-
-    public func restartLocal() async throws(CoreError) {
-        try await CoreCall.run { try await core.restartLocal() }
     }
 
     public func addProject(
@@ -24,6 +10,21 @@ extension HomeStore {
         -> Project
     {
         try await CoreCall.run { try await core.addProject(host: computer.rawValue, path: path) }
+    }
+
+    public func removeProject(
+        _ project: String,
+        from computer: ComputerID,
+    ) async throws(CoreError) {
+        try await CoreCall.run {
+            try await core.removeProject(computer: computer.rawValue, project: project)
+        }
+    }
+
+    public func checkPullRequests(on computer: ComputerID) async throws(CoreError) {
+        try await CoreCall.run {
+            try await core.checkPullRequests(computer: computer.rawValue)
+        }
     }
 
     public func homeFolder(on computer: ComputerID) async throws(CoreError) -> Folder {

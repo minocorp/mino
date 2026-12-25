@@ -86,6 +86,39 @@ impl Uploads {
         remove_folder(&self.root.join(PENDING).join(&id)).await
     }
 
+    pub async fn release(&self, id: &str) -> Result<()> {
+        let id = parsed(id)?;
+        let kept = self.root.join(&id);
+        let mut entries = match tokio::fs::read_dir(&kept).await {
+            Ok(entries) => entries,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(err) => return Err(err).context("failed to release the file"),
+        };
+        let pending_root = self.root.join(PENDING);
+        tokio::fs::create_dir_all(&pending_root)
+            .await
+            .context("failed to create the upload folder")?;
+        let staged = pending_root.join(format!(".{}", Uuid::new_v4()));
+        tokio::fs::create_dir_all(&staged)
+            .await
+            .context("failed to create the upload folder")?;
+        while let Some(entry) = entries
+            .next_entry()
+            .await
+            .context("failed to release the file")?
+        {
+            tokio::fs::rename(entry.path(), staged.join(entry.file_name()))
+                .await
+                .context("failed to release the file")?;
+        }
+        let pending = pending_root.join(&id);
+        remove_folder(&pending).await?;
+        tokio::fs::rename(&staged, &pending)
+            .await
+            .context("failed to release the file")?;
+        remove_folder(&kept).await
+    }
+
     pub async fn sweep(&self, sent_before: SystemTime) {
         let Ok(mut entries) = tokio::fs::read_dir(self.root.join(PENDING)).await else {
             return;
@@ -278,5 +311,32 @@ pub mod tests {
     async fn ids_cannot_leave_the_upload_folder() {
         let uploads = Uploads::new(scratch_dir());
         assert!(uploads.read("../..").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn releasing_moves_a_kept_upload_back_to_pending_for_future_sweeps() {
+        let uploads = Uploads::new(scratch_dir());
+        let file = uploads
+            .add(upload("draft.txt", "text/plain"))
+            .await
+            .unwrap();
+        uploads.attach(&file).await.unwrap();
+        assert!(uploads.root.join(&file.id).exists());
+
+        uploads.release(&file.id).await.unwrap();
+        assert!(!uploads.root.join(&file.id).exists());
+        assert!(uploads.root.join(PENDING).join(&file.id).exists());
+        assert!(uploads.read(&file.id).await.is_ok());
+
+        uploads.release(&file.id).await.unwrap();
+        uploads.release(&Uuid::new_v4().to_string()).await.unwrap();
+
+        let earlier = SystemTime::now() - std::time::Duration::from_hours(1);
+        uploads.sweep(earlier).await;
+        assert!(uploads.read(&file.id).await.is_ok());
+
+        let later = SystemTime::now() + std::time::Duration::from_secs(1);
+        uploads.sweep(later).await;
+        assert!(uploads.read(&file.id).await.is_err());
     }
 }

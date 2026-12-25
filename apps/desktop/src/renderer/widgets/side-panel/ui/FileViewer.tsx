@@ -7,8 +7,9 @@ import type { FileSpot } from "@mino/state";
 import { Spinner } from "@mino/ui/components/spinner";
 import { canOpenInEditor, keyOf, openInEditor } from "@/entities/session";
 import { CommentBox } from "@/features/review";
-import { EDITOR_NAMES } from "@/shared/config/editors";
-import { SHORTCUTS } from "@/shared/config/shortcuts";
+import { bridgeSync } from "@/shared/api/bridge";
+import { editorName } from "@/shared/config/editors";
+import { formatShortcut } from "@/shared/config/shortcuts";
 import type { CodeSpan } from "@/shared/lib/render/types";
 import { runCommand } from "@/shared/model/commands";
 import { minoStore, useMino } from "@/shared/model/store";
@@ -49,6 +50,7 @@ export function FileViewer({
 
 function ViewerToolbar({ item, path }: { item: InboxItem; path: string }) {
   const editor = useMino((s) => s.externalEditor);
+  const { platform } = bridgeSync();
   return (
     <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2">
       <IconButton label="Back" size="icon-xs" data-testid="btn-leave-file" onClick={minoStore.getState().leaveFile}>
@@ -58,7 +60,7 @@ function ViewerToolbar({ item, path }: { item: InboxItem; path: string }) {
       <CopyButton text={path} label="Copy Path" />
       {canOpenInEditor(item) && (
         <IconButton
-          label={`Open in ${EDITOR_NAMES[editor]}`}
+          label={`Open in ${editorName(editor, platform)}`}
           size="icon-xs"
           onClick={() => void openInEditor(item, path)}
         >
@@ -68,7 +70,7 @@ function ViewerToolbar({ item, path }: { item: InboxItem; path: string }) {
       <IconButton
         label="All Files"
         size="icon-xs"
-        keys={SHORTCUTS["find-file"]}
+        keys={formatShortcut("find-file", platform)}
         onClick={() => runCommand("find-file")}
       >
         <FolderTree />

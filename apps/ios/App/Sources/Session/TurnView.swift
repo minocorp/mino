@@ -67,6 +67,7 @@ private struct TurnRow: View {
             SentBubble(
                 draft: message.draft,
                 changedFiles: model.changedFiles(since: turn.id),
+                previewUndo: opensTurn ? { await model.previewUndo(turn.id) } : nil,
                 undo: opensTurn ? undo.map { undo in { undo(turn.id, $0) } } : nil,
             )
         case .text(let id, let text):
@@ -77,8 +78,8 @@ private struct TurnRow: View {
             AgentLines(steps: steps)
         case .images(_, let images):
             ShownImages(images: images)
-        case .asked(_, let answered):
-            AnsweredRow(answered: answered)
+        case .asked(let id, let answered):
+            AnsweredRow(entryID: id, answered: answered)
         case .work(_, let label, let blocks):
             WorkFold(label: label, blocks: blocks, texts: turn.texts)
         }
@@ -100,18 +101,31 @@ struct ReplyText: View {
     }
 }
 
+private struct AnsweredEntry: Identifiable {
+    let id: String
+    let asked: Asked
+}
+
 private struct AnsweredRow: View {
+    let entryID: UInt64
     let answered: [Asked]
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.medium) {
-            ForEach(answered, id: \.question) { asked in
-                ProseText(markdown: asked.question)
-                if let answer = asked.answer {
+            ForEach(entries) { entry in
+                ProseText(markdown: entry.asked.question)
+                if let answer = entry.asked.answer {
                     MessageBubble(draft: Draft(text: answer, attachments: []))
                 }
             }
         }
+    }
+
+    private var entries: [AnsweredEntry] {
+        answered.enumerated()
+            .map { offset, asked in
+                AnsweredEntry(id: "\(entryID):\(offset)", asked: asked)
+            }
     }
 }
 

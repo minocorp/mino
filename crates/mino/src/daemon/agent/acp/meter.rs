@@ -38,6 +38,8 @@ impl Meter {
                 Some(_) => Some(Delay::Compacting),
                 None => return None,
             },
+            Some("retry_update") => retry_delay(update),
+            Some("session_notice" | "notice") if is_retry_notice(update) => retry_delay(update),
             Some("agent_message_chunk" | "tool_call") if self.delay.is_some() => None,
             _ => return None,
         };
@@ -49,6 +51,28 @@ impl Meter {
     pub fn clear_delay(&mut self) -> Option<Output> {
         self.delay.take().map(|_| Output::Delayed { delay: None })
     }
+}
+
+fn retry_delay(update: &Value) -> Option<Delay> {
+    if matches!(
+        update["status"].as_str(),
+        Some("completed" | "failed" | "cancelled")
+    ) {
+        return None;
+    }
+    Some(Delay::Retrying {
+        attempt: count(&update["attempt"]),
+        limit: count(&update["limit"]).or_else(|| count(&update["maxAttempts"])),
+    })
+}
+
+fn is_retry_notice(update: &Value) -> bool {
+    let kind = update["kind"].as_str().or_else(|| update["type"].as_str());
+    matches!(kind, Some("retry" | "retrying"))
+}
+
+fn count(value: &Value) -> Option<u32> {
+    value.as_u64().and_then(|value| u32::try_from(value).ok())
 }
 
 #[cfg(test)]
@@ -82,6 +106,47 @@ mod tests {
                 delay: Some(Delay::Compacting)
             }]
         );
+        assert_eq!(meter.read(&done), [Output::Delayed { delay: None }]);
+    }
+
+    #[test]
+    fn retry_notices_and_updates_track_retrying_delay_until_next_activity() {
+        let mut meter = Meter::default();
+        let notice = json!({
+            "sessionUpdate": "notice",
+            "kind": "retrying",
+            "attempt": 2,
+            "limit": 5,
+        });
+        assert_eq!(
+            meter.read(&notice),
+            [Output::Delayed {
+                delay: Some(Delay::Retrying {
+                    attempt: Some(2),
+                    limit: Some(5),
+                }),
+            }]
+        );
+        let unrelated = json!({"sessionUpdate": "notice", "kind": "info"});
+        assert_eq!(meter.read(&unrelated), []);
+        let chunk = json!({"sessionUpdate": "agent_message_chunk"});
+        assert_eq!(meter.read(&chunk), [Output::Delayed { delay: None }]);
+
+        let retry = json!({
+            "sessionUpdate": "retry_update",
+            "attempt": 1,
+            "maxAttempts": 3,
+        });
+        assert_eq!(
+            meter.read(&retry),
+            [Output::Delayed {
+                delay: Some(Delay::Retrying {
+                    attempt: Some(1),
+                    limit: Some(3),
+                }),
+            }]
+        );
+        let done = json!({"sessionUpdate": "retry_update", "status": "completed"});
         assert_eq!(meter.read(&done), [Output::Delayed { delay: None }]);
     }
 }

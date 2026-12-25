@@ -26,9 +26,18 @@ final class AddComputerModel {
 enum ScannedCode {
     static func address(in payload: String) -> String {
         let trimmed = payload.trimmed
-        guard let url = URL(string: trimmed), url.scheme == scheme else { return trimmed }
+        guard let url = URL(string: trimmed), url.scheme?.lowercased() == scheme else {
+            return trimmed
+        }
+        return address(in: url) ?? trimmed
+    }
+
+    static func address(in url: URL) -> String? {
+        guard url.scheme?.lowercased() == scheme else { return nil }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        return items.first { $0.name == addressItem }?.value ?? trimmed
+        guard let raw = items.first(where: { $0.name == addressItem })?.value else { return nil }
+        let trimmed = raw.trimmed
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private static let scheme = "mino"

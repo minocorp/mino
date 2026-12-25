@@ -11,7 +11,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@mino/ui/components/dropdown-menu";
-import { SHORTCUTS } from "@/shared/config/shortcuts";
+import { bridgeSync } from "@/shared/api/bridge";
+import { formatShortcut } from "@/shared/config/shortcuts";
 import { runCommand } from "@/shared/model/commands";
 import { minoStore, useMino } from "@/shared/model/store";
 import { IconButton } from "@/shared/ui/IconButton";
@@ -33,7 +34,7 @@ export function SidebarActions() {
     <>
       <IconButton
         label="Add Project"
-        keys={SHORTCUTS["add-project"]}
+        keys={formatShortcut("add-project", bridgeSync().platform)}
         size="icon-xs"
         onClick={() => runCommand("add-project")}
       >

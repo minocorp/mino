@@ -8,7 +8,7 @@ use mino_proto::{
     FilesRoot, Folder, Latest, MachineSettings, Model, ModelChoice, Phone, Project, PullRequest,
     PullRequestState, PushEnvironment, Question, QuestionOption, QueuedMessage, SendDelivery,
     Session, SessionStatus, SettingsChange, ShownImage, SlashCommand, Step, StepStatus, Subagent,
-    Subfolder, TailscaleState, Terminal, UndoScope, UsageLimit,
+    Subfolder, TailscaleState, Terminal, UndoPreview, UndoScope, UsageLimit,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -512,6 +512,12 @@ pub struct FileMatch {
 #[uniffi::remote(Record)]
 pub struct Deleted {
     pub kept_worktree: Option<String>,
+}
+
+#[uniffi::remote(Record)]
+pub struct UndoPreview {
+    pub restored: Vec<String>,
+    pub kept: Vec<String>,
 }
 
 #[uniffi::remote(Enum)]

@@ -12,6 +12,11 @@ export function installAppMenu(
   zoom: (step: ZoomStep) => void,
 ): void {
   const isMac = process.platform === "darwin";
+  const settingsItem: MenuItemConstructorOptions = {
+    label: "Settings…",
+    accelerator: "CmdOrCtrl+,",
+    click: (_item: unknown, win?: BaseWindow) => sendCommand(asBrowserWindow(win), "open-settings"),
+  };
   const template: MenuItemConstructorOptions[] = [
     ...(isMac
       ? [
@@ -20,11 +25,7 @@ export function installAppMenu(
             submenu: [
               { role: "about" as const },
               { type: "separator" as const },
-              {
-                label: "Settings…",
-                accelerator: "CmdOrCtrl+,",
-                click: (_item: unknown, win?: BaseWindow) => sendCommand(asBrowserWindow(win), "open-settings"),
-              },
+              settingsItem,
               { type: "separator" as const },
               { role: "services" as const },
               { type: "separator" as const },
@@ -55,6 +56,7 @@ export function installAppMenu(
           accelerator: "CmdOrCtrl+Shift+O",
           click: (_item, win) => sendCommand(asBrowserWindow(win), "add-project"),
         },
+        ...(isMac ? [] : [{ type: "separator" as const }, settingsItem]),
         { type: "separator" },
         isMac ? { role: "close" } : { role: "quit" },
       ],

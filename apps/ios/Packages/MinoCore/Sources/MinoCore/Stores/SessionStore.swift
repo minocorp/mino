@@ -61,6 +61,10 @@ public struct SessionStore: Sendable {
         try await CoreCall.run { try await link.stopBackground(task: task.id) }
     }
 
+    public func previewUndo(_ turn: UInt64) async throws(CoreError) -> UndoPreview {
+        try await CoreCall.run { try await link.previewUndo(turn: turn) }
+    }
+
     public func undo(_ turn: UInt64, scope: UndoScope) async throws(CoreError) -> Draft {
         try await CoreCall.run { try await link.undo(turn: turn, scope: scope) }
     }

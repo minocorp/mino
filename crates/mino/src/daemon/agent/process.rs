@@ -27,6 +27,9 @@ pub trait Protocol: fmt::Debug + Send {
     fn receive(&mut self, message: &Value) -> Effects;
     fn close(&mut self) -> Effects;
     fn is_busy(&self) -> bool;
+    fn model(&self) -> Option<&str> {
+        None
+    }
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -81,7 +84,7 @@ impl FromIterator<Self> for Effects {
 pub struct Sideband {
     pub outputs: mpsc::UnboundedReceiver<Output>,
     pub mcp: Option<McpSession>,
-    pub turn_done: Option<mpsc::UnboundedSender<()>>,
+    pub turn_done: Option<mpsc::UnboundedSender<String>>,
 }
 
 #[derive(Debug)]
@@ -214,7 +217,8 @@ async fn run(
         if effects.is_finish() {
             phase = Phase::Idle(Instant::now() + IDLE_TIMEOUT);
             if let Some(turn_done) = sideband.as_ref().and_then(|s| s.turn_done.as_ref()) {
-                let _ = turn_done.send(());
+                let model = protocol.model().unwrap_or_default().to_owned();
+                let _ = turn_done.send(model);
             }
         }
         if perform(&mut pipes, &outputs, effects).await.is_err() {

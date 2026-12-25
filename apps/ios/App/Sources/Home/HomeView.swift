@@ -25,6 +25,9 @@ struct HomeView: View {
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(.mino.sidebar)
+        .refreshable {
+            await home.checkPullRequests()
+        }
         .animation(.snappy, value: board)
         .overlay {
             if !home.isLoaded {

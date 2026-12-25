@@ -46,10 +46,6 @@ public struct HomeStore: Sendable {
         return ComputerID(rawValue: id)
     }
 
-    public func startLocal() async throws(CoreError) {
-        try await CoreCall.run { try await core.startLocal() }
-    }
-
     public func removeComputer(_ computer: ComputerID) {
         core.removeComputer(host: computer.rawValue)
     }

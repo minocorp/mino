@@ -47,8 +47,7 @@ impl Agents for InstalledAgents {
                     let (sideband_tx, sideband_rx) = mpsc::unbounded_channel();
                     let mcp = self.mcp_server().await?.register(sideband_tx.clone());
                     let config = mcp.config();
-                    let turn_done =
-                        antigravity::spawn_limits(launch.choice.model.clone(), sideband_tx);
+                    let turn_done = antigravity::spawn_limits(sideband_tx);
                     let protocol = Antigravity::protocol(&launch, Some(config));
                     let sideband = Sideband {
                         outputs: sideband_rx,
